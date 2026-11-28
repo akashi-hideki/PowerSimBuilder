@@ -26,6 +26,9 @@ namespace PowerSimBuilder
         // Task 3-C-12: 実行中プロセスの参照（HasExited で生存判定）
         private static Process _lastProcess = null;
 
+        private readonly StringBuilder _stdoutBuffer = new StringBuilder();
+        private readonly StringBuilder _stderrBuffer = new StringBuilder();
+
         /// <summary>
         /// コンストラクタ
         /// </summary>
@@ -100,15 +103,16 @@ namespace PowerSimBuilder
                     process.StartInfo.EnvironmentVariables["PYTHONPATH"] =
                         string.IsNullOrEmpty(existing) ? srcDir : srcDir + Path.PathSeparator + existing;
                 }
-
-                var stderrSb = new StringBuilder();
-                var stdoutSb = new StringBuilder();
+                _stderrBuffer.Clear();
+                _stdoutBuffer.Clear();
+                LastOutput = "";
+                LastExitCode = null;
 
                 process.OutputDataReceived += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
-                        lock (stdoutSb) { stdoutSb.AppendLine(e.Data); }
+                        lock (_stdoutBuffer) { _stdoutBuffer.AppendLine(e.Data); }
                         if (!SilentMode) Console.WriteLine($"出力: {e.Data}");
                     }
                 };
@@ -117,7 +121,7 @@ namespace PowerSimBuilder
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
-                        lock (stderrSb) { stderrSb.AppendLine(e.Data); }
+                        lock (_stderrBuffer) { _stderrBuffer.AppendLine(e.Data); }
                         if (!SilentMode) Console.WriteLine($"エラー: {e.Data}");
                     }
                 };
@@ -131,10 +135,11 @@ namespace PowerSimBuilder
                         try { exitCode = process.ExitCode; } catch { }
 
                         string errTail;
-                        lock (stderrSb) { errTail = stderrSb.ToString(); }
+                        lock (_stderrBuffer) { errTail = _stderrBuffer.ToString(); }
                         string outAll;
-                        lock (stdoutSb) { outAll = stdoutSb.ToString(); }
+                        lock (_stdoutBuffer) { outAll = _stdoutBuffer.ToString(); }
                         try { LastOutput = outAll + errTail; } catch { }
+                        LastExitCode = exitCode;
 
                         var msg = exitCode == 0
                             ? I18n.T("PythonExecutor.MsgCompleted") : I18n.T("PythonExecutor.MsgExitedWithCode", exitCode) + "" +
@@ -202,6 +207,11 @@ namespace PowerSimBuilder
         /// </summary>
         public string LastOutput { get; private set; } = "";
 
+        /// <summary>
+        /// Last Python process exit code. Null means not yet collected.
+        /// </summary>
+        public int? LastExitCode { get; private set; }
+
         public bool Run(string scriptPath)
         {
             // 前回プロセスがまだ生きていれば拒否。終了していれば許可。
@@ -240,7 +250,12 @@ namespace PowerSimBuilder
                 {
                     if (!p.WaitForExit(timeoutMs)) return false;
                 }
-                return p.ExitCode == 0;
+                // Wait for asynchronous stdout/stderr event handlers to drain.
+                p.WaitForExit();
+                lock (_stdoutBuffer) { LastOutput = _stdoutBuffer.ToString(); }
+                lock (_stderrBuffer) { LastOutput += _stderrBuffer.ToString(); }
+                LastExitCode = p.ExitCode;
+                return LastExitCode == 0;
             }
             catch
             {

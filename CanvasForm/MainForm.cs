@@ -1253,10 +1253,30 @@ namespace PowerSimBuilder
                 // 50s timeout (xUnit outer 60s cushion)
                 var exited = executor.WaitForExit(50000);
                 runSw.Stop();
+
                 Test_Log($"WaitForExit: {exited} ({runSw.ElapsedMilliseconds}ms)");
+                Test_Log("Python exit code: " +
+                    (executor.LastExitCode.HasValue
+                        ? executor.LastExitCode.Value.ToString()
+                        : "(unavailable)"));
+
+                if (!string.IsNullOrEmpty(executor.LastOutput))
+                    Test_Log("Python output:\n" + executor.LastOutput);
+
                 if (!exited)
+                {
+                    if (executor.LastExitCode.HasValue)
+                    {
+                        throw new InvalidOperationException(
+                            $"Python exited with code {executor.LastExitCode.Value}. " +
+                            $"Output: {executor.LastOutput}");
+                    }
+
                     throw new InvalidOperationException(
-                        $"Python process did not exit 0 within timeout ({runSw.ElapsedMilliseconds}ms)");
+                        $"Python did not complete within the expected time, " +
+                        $"or its exit status could not be collected ({runSw.ElapsedMilliseconds}ms). " +
+                        $"Output: {executor.LastOutput}");
+                }
             }
 
             if (!ok)
