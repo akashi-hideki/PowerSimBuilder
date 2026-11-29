@@ -139,8 +139,12 @@ public sealed class SmokeTests
     {
         Log("DoubleClick START");
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1");
+        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
+            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
+        {
+            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
         try
         {
             using var automation = new UIA3Automation();
@@ -161,8 +165,12 @@ public sealed class SmokeTests
     {
         Log("AddPhysics START");
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1");
+        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
+            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
+        {
+            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
         try
         {
             using var automation = new UIA3Automation();
@@ -189,15 +197,29 @@ public sealed class SmokeTests
                 ?? picker.FindFirstDescendant(cf => cf.ByName("ListViewModels"));
             Assert.NotNull(listView);
 
-            AutomationElement firstItem = null;
+            // Select Dahlquist specifically (known-good FMU, fmpy-compatible, in Git)
+            AutomationElement dahlquistItem = null;
             var itemDeadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < itemDeadline && firstItem == null)
+            while (DateTime.UtcNow < itemDeadline && dahlquistItem == null)
             {
-                firstItem = listView.FindFirstDescendant(cf => cf.ByControlType(ControlType.ListItem));
-                if (firstItem == null) System.Threading.Thread.Sleep(500);
+                var items = listView.FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem));
+                foreach (var item in items)
+                {
+                    try
+                    {
+                        var name = item.Properties.Name.ValueOrDefault;
+                        if (!string.IsNullOrEmpty(name) && name.Contains("Dahlquist", StringComparison.OrdinalIgnoreCase))
+                        {
+                            dahlquistItem = item;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+                if (dahlquistItem == null) System.Threading.Thread.Sleep(500);
             }
-            Assert.NotNull(firstItem);
-            firstItem.Click();
+            Assert.NotNull(dahlquistItem);
+            dahlquistItem.Click();
             Log("first item selected");
 
             var btnInsert = picker.FindFirstDescendant(cf => cf.ByAutomationId("BtnInsert"))
@@ -223,8 +245,12 @@ public sealed class SmokeTests
     {
         Log("PickerImportButton START");
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1");
+        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
+            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
+        {
+            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
         try
         {
             using var automation = new UIA3Automation();
@@ -260,8 +286,12 @@ public sealed class SmokeTests
     {
         Log("ImportButton Opens Form START");
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1");
+        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
+            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
+        {
+            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
         try
         {
             using var automation = new UIA3Automation();
@@ -298,8 +328,12 @@ public sealed class SmokeTests
     {
         Log("AddPhysicsAndRun START");
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1");
+        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
+            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
+        {
+            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
         try
         {
             using var automation = new UIA3Automation();
@@ -325,15 +359,29 @@ public sealed class SmokeTests
                 ?? picker.FindFirstDescendant(cf => cf.ByName("ListViewModels"));
             Assert.NotNull(listView);
 
-            AutomationElement firstItem = null;
+            // Select Dahlquist specifically (known-good FMU, fmpy-compatible, in Git)
+            AutomationElement dahlquistItem = null;
             var itemDeadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < itemDeadline && firstItem == null)
+            while (DateTime.UtcNow < itemDeadline && dahlquistItem == null)
             {
-                firstItem = listView.FindFirstDescendant(cf => cf.ByControlType(ControlType.ListItem));
-                if (firstItem == null) System.Threading.Thread.Sleep(500);
+                var items = listView.FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem));
+                foreach (var item in items)
+                {
+                    try
+                    {
+                        var name = item.Properties.Name.ValueOrDefault;
+                        if (!string.IsNullOrEmpty(name) && name.Contains("Dahlquist", StringComparison.OrdinalIgnoreCase))
+                        {
+                            dahlquistItem = item;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+                if (dahlquistItem == null) System.Threading.Thread.Sleep(500);
             }
-            Assert.NotNull(firstItem);
-            firstItem.Click();
+            Assert.NotNull(dahlquistItem);
+            dahlquistItem.Click();
 
             var btnInsert = picker.FindFirstDescendant(cf => cf.ByAutomationId("BtnInsert"))
                 ?? picker.FindFirstDescendant(cf => cf.ByName("Insert"));
