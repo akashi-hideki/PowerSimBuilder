@@ -15,3 +15,16 @@ Scintilla and Lexilla (HPND-style permissive license)
   https://www.scintilla.org/License.txt
   "Permission to use, copy, modify, and distribute this software
    and its documentation for any purpose and without fee is hereby granted..."
+
+## Test Data: Reference-FMUs (Modelica Association)
+
+The following FMU files under `user_physics_models/Dahlquist/` are included
+solely for automated testing (CI L3 UI tests). They are part of the
+[Reference-FMUs](https://github.com/modelica/Reference-FMUs) project and are
+distributed under the BSD 2-Clause License.
+
+- `Dahlquist.fmu` (180 KB)
+- `Feedthrough.fmu` (187 KB)
+
+License: BSD 2-Clause — see https://github.com/modelica/Reference-FMUs/blob/master/LICENSE
+Copyright (c) Modelica Association

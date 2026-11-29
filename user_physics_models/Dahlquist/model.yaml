@@ -1,0 +1,14 @@
+﻿name: Dahlquist
+source:
+  type: fmu
+  file: source/Dahlquist.fmu
+interface:
+  fmi_type: CoSimulation
+  inputs:
+  outputs:
+    x: x
+  parameters: {}
+units: {}
+timing:
+  mode: fixed_step
+  dt_internal: 0.001
