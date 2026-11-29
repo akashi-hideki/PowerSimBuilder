@@ -131,6 +131,7 @@ jobs:
       - name: Run L3 UI Tests
         env:
           PSB_APP_EXE: ${{ github.workspace }}\bin\Release\net10.0-windows\PowerSimBuilder.exe
+          PYTHONUTF8: '1'
         run: dotnet test tests/PowerSimBuilder.UITests -c Release --no-build --filter "Category=UI" --logger "trx;LogFileName=ui-test-results.trx" --verbosity minimal
 
       - name: Upload UI Test Results
