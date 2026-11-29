@@ -23,7 +23,9 @@ internal sealed class WinFormsPhysicsPicker : IPhysicsPicker
     public PhysicsModelEntry? Pick(IWin32Window? owner)
     {
         using var picker = new PhysicsModelPickerForm();
-        return picker.ShowDialog(owner) == DialogResult.OK ? picker.SelectedModel : null;
+        return picker.ShowDialog(owner) == DialogResult.OK
+            ? picker.SelectedModel
+            : null;
     }
 }
 
@@ -61,8 +63,7 @@ public partial class PythonEditorForm
     private void EnsurePhysicsWired()
     {
         if (_physicsWired) return;
-        if (editPanel != null)
-            editPanel.PhysicsRequested += OnPhysicsRequested;
+
         if (textEditor != null)
             textEditor.UpdateUI += OnEditorSelectionChanged;
 
@@ -143,6 +144,7 @@ public partial class PythonEditorForm
 
     private void OnPhysicsRequested(object? sender, EventArgs e)
     {
+
         if (IsControllerBox())
         {
             AppServices.MessageBox.ShowInfo(

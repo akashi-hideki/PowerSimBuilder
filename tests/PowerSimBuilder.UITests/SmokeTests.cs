@@ -113,6 +113,30 @@ public sealed class SmokeTests
     }
 
     // === Win32 interop ===
+    private delegate bool EnumChildWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(
+        IntPtr hWndParent,
+        EnumChildWindowsProc lpEnumFunc,
+        IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(
+        IntPtr hWnd,
+        StringBuilder lpClassName,
+        int nMaxCount);
+
+    private const uint BM_CLICK = 0x00F5;
+
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(
+        IntPtr hWnd,
+        uint msg,
+        IntPtr wParam,
+        IntPtr lParam);
+
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -244,85 +268,338 @@ public sealed class SmokeTests
     public void Picker_ShowsImportModelButton()
     {
         Log("PickerImportButton START");
+
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
-        {
-            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
-            WorkingDirectory = TestPaths.ProjectRoot,
-        });
+
+        using var app = FlaUI.Core.Application.Launch(
+            new System.Diagnostics.ProcessStartInfo(
+                TestPaths.AppExePath,
+                "--test-project \"" + fixture +
+                "\" --test-open-editor firstOrderLag1")
+            {
+                WorkingDirectory = TestPaths.ProjectRoot,
+            });
+
         try
         {
             using var automation = new UIA3Automation();
+
             var editor = WaitForEditor(automation, 20, app.ProcessId);
             Assert.NotNull(editor);
             Log("editor opened");
 
             var btnPhysics = Retry.WhileNull(
-                () => editor.FindFirstDescendant(cf => cf.ByAutomationId("btnPhysics"))
-                    ?? editor.FindFirstDescendant(cf => cf.ByName("btnPhysics")),
+                () => editor.FindFirstDescendant(
+                    cf => cf.ByAutomationId("btnPhysics"))
+                    ?? editor.FindFirstDescendant(
+                    cf => cf.ByName("btnPhysics")),
                 TimeSpan.FromSeconds(5)).Result;
+
             Assert.NotNull(btnPhysics);
-            btnPhysics.Click();
-            Log("btnPhysics clicked");
 
-            var picker = WaitForWindowByTitleContaining(automation, 10, app.ProcessId, "Physics Model");
-            if (picker == null)
-                picker = WaitForWindowByTitleContaining(automation, 5, app.ProcessId, "\u7269\u7406\u6a21\u578b");
-            Assert.NotNull(picker);
-            Log("picker opened");
+            Log("btnPhysics found");
 
-            var btnImport = Retry.WhileNull(
-                () => picker.FindFirstDescendant(cf => cf.ByAutomationId("BtnImportModel")),
-                TimeSpan.FromSeconds(5)).Result;
-            Assert.NotNull(btnImport);
-            Log("BtnImportModel found");
+            IntPtr physicsButtonHandle =
+                btnPhysics.Properties.NativeWindowHandle.ValueOrDefault;
+
+            Assert.NotEqual(IntPtr.Zero, physicsButtonHandle);
+
+            Log("btnPhysics HWND=" + physicsButtonHandle.ToInt64());
+
+            PostMessage(
+                physicsButtonHandle,
+                BM_CLICK,
+                IntPtr.Zero,
+                IntPtr.Zero);
+
+            Log("btnPhysics BM_CLICK sent");
+
+            // Win32でPickerのトップレベルウィンドウを検出する
+            IntPtr pickerHwnd = IntPtr.Zero;
+            var windowDeadline = DateTime.UtcNow.AddSeconds(15);
+
+            while (DateTime.UtcNow < windowDeadline &&
+                   pickerHwnd == IntPtr.Zero)
+            {
+                EnumWindows((hwnd, lParam) =>
+                {
+                    GetWindowThreadProcessId(hwnd, out uint pid);
+
+                    if (pid != (uint)app.ProcessId ||
+                        !IsWindowVisible(hwnd))
+                        return true;
+
+                    var title = new StringBuilder(512);
+                    GetWindowText(hwnd, title, title.Capacity);
+
+                    string windowTitle = title.ToString();
+
+                    if (windowTitle.Contains(
+                            "Add Physics Model",
+                            StringComparison.OrdinalIgnoreCase) ||
+                        windowTitle.Contains(
+                            "物理モデルを追加",
+                            StringComparison.OrdinalIgnoreCase) ||
+                        windowTitle.Contains(
+                            "Physics Model",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        pickerHwnd = hwnd;
+                        return false;
+                    }
+
+                    return true;
+                }, IntPtr.Zero);
+
+                if (pickerHwnd == IntPtr.Zero)
+                    System.Threading.Thread.Sleep(250);
+            }
+
+            Log("Picker HWND=" + pickerHwnd.ToInt64());
+            Assert.NotEqual(IntPtr.Zero, pickerHwnd);
+
+            // 子ウィンドウからImport Modelボタンを探す
+            bool importButtonFound = false;
+            var buttonDeadline = DateTime.UtcNow.AddSeconds(10);
+
+            while (DateTime.UtcNow < buttonDeadline &&
+                   !importButtonFound)
+            {
+                EnumChildWindows(pickerHwnd, (childHwnd, lParam) =>
+                {
+                    var classBuffer = new StringBuilder(256);
+                    GetClassName(
+                        childHwnd,
+                        classBuffer,
+                        classBuffer.Capacity);
+
+                    var textBuffer = new StringBuilder(512);
+                    GetWindowText(
+                        childHwnd,
+                        textBuffer,
+                        textBuffer.Capacity);
+
+                    string className = classBuffer.ToString();
+                    string buttonText = textBuffer.ToString();
+
+                    if (className.Contains(
+                            "Button",
+                            StringComparison.OrdinalIgnoreCase) &&
+                        buttonText.Equals(
+                            "Import Model...",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        importButtonFound = true;
+
+                        Log(
+                            "Import Model button FOUND: HWND=" +
+                            childHwnd.ToInt64() +
+                            " CLASS=[" + className +
+                            "] TEXT=[" + buttonText + "]");
+
+                        return false;
+                    }
+
+                    return true;
+                }, IntPtr.Zero);
+
+                if (!importButtonFound)
+                    System.Threading.Thread.Sleep(250);
+            }
+
+            Assert.True(
+                importButtonFound,
+                "Import Model... button was not found in Picker.");
+
+            Log("Picker_ShowsImportModelButton PASS");
         }
-        finally { try { app.Kill(); } catch { } }
+        finally
+        {
+            try { app.Kill(); } catch { }
+        }
     }
 
     [Fact]
     public void ImportButton_OpensPhysicsImportForm()
     {
         Log("ImportButton Opens Form START");
+
         var fixture = TestPaths.TestFixturePath("with-component.json");
-        using var app = FlaUI.Core.Application.Launch(new System.Diagnostics.ProcessStartInfo(TestPaths.AppExePath,
-            "--test-project \"" + fixture + "\" --test-open-editor firstOrderLag1")
-        {
-            // PhysicsModelCatalog.DefaultRoot() is resolved from the current directory (the repo root has .git / csproj)
-            WorkingDirectory = TestPaths.ProjectRoot,
-        });
+
+        using var app = FlaUI.Core.Application.Launch(
+            new System.Diagnostics.ProcessStartInfo(
+                TestPaths.AppExePath,
+                "--test-project \"" + fixture +
+                "\" --test-open-editor firstOrderLag1")
+            {
+                WorkingDirectory = TestPaths.ProjectRoot,
+            });
+
         try
         {
             using var automation = new UIA3Automation();
+
             var editor = WaitForEditor(automation, 20, app.ProcessId);
             Assert.NotNull(editor);
 
             var btnPhysics = Retry.WhileNull(
-                () => editor.FindFirstDescendant(cf => cf.ByAutomationId("btnPhysics"))
-                    ?? editor.FindFirstDescendant(cf => cf.ByName("btnPhysics")),
+                () => editor.FindFirstDescendant(
+                    cf => cf.ByAutomationId("btnPhysics"))
+                    ?? editor.FindFirstDescendant(
+                    cf => cf.ByName("btnPhysics")),
                 TimeSpan.FromSeconds(5)).Result;
+
             Assert.NotNull(btnPhysics);
-            btnPhysics.Click();
 
-            var picker = WaitForWindowByTitleContaining(automation, 10, app.ProcessId, "Physics Model");
-            if (picker == null)
-                picker = WaitForWindowByTitleContaining(automation, 5, app.ProcessId, "\u7269\u7406\u6a21\u578b");
-            Assert.NotNull(picker);
+            IntPtr physicsButtonHandle =
+                btnPhysics.Properties.NativeWindowHandle.ValueOrDefault;
 
-            var btnImport = picker.FindFirstDescendant(cf => cf.ByAutomationId("BtnImportModel"));
-            Assert.NotNull(btnImport);
-            btnImport.Click();
-            Log("BtnImportModel clicked");
+            Assert.NotEqual(IntPtr.Zero, physicsButtonHandle);
 
-            var importForm = WaitForWindowByTitleContaining(automation, 10, app.ProcessId, "Import Physics Model");
-            if (importForm == null)
-                importForm = WaitForWindowByTitleContaining(automation, 5, app.ProcessId, "\u5bfc\u5165\u7269\u7406\u6a21\u578b");
-            Assert.NotNull(importForm);
+            Log("btnPhysics HWND=" + physicsButtonHandle.ToInt64());
+
+            PostMessage(
+                physicsButtonHandle,
+                BM_CLICK,
+                IntPtr.Zero,
+                IntPtr.Zero);
+
+            Log("btnPhysics BM_CLICK sent");
+
+            // 指定したタイトルを持つ対象プロセスのウィンドウを探す
+            IntPtr FindTopLevelWindow(params string[] titleFragments)
+            {
+                IntPtr found = IntPtr.Zero;
+
+                EnumWindows((hwnd, lParam) =>
+                {
+                    GetWindowThreadProcessId(hwnd, out uint pid);
+
+                    if (pid != (uint)app.ProcessId ||
+                        !IsWindowVisible(hwnd))
+                        return true;
+
+                    var titleBuffer = new StringBuilder(512);
+                    GetWindowText(
+                        hwnd,
+                        titleBuffer,
+                        titleBuffer.Capacity);
+
+                    string title = titleBuffer.ToString();
+
+                    foreach (string fragment in titleFragments)
+                    {
+                        if (title.Contains(
+                            fragment,
+                            StringComparison.OrdinalIgnoreCase))
+                        {
+                            found = hwnd;
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }, IntPtr.Zero);
+
+                return found;
+            }
+
+            // PickerウィンドウをWin32で検出
+            IntPtr pickerHwnd = IntPtr.Zero;
+            var pickerDeadline = DateTime.UtcNow.AddSeconds(15);
+
+            while (DateTime.UtcNow < pickerDeadline &&
+                   pickerHwnd == IntPtr.Zero)
+            {
+                pickerHwnd = FindTopLevelWindow(
+                    "Add Physics Model",
+                    "物理モデルを追加",
+                    "Physics Model");
+
+                if (pickerHwnd == IntPtr.Zero)
+                    System.Threading.Thread.Sleep(250);
+            }
+
+            Log("Picker HWND=" + pickerHwnd.ToInt64());
+            Assert.NotEqual(IntPtr.Zero, pickerHwnd);
+
+            // Pickerの子ウィンドウからImportボタンを検出
+            IntPtr importButtonHwnd = IntPtr.Zero;
+
+            EnumChildWindows(pickerHwnd, (childHwnd, lParam) =>
+            {
+                var classBuffer = new StringBuilder(256);
+                GetClassName(
+                    childHwnd,
+                    classBuffer,
+                    classBuffer.Capacity);
+
+                var textBuffer = new StringBuilder(512);
+                GetWindowText(
+                    childHwnd,
+                    textBuffer,
+                    textBuffer.Capacity);
+
+                string className = classBuffer.ToString();
+                string buttonText = textBuffer.ToString();
+
+                if (className.Contains(
+                        "Button",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    buttonText.Equals(
+                        "Import Model...",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    importButtonHwnd = childHwnd;
+                    return false;
+                }
+
+                return true;
+            }, IntPtr.Zero);
+
+            Log("Import button HWND=" + importButtonHwnd.ToInt64());
+            Assert.NotEqual(IntPtr.Zero, importButtonHwnd);
+
+            // Win32 BM_CLICKでImportボタンをクリック
+            PostMessage(
+                importButtonHwnd,
+                BM_CLICK,
+                IntPtr.Zero,
+                IntPtr.Zero);
+
+            Log("Import Model button BM_CLICK sent");
+
+            // Import画面をWin32で検出
+            IntPtr importFormHwnd = IntPtr.Zero;
+            var importDeadline = DateTime.UtcNow.AddSeconds(15);
+
+            while (DateTime.UtcNow < importDeadline &&
+                   importFormHwnd == IntPtr.Zero)
+            {
+                importFormHwnd = FindTopLevelWindow(
+                    "Import Physics Model",
+                    "导入物理模型",
+                    "物理モデルのインポート");
+
+                if (importFormHwnd == IntPtr.Zero)
+                    System.Threading.Thread.Sleep(250);
+            }
+
+            Log("Import Form HWND=" + importFormHwnd.ToInt64());
+
+            Assert.NotEqual(
+                IntPtr.Zero,
+                importFormHwnd);
+
             Log("PhysicsImportForm opened");
+            Log("ImportButton_OpensPhysicsImportForm PASS");
         }
-        finally { try { app.Kill(); } catch { } }
+        finally
+        {
+            try { app.Kill(); } catch { }
+        }
     }
+
     [Fact]
     public void AddPhysicsAndRun_Dahlquist_Completes()
     {

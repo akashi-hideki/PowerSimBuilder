@@ -186,9 +186,9 @@ namespace PowerSimBuilder
             
             // [PHYSICS_PATCH] 物理モデル削除イベントの購読
             editPanel.PhysicsModelRemoveRequested += OnPhysicsModelRemoveRequested;   
-            // ▼▼▼ この1行を追加してください ▼▼▼
-            //editPanel.PhysicsRequested += (s, e) => ShowPhysicsManagement();
-            // ▲▲▲ ▲▲▲
+
+            editPanel.PhysicsRequested += OnPhysicsRequested;
+
         }
         
         
