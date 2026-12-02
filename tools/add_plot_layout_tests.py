@@ -5,10 +5,11 @@ add_plot_layout_tests.py - add headless tests for the generated simulation graph
   1. PowerSimBuilder.Tests/Plot/PlotLayoutTests.cs   (new file)
        Builds demo_main.py with PythonSimulationMainBuilder, runs the generated plot_signals() with fake
        data under the Agg backend (no window, no simulation) and checks the matplotlib figure:
-       stacked layout = one axes per variable, each with its OWN y-range, width 18 in; overlay = 1 axes.
+       multiaxis = graphs of up to 3 variables, each variable with its OWN y-axis (8 variables -> 3 graphs),
+       figure 24 x 10.4 in; stacked / overlay still work.
   2. tests/PowerSimBuilder.UITests/ProjectRoundTripTests.cs   (one test method inserted)
        Runs the app headless (--test-create-fmu-project) and checks that the PNG written into the
-       .psbproj is about 1.5x wider than the previous 12 in figure.
+       .psbproj is about 2x wider than the previous 12 in figure.
 
     python tools\\add_plot_layout_tests.py --dry-run
     python tools\\add_plot_layout_tests.py
@@ -47,7 +48,7 @@ namespace PowerSimBuilder.Tests.Plot;
 public class PlotLayoutTests
 {
     [Fact]
-    public void GeneratedPlot_Stacked_EachVariableHasOwnYScale_And_Is18InchesWide()
+    public void GeneratedPlot_Multiaxis_SplitsByCount_EachVariableHasOwnYScale()
     {
         var repo = FindRepoRoot();
         var work = Path.Combine(Path.GetTempPath(), "psb_plot_" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -64,26 +65,32 @@ public class PlotLayoutTests
             builder.BuildPythonSimulationFile();
 
             var code = File.ReadAllText(mainPy);
-            Assert.Contains("'layout': 'stacked'", code);
-            Assert.Contains("'figure_size': (18, 8)", code);
-            Assert.DoesNotContain("'figure_size': (12, 8)", code);
+            Assert.Contains("'layout': 'multiaxis'", code);
+            Assert.Contains("'figure_size': (24, 10.4)", code);
+            Assert.Contains("'max_per_graph': 3", code);
+            Assert.Contains("'start_maximized': True", code);
 
-            var result = RunHarness(repo, work, mainPy);
+            var r = RunHarness(repo, work, mainPy);
 
-            // stacked: one axes per variable, width 18 in (= 1.5 x 12), every axes has its own y-range
-            var stacked = result.GetProperty("stacked");
-            Assert.Equal(18.0, stacked.GetProperty("width_in").GetDouble(), 2);
-            Assert.Equal(6, stacked.GetProperty("axes").GetInt32());
-            var spans = stacked.GetProperty("ylims").EnumerateArray()
-                .Select(a => Math.Round(a[1].GetDouble() - a[0].GetDouble(), 3))
-                .ToList();
-            Assert.True(spans.Distinct().Count() >= 5,
-                "y-ranges should differ per variable, got spans: " + string.Join(", ", spans));
+            // 8 variables -> 3 graphs (3+3+2), 8 y-axes, 24 x 10.4 in, every y-range different
+            var m8 = r.GetProperty("multiaxis-8");
+            Assert.Equal(3, m8.GetProperty("panels").GetInt32());
+            Assert.Equal(8, m8.GetProperty("axes").GetInt32());
+            Assert.Equal(24.0, m8.GetProperty("width_in").GetDouble(), 2);
+            Assert.Equal(10.4, m8.GetProperty("height_in").GetDouble(), 2);
+            var spans = m8.GetProperty("spans").EnumerateArray().Select(x => x.GetDouble()).ToList();
+            Assert.True(spans.Distinct().Count() >= 6, "y-ranges should differ per variable: " + string.Join(", ", spans));
 
-            // overlay (previous behaviour): a single shared axes, same width
-            var overlay = result.GetProperty("overlay");
-            Assert.Equal(1, overlay.GetProperty("axes").GetInt32());
-            Assert.Equal(18.0, overlay.GetProperty("width_in").GetDouble(), 2);
+            // 1-3 variables -> one graph; 4 -> 2+2; 7 -> 3+2+2
+            Assert.Equal((1, 3), Shape(r, "multiaxis-3"));
+            Assert.Equal((1, 1), Shape(r, "multiaxis-1"));
+            Assert.Equal((2, 4), Shape(r, "multiaxis-4"));
+            Assert.Equal((3, 7), Shape(r, "multiaxis-7"));
+
+            // the other layouts still work and use the same width
+            Assert.Equal((6, 6), Shape(r, "stacked-6"));
+            Assert.Equal(24.0, r.GetProperty("stacked-6").GetProperty("width_in").GetDouble(), 2);
+            Assert.Equal((1, 1), Shape(r, "overlay-6"));
 
             Assert.True(File.Exists(Path.Combine(work, "simulation_signals.png")),
                 "simulation_signals.png was not written");
@@ -92,6 +99,12 @@ public class PlotLayoutTests
         {
             try { Directory.Delete(work, recursive: true); } catch { }
         }
+    }
+
+    private static (int panels, int axes) Shape(JsonElement root, string key)
+    {
+        var e = root.GetProperty(key);
+        return (e.GetProperty("panels").GetInt32(), e.GetProperty("axes").GetInt32());
     }
 
     private static JsonElement RunHarness(string repo, string work, string mainPy)
@@ -168,38 +181,41 @@ public class PlotLayoutTests
 
         sim = FakeSim()
         sim.logs = []
-        for k in range(200):
+        for k in range(240):
             t = k * 0.5
-            sim.logs.append({"time": t, "components": {
-                "oven": {"outputs": {"temp": 25 + 175 * (1 - math.exp(-t / 30))}},
-                "pid": {"outputs": {"duty": 0.5 + 0.4 * math.sin(t / 10)}},
-                "ref": {"outputs": {"value": 200}},
-                "door": {"outputs": {"open": 1 if 40 < t < 60 else 0}},
-                "mw": {"outputs": {"current": 0.002 * t}},
-                "pump": {"outputs": {"p": 101325 + 50 * math.sin(t)}},
-            }})
+            sim.logs.append({"time": t, "components": {"c": {"outputs": {
+                "temp": 25 + 175 * (1 - math.exp(-t / 30)),
+                "ref": 200,
+                "duty": 0.5 + 0.4 * math.sin(t / 10),
+                "door": 1 if 40 < t < 60 else 0,
+                "current": 0.002 * t,
+                "pressure": 101325 + 50 * math.sin(t),
+                "speed": 1500 * (1 - math.exp(-t / 15)),
+                "flow": 12 + 3 * math.sin(t / 7),
+            }}}})
 
-        SIGNALS = [("temp", "oven", "temp"), ("duty", "pid", "duty"), ("ref", "ref", "value"),
-                   ("door", "door", "open"), ("current", "mw", "current"), ("pressure", "pump", "p")]
+        NAMES = ["temp", "ref", "duty", "door", "current", "pressure", "speed", "flow"]
         cfg = mod.plot_config
-        cfg["signals"] = [
-            {"name": n, "component": c, "port": p, "enabled": True, "color": None, "line_style": "-"}
-            for n, c, p in SIGNALS
-        ]
         cfg["global_settings"]["dpi"] = 50
 
         out = {}
-        for layout in ("stacked", "overlay"):
+        for layout, n in (("multiaxis", 8), ("multiaxis", 3), ("multiaxis", 4), ("multiaxis", 1),
+                          ("multiaxis", 7), ("stacked", 6), ("overlay", 6)):
+            cfg["signals"] = [
+                {"name": nm, "component": "c", "port": nm, "enabled": True, "color": None, "line_style": "-"}
+                for nm in NAMES[:n]
+            ]
             cfg["global_settings"]["layout"] = layout
             plt.close("all")
             mod.plot_signals(sim, cfg)
             fig = plt.gcf()
             w, h = fig.get_size_inches()
-            out[layout] = {
+            out[f"{layout}-{n}"] = {
                 "width_in": float(w),
                 "height_in": float(h),
                 "axes": len(fig.axes),
-                "ylims": [[float(a) for a in ax.get_ylim()] for ax in fig.axes],
+                "panels": len({ax.get_subplotspec().rowspan.start for ax in fig.axes}),
+                "spans": sorted(round(ax.get_ylim()[1] - ax.get_ylim()[0], 3) for ax in fig.axes),
             }
         print("RESULT:" + json.dumps(out))
         """;
@@ -224,8 +240,8 @@ UI_METHOD = r"""    [Fact]
             using var pyStream = zip.GetEntry("generated/demo_main.py")!.Open();
             using var pyReader = new StreamReader(pyStream);
             var pyCode = pyReader.ReadToEnd();
-            Assert.Contains("'layout': 'stacked'", pyCode);
-            Assert.Contains("'figure_size': (18, 8)", pyCode);
+            Assert.Contains("'layout': 'multiaxis'", pyCode);
+            Assert.Contains("'figure_size': (24, 10.4)", pyCode);
 
             var dpiMatch = System.Text.RegularExpressions.Regex.Match(pyCode, @"'dpi':\s*(\d+)");
             Assert.True(dpiMatch.Success, "dpi not found in generated code");
@@ -239,9 +255,9 @@ UI_METHOD = r"""    [Fact]
             Assert.True(png.Length > 24 && png[1] == 0x50 && png[2] == 0x4E && png[3] == 0x47, "not a PNG");
             int width = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
 
-            // before: 12 in wide; now 18 in (1.5x). bbox_inches='tight' may trim a little.
-            Assert.True(width >= 12 * dpi * 1.3,
-                $"PNG width {width}px is not wider than the old 12 in figure ({12 * dpi}px at {dpi} dpi)");
+            // before: 12 in wide; now 24 in (2x). bbox_inches='tight' may trim a little.
+            Assert.True(width >= 12 * dpi * 1.5,
+                $"PNG width {width}px is not clearly wider than the old 12 in figure ({12 * dpi}px at {dpi} dpi)");
         }
         finally
         {
