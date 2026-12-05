@@ -77,7 +77,7 @@ namespace PowerSimBuilder.ComponentEdit
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false;
             MaximizeBox = false;
-            Width = 500;
+            Width = 900;
             FormBorderStyle = FormBorderStyle.FixedDialog;
 
             // Calculate the required content height, but keep the dialog
@@ -92,34 +92,67 @@ namespace PowerSimBuilder.ComponentEdit
                 Screen.PrimaryScreen?.WorkingArea.Height ?? 768;
             var maxHeight = Math.Max(240, workingAreaHeight - 80);
 
+            // Phase 1c-2a: 3-pane layout needs at least 500px
+            // (footer 48 + detail 130 + middle ~322)
             Height = Math.Min(
-                Math.Max(180, contentHeight + 105),
+                Math.Max(500, contentHeight + 105),
                 maxHeight);
 
             BuildUI();
             LoadCurrentMapping();
         }
 
-        private void BuildUI()
+                private void BuildUI()
         {
-            // Scrollable area for FMU input/output mappings.
+            // Phase 1c-2a: 3-column TableLayoutPanel + bottom detail + footer
+            var mainLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 3,
+                RowCount = 2,
+                Padding = new Padding(8),
+            };
+            mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26f));
+            mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
+            mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26f));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 130f));
+            Controls.Add(mainLayout);
+
+            // ---- Left: Component Ports ----
+            var leftPane = new GroupBox
+            {
+                Text = "Component Ports",
+                Dock = DockStyle.Fill,
+            };
+            var leftBox = new TextBox
+            {
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Dock = DockStyle.Fill,
+                Font = new Font("Consolas", 9f),
+                Text = BuildComponentPortsText(),
+                BackColor = SystemColors.Window,
+            };
+            leftPane.Controls.Add(leftBox);
+            mainLayout.Controls.Add(leftPane, 0, 0);
+
+            // ---- Middle: FMU Connections (existing ComboBoxes) ----
+            var middlePane = new GroupBox
+            {
+                Text = "FMU Connections",
+                Dock = DockStyle.Fill,
+            };
             var scrollPanel = new Panel
             {
-                Location = new Point(10, 10),
-                Size = new Size(
-                    ClientSize.Width - 20,
-                    Math.Max(60, ClientSize.Height - 70)),
+                Dock = DockStyle.Fill,
                 AutoScroll = true,
-                Anchor = AnchorStyles.Top |
-                         AnchorStyles.Bottom |
-                         AnchorStyles.Left |
-                         AnchorStyles.Right,
             };
-            Controls.Add(scrollPanel);
+            middlePane.Controls.Add(scrollPanel);
 
             var y = 5;
 
-            // FMU Inputs section
             if (_fmuInputs.Count > 0)
             {
                 var lblSection = new Label
@@ -157,11 +190,21 @@ namespace PowerSimBuilder.ComponentEdit
 
                     y += 35;
                 }
-
                 y += 5;
             }
+            else
+            {
+                var lblNone = new Label
+                {
+                    Text = "FMU Inputs: (none)",
+                    Location = new Point(10, y),
+                    AutoSize = true,
+                    ForeColor = SystemColors.GrayText,
+                };
+                scrollPanel.Controls.Add(lblNone);
+                y += 30;
+            }
 
-            // FMU Outputs section
             if (_fmuOutputs.Count > 0)
             {
                 var lblSection = new Label
@@ -199,29 +242,69 @@ namespace PowerSimBuilder.ComponentEdit
 
                     y += 35;
                 }
-
                 y += 5;
             }
+            else
+            {
+                var lblNone = new Label
+                {
+                    Text = "FMU Outputs: (none)",
+                    Location = new Point(10, y),
+                    AutoSize = true,
+                    ForeColor = SystemColors.GrayText,
+                };
+                scrollPanel.Controls.Add(lblNone);
+                y += 30;
+            }
 
-            // Fixed footer: buttons remain visible while scrolling.
+            mainLayout.Controls.Add(middlePane, 1, 0);
+
+            // ---- Right: Bus Vars (placeholder for chips; 1c-2c will upgrade) ----
+            var rightPane = new GroupBox
+            {
+                Text = "Bus Vars",
+                Dock = DockStyle.Fill,
+            };
+            var busList = new ListBox
+            {
+                Dock = DockStyle.Fill,
+                IntegralHeight = false,
+            };
+            foreach (var v in _busVariables)
+                busList.Items.Add("\u26a1 " + v);
+            rightPane.Controls.Add(busList);
+            mainLayout.Controls.Add(rightPane, 2, 0);
+
+            // ---- Bottom: Connection Detail (placeholder for 1c-3) ----
+            var detailPane = new GroupBox
+            {
+                Text = "Connection Detail (Phase 1c-3)",
+                Dock = DockStyle.Fill,
+            };
+            var detailLabel = new Label
+            {
+                Text = "Select an FMU port above to configure its destination.",
+                Location = new Point(10, 20),
+                AutoSize = true,
+                ForeColor = SystemColors.GrayText,
+            };
+            detailPane.Controls.Add(detailLabel);
+            mainLayout.SetColumnSpan(detailPane, 3);
+            mainLayout.Controls.Add(detailPane, 0, 1);
+
+            // ---- Footer ----
             var footer = new Panel
             {
-                Location = new Point(
-                    10,
-                    ClientSize.Height - 48),
-                Size = new Size(
-                    ClientSize.Width - 20,
-                    38),
-                Anchor = AnchorStyles.Bottom |
-                         AnchorStyles.Left |
-                         AnchorStyles.Right,
+                Dock = DockStyle.Bottom,
+                Height = 48,
+                Padding = new Padding(8),
             };
             Controls.Add(footer);
 
             var btnAuto = new Button
             {
                 Text = "Auto-suggest",
-                Location = new Point(0, 5),
+                Location = new Point(8, 8),
                 Width = 100,
             };
             btnAuto.Click += (s, e) => AutoSuggest();
@@ -230,8 +313,7 @@ namespace PowerSimBuilder.ComponentEdit
             var btnOk = new Button
             {
                 Text = "Insert",
-                Location = new Point(
-                    footer.ClientSize.Width - 180, 5),
+                Location = new Point(footer.ClientSize.Width - 180, 8),
                 Width = 80,
                 DialogResult = DialogResult.OK,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
@@ -242,8 +324,7 @@ namespace PowerSimBuilder.ComponentEdit
             var btnCancel = new Button
             {
                 Text = "Cancel",
-                Location = new Point(
-                    footer.ClientSize.Width - 90, 5),
+                Location = new Point(footer.ClientSize.Width - 90, 8),
                 Width = 80,
                 DialogResult = DialogResult.Cancel,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
@@ -253,6 +334,32 @@ namespace PowerSimBuilder.ComponentEdit
             AcceptButton = btnOk;
             CancelButton = btnCancel;
         }
+
+        /// <summary>
+        /// Phase 1c-2a: formatted text for the left pane (Component Ports).
+        /// </summary>
+        private string BuildComponentPortsText()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Inputs:");
+            if (_componentInputs.Count == 0)
+                sb.AppendLine("  (none)");
+            else
+                foreach (var p in _componentInputs)
+                    sb.AppendLine("  \u25b8 " + p);
+
+            sb.AppendLine();
+            sb.AppendLine("Outputs:");
+            if (_componentOutputs.Count == 0)
+                sb.AppendLine("  (none)");
+            else
+                foreach (var p in _componentOutputs)
+                    sb.AppendLine("  \u25b8 " + p);
+
+            return sb.ToString();
+        }
+
+
 
         private void LoadCurrentMapping()
         {
