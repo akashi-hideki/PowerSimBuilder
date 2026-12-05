@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using PowerSimBuilder.Physics;
 
@@ -21,7 +22,14 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly List<string> _componentOutputs;
         private readonly List<ComboBox> _inputCombos = new();
         private readonly List<ComboBox> _outputCombos = new();
+        // Phase 1c-2b fix: Panels wrapping the ComboBoxes so BackColor is visible
+        // (native DropDownList ComboBox ignores BackColor).
+        private readonly List<Panel> _inputComboPanels = new();
+        private readonly List<Panel> _outputComboPanels = new();
         private readonly List<string> _busVariables = new();
+        // Phase 1c-2b: interactive left ListView + right ListBox
+        private ListView _componentPortsView;
+        private ListBox _busVarsView;
 
         private const string NONE_LABEL = "(none)";
         private const string NEW_BUS_LABEL = "+ New bus var...";
@@ -53,6 +61,16 @@ namespace PowerSimBuilder.ComponentEdit
         {
             public static readonly NewBusItem Instance = new NewBusItem();
             public override string Display => NEW_BUS_LABEL;
+        }
+
+        /// <summary>
+        /// Phase 1c-2b fix: strongly-typed tag (avoids ValueTuple pattern-match issues).
+        /// </summary>
+        private sealed class PortTag
+        {
+            public string Kind { get; }
+            public string Name { get; }
+            public PortTag(string kind, string name) { Kind = kind; Name = name; }
         }
 
         public PhysicsConnectionDialog(
@@ -125,17 +143,9 @@ namespace PowerSimBuilder.ComponentEdit
                 Text = "Component Ports",
                 Dock = DockStyle.Fill,
             };
-            var leftBox = new TextBox
-            {
-                Multiline = true,
-                ReadOnly = true,
-                ScrollBars = ScrollBars.Vertical,
-                Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 9f),
-                Text = BuildComponentPortsText(),
-                BackColor = SystemColors.Window,
-            };
-            leftPane.Controls.Add(leftBox);
+            // Phase 1c-2b: ListView with 3 groups (Inputs / Outputs / Bus Vars)
+            _componentPortsView = BuildComponentPortsView();
+            leftPane.Controls.Add(_componentPortsView);
             mainLayout.Controls.Add(leftPane, 0, 0);
 
             // ---- Middle: FMU Connections (existing ComboBoxes) ----
@@ -177,16 +187,30 @@ namespace PowerSimBuilder.ComponentEdit
 
                     var combo = new ComboBox
                     {
-                        Location = new Point(150, y),
-                        Width = 200,
+                        Location = new Point(2, 2),
+                        Width = 196,
                         DropDownStyle = ComboBoxStyle.DropDownList,
+                        FlatStyle = FlatStyle.Flat,
+                        // Phase 1c-2b fix: OwnerDraw so BackColor is honored
+                        DrawMode = DrawMode.OwnerDrawFixed,
+                        ItemHeight = 20,
                     };
+                    AttachOwnerDrawHandler(combo);
                     PopulateComboItems(combo, _componentInputs);
                     combo.SelectedIndexChanged += (s, e) =>
                         HandleNewBusSelection(combo);
 
-                    scrollPanel.Controls.Add(combo);
+                    var comboPanel = new Panel
+                    {
+                        Location = new Point(150, y),
+                        Size = new Size(204, 28),
+                        BackColor = SystemColors.Window,
+                        BorderStyle = BorderStyle.FixedSingle,
+                    };
+                    comboPanel.Controls.Add(combo);
+                    scrollPanel.Controls.Add(comboPanel);
                     _inputCombos.Add(combo);
+                    _inputComboPanels.Add(comboPanel);
 
                     y += 35;
                 }
@@ -229,16 +253,29 @@ namespace PowerSimBuilder.ComponentEdit
 
                     var combo = new ComboBox
                     {
-                        Location = new Point(150, y),
-                        Width = 200,
+                        Location = new Point(2, 2),
+                        Width = 196,
                         DropDownStyle = ComboBoxStyle.DropDownList,
+                        FlatStyle = FlatStyle.Flat,
+                        DrawMode = DrawMode.OwnerDrawFixed,
+                        ItemHeight = 20,
                     };
+                    AttachOwnerDrawHandler(combo);
                     PopulateComboItems(combo, _componentOutputs);
                     combo.SelectedIndexChanged += (s, e) =>
                         HandleNewBusSelection(combo);
 
-                    scrollPanel.Controls.Add(combo);
+                    var comboPanel = new Panel
+                    {
+                        Location = new Point(150, y),
+                        Size = new Size(204, 28),
+                        BackColor = SystemColors.Window,
+                        BorderStyle = BorderStyle.FixedSingle,
+                    };
+                    comboPanel.Controls.Add(combo);
+                    scrollPanel.Controls.Add(comboPanel);
                     _outputCombos.Add(combo);
+                    _outputComboPanels.Add(comboPanel);
 
                     y += 35;
                 }
@@ -265,14 +302,13 @@ namespace PowerSimBuilder.ComponentEdit
                 Text = "Bus Vars",
                 Dock = DockStyle.Fill,
             };
-            var busList = new ListBox
+            _busVarsView = new ListBox
             {
                 Dock = DockStyle.Fill,
                 IntegralHeight = false,
             };
-            foreach (var v in _busVariables)
-                busList.Items.Add("\u26a1 " + v);
-            rightPane.Controls.Add(busList);
+            RefreshBusVarsView();
+            rightPane.Controls.Add(_busVarsView);
             mainLayout.Controls.Add(rightPane, 2, 0);
 
             // ---- Bottom: Connection Detail (placeholder for 1c-3) ----
@@ -338,6 +374,174 @@ namespace PowerSimBuilder.ComponentEdit
         /// <summary>
         /// Phase 1c-2a: formatted text for the left pane (Component Ports).
         /// </summary>
+        /// <summary>
+        /// Phase 1c-2b: grouped ListView for the left pane.
+        /// Item.Tag is (kind, name) where kind is "port" or "bus".
+        /// </summary>
+        private ListView BuildComponentPortsView()
+        {
+            var lv = new ListView
+            {
+                Dock = DockStyle.Fill,
+                View = View.Details,
+                FullRowSelect = true,
+                MultiSelect = false,
+                HeaderStyle = ColumnHeaderStyle.None,
+                ShowGroups = true,
+                Font = new Font("Consolas", 9f),
+            };
+            lv.Columns.Add("", -2, HorizontalAlignment.Left);
+
+            var gIn = new ListViewGroup("Inputs", HorizontalAlignment.Left);
+            var gOut = new ListViewGroup("Outputs", HorizontalAlignment.Left);
+            var gBus = new ListViewGroup("Bus Vars", HorizontalAlignment.Left);
+            lv.Groups.Add(gIn);
+            lv.Groups.Add(gOut);
+            lv.Groups.Add(gBus);
+
+            foreach (var p in _componentInputs)
+                lv.Items.Add(new ListViewItem("\u25b8 " + p, gIn) { Tag = new PortTag("port", p) });
+            foreach (var p in _componentOutputs)
+                lv.Items.Add(new ListViewItem("\u25b8 " + p, gOut) { Tag = new PortTag("port", p) });
+            foreach (var v in _busVariables)
+                lv.Items.Add(new ListViewItem("\u26a1 " + v, gBus) { Tag = new PortTag("bus", v) });
+
+            // Phase 1c-2b fix: ItemSelectionChanged is more reliable than
+            // SelectedIndexChanged in some WinForms paths.
+            lv.ItemSelectionChanged += (s, e) => OnComponentPortsSelected(lv);
+            return lv;
+        }
+
+        /// <summary>
+        /// Highlight matching ComboBoxes in the middle pane when the user
+        /// selects an item in the left ListView.
+        /// </summary>
+                private void OnComponentPortsSelected(ListView lv)
+        {
+            if (lv == null) return;
+
+            // Robust selection lookup (SelectedItems requires handle creation)
+            ListViewItem item = null;
+            if (lv.SelectedItems.Count > 0)
+            {
+                item = lv.SelectedItems[0];
+            }
+            else
+            {
+                for (int i = 0; i < lv.Items.Count; i++)
+                {
+                    if (lv.Items[i].Selected) { item = lv.Items[i]; break; }
+                }
+            }
+            if (item == null) return;
+            if (item.Tag is not PortTag tag)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    "[PhysicsDialog] Tag is not PortTag: " +
+                    (item.Tag?.GetType().FullName ?? "<null>"));
+                return;
+            }
+
+            var kind = tag.Kind;
+            var name = tag.Name;
+            var targetPort = name;
+            var targetBus = "\u26a1 " + name;
+
+            // Phase 1c-2b fix: reset combos + wrapping panels
+            foreach (var c in _inputCombos)
+            {
+                c.BackColor = SystemColors.Window;
+                c.Font = new Font(c.Font, FontStyle.Regular);
+            }
+            foreach (var c in _outputCombos)
+            {
+                c.BackColor = SystemColors.Window;
+                c.Font = new Font(c.Font, FontStyle.Regular);
+            }
+            foreach (var p in _inputComboPanels) p.BackColor = SystemColors.Window;
+            foreach (var p in _outputComboPanels) p.BackColor = SystemColors.Window;
+
+            int hl = 0;
+            for (int i = 0; i < _inputCombos.Count; i++)
+            {
+                var c = _inputCombos[i];
+                var sel = c.SelectedItem?.ToString() ?? "";
+                var isMatch = kind == "bus" ? sel == targetBus : sel == targetPort;
+                if (!isMatch) continue;
+                c.BackColor = Color.LightYellow;
+                c.Font = new Font(c.Font, FontStyle.Bold);
+                if (i < _inputComboPanels.Count)
+                    _inputComboPanels[i].BackColor = Color.LightYellow;
+                hl++;
+            }
+            for (int i = 0; i < _outputCombos.Count; i++)
+            {
+                var c = _outputCombos[i];
+                var sel = c.SelectedItem?.ToString() ?? "";
+                var isMatch = kind == "bus" ? sel == targetBus : sel == targetPort;
+                if (!isMatch) continue;
+                c.BackColor = Color.LightYellow;
+                c.Font = new Font(c.Font, FontStyle.Bold);
+                if (i < _outputComboPanels.Count)
+                    _outputComboPanels[i].BackColor = Color.LightYellow;
+                hl++;
+            }
+            System.Diagnostics.Debug.WriteLine($"[PhysicsDialog] highlighted {hl} combo(s)");
+        }
+
+
+        /// <summary>Rebuild the left ListView (after bus vars change).</summary>
+        private void RefreshComponentPortsView()
+        {
+            if (_componentPortsView == null) return;
+            var groups = _componentPortsView.Groups;
+            if (groups.Count < 3)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    "[PhysicsDialog] groups not initialized; skip refresh");
+                return;
+            }
+            var gIn = groups[0];
+            var gOut = groups[1];
+            var gBus = groups[2];
+
+            _componentPortsView.BeginUpdate();
+            try
+            {
+                _componentPortsView.Items.Clear();
+                foreach (var p in _componentInputs)
+                    _componentPortsView.Items.Add(
+                        new ListViewItem("\u25b8 " + p, gIn) { Tag = new PortTag("port", p) });
+                foreach (var p in _componentOutputs)
+                    _componentPortsView.Items.Add(
+                        new ListViewItem("\u25b8 " + p, gOut) { Tag = new PortTag("port", p) });
+                foreach (var v in _busVariables)
+                    _componentPortsView.Items.Add(
+                        new ListViewItem("\u26a1 " + v, gBus) { Tag = new PortTag("bus", v) });
+            }
+            finally
+            {
+                _componentPortsView.EndUpdate();
+            }
+        }
+
+        /// <summary>Rebuild the right ListBox (after bus vars change).</summary>
+        private void RefreshBusVarsView()
+        {
+            if (_busVarsView == null) return;
+            _busVarsView.BeginUpdate();
+            try
+            {
+                _busVarsView.Items.Clear();
+                foreach (var v in _busVariables)
+                    _busVarsView.Items.Add("\u26a1 " + v);
+            }
+            finally
+            {
+                _busVarsView.EndUpdate();
+            }
+        }
+
         private string BuildComponentPortsText()
         {
             var sb = new System.Text.StringBuilder();
@@ -401,6 +605,35 @@ namespace PowerSimBuilder.ComponentEdit
                     combo.SelectedIndex = 0; // none
                 }
             }
+        }
+
+        /// <summary>
+        /// Phase 1c-2b: OwnerDraw handler so the ComboBox honors BackColor
+        /// (DropDownList style is natively rendered and ignores BackColor).
+        /// </summary>
+        private static void AttachOwnerDrawHandler(ComboBox combo)
+        {
+            combo.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0)
+                {
+                    e.DrawBackground();
+                    return;
+                }
+                var bg = combo.BackColor;
+                using (var brush = new SolidBrush(bg))
+                    e.Graphics.FillRectangle(brush, e.Bounds);
+                var text = combo.Items[e.Index]?.ToString() ?? "";
+                var fg = combo.ForeColor;
+                using (var textBrush = new SolidBrush(fg))
+                {
+                    var rect = new Rectangle(e.Bounds.X + 2, e.Bounds.Y,
+                                             e.Bounds.Width - 2, e.Bounds.Height);
+                    e.Graphics.DrawString(text, e.Font ?? combo.Font, textBrush, rect);
+                }
+                if ((e.State & DrawItemState.Focus) != 0)
+                    e.DrawFocusRectangle();
+            };
         }
 
         private static void SelectByPort(ComboBox combo, string port)
@@ -534,7 +767,11 @@ namespace PowerSimBuilder.ComponentEdit
         /// Minimal modal input dialog (avoids InputBox&lt;T&gt; generics).
         /// Returns null on cancel.
         /// </summary>
-        private static string? ShowInputDialog(string prompt, string title, string defaultValue)
+        /// <summary>
+        /// Minimal modal input dialog with owner (Phase 1c-2b fix B:
+        /// pass owner so the prompt appears on top of the parent dialog).
+        /// </summary>
+        private string? ShowInputDialog(string prompt, string title, string defaultValue)
         {
             using var form = new Form
             {
@@ -546,6 +783,7 @@ namespace PowerSimBuilder.ComponentEdit
                 MinimizeBox = false,
                 MaximizeBox = false,
                 ShowInTaskbar = false,
+                TopMost = true,  // ensures it appears above the parent
             };
             var lbl = new Label
             {
@@ -576,13 +814,17 @@ namespace PowerSimBuilder.ComponentEdit
             form.Controls.AddRange(new Control[] { lbl, txt, ok, cancel });
             form.AcceptButton = ok;
             form.CancelButton = cancel;
-            return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
+            // Owner = this (the connection dialog) so modal behavior is correct
+            return form.ShowDialog(this) == DialogResult.OK ? txt.Text : null;
         }
 
         private void RefreshBusItemsInAllCombos()
         {
             foreach (var c in _inputCombos) RefreshBusItemsInCombo(c);
             foreach (var c in _outputCombos) RefreshBusItemsInCombo(c);
+            // Phase 1c-2b: keep left/right views in sync
+            RefreshComponentPortsView();
+            RefreshBusVarsView();
         }
 
         private void RefreshBusItemsInCombo(ComboBox combo)
@@ -601,6 +843,45 @@ namespace PowerSimBuilder.ComponentEdit
         internal List<ComboBox> Test_InputCombos => _inputCombos;
         internal List<ComboBox> Test_OutputCombos => _outputCombos;
         internal List<string> Test_BusVariables => _busVariables;
+        internal ListView Test_ComponentPortsView => _componentPortsView;
+        internal ListBox Test_BusVarsView => _busVarsView;
+        internal void Test_RefreshComponentPortsView() => RefreshComponentPortsView();
+        internal void Test_RefreshBusVarsView() => RefreshBusVarsView();
+
+        // ---- Phase 1c-2b diagnostic hooks ----
+        /// <summary>
+        /// Add a bus variable and refresh combos + views (skip modal dialog).
+        /// </summary>
+        internal void Test_AddBusVariableAndRefresh(string name)
+        {
+            if (!_busVariables.Contains(name)) _busVariables.Add(name);
+            RefreshBusItemsInAllCombos();
+        }
+
+        /// <summary>
+        /// Directly call the selection handler (tests the handler logic,
+        /// bypassing WinForms event wiring).
+        /// </summary>
+        internal void Test_TriggerSelection()
+        {
+            OnComponentPortsSelected(_componentPortsView);
+        }
+
+        /// <summary>
+        /// Get the BackColor of the i-th input ComboBox (for highlight verification).
+        /// </summary>
+        internal System.Drawing.Color Test_GetInputComboBackColor(int index)
+            => _inputCombos[index].BackColor;
+
+        internal System.Drawing.Color Test_GetOutputComboBackColor(int index)
+            => _outputCombos[index].BackColor;
+
+        internal System.Drawing.Color Test_GetInputComboPanelBackColor(int index)
+            => _inputComboPanels[index].BackColor;
+
+        internal System.Drawing.Color Test_GetOutputComboPanelBackColor(int index)
+            => _outputComboPanels[index].BackColor;
+
         internal void Test_BuildResultMapping() => BuildResultMapping();
         internal void Test_LoadCurrentMapping() => LoadCurrentMapping();
         internal void Test_AutoSuggest() => AutoSuggest();
