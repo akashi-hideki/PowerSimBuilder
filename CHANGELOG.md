@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-05
+
+### Added
+
+- **Physics intermediate variable bus** (`self.bus`): chain FMUs inside a
+  single component without canvas wiring.
+  - Serial chains: FMU A -> bus["torque"] -> FMU B -> bus["angle"] -> FMU C
+  - Parallel branches: multiple FMUs can read the same bus variable
+  - Dual outputs: an FMU output can target both a component port and a
+    bus variable in one assignment
+  - N-stage chains supported without hard-coded depth limits.
+- **`PhysicsPortMapping` extension**: new optional `InputBus` / `OutputBus`
+  dictionaries + helpers (`BusForInput`, `BusForOutput`, `IsDualOutput`,
+  `HasAnyBus`, `AllBusVariables`). Backward compatible.
+- **`model.yaml` schema**: new `input_bus:` / `output_bus:` blocks.
+- **Code generation** (`PhysicsSnippetBuilder`): bus branches in
+  `BuildUpdateBlock` input/output loops, dual assignment support, Auto-fallback
+  skip for bus-only outputs.
+- **`PhysicsInsertionFlow.TryInsert`**: merges existing + new bus variables.
+- **`PhysicsConnectionDialog` bus UX**: typed ComboItem hierarchy,
+  `+ New bus var...` sentinel, AutoSuggest preserves user bus choices.
+
+### Tests
+
+- 37 new tests (PhysicsBusMapping 13 + BusSnippetBuilder 13 + ConnectionDialog 11)
+- Existing Physics tests: 208/208 green
+- CI green on Windows / .NET 10
+
+### Notes
+
+- Phase 1c-2 (3-pane UI) deferred to v1.14.0
+- Parallel merge rule deferred to v1.14.0
+
+## [1.12.0] - 2026-11-28
+
+### Summary
+
+- release: prepare v1.12.0
+- fix(release): verify Scintilla native DLL hashes
+- fix(release): enforce package validation checks
+- test: preserve register snippet diagnostics on failure
+- docs: document physics port mapping and diagnostics
+- test: stabilize UI automation and edit log reading
+- feat: add physics port mapping and connection diagnostics
+- feat(plot): multi-axis graphs split by count, 24x10.4 in, full screen; fix stdout encoding and smoke test cwd
+- test: stabilize physics picker UI tests
+- Fix Python UTF-8 output in UI tests
+- fix(test): select Dahlquist FMU specifically in AddPhysics UI tests
+- test(ci): track Dahlquist test FMU for UI physics tests
+- ci: add --blame-hang-timeout 5m and step timeout to Run Tests
+- Install Python dependencies in UI test workflow
+- Add Python execution diagnostics for UI tests
+- fix(python-editor): line operations on the last line (ScintillaNET clamps Lines[Count] to the last line)
+- Update IP documentation and dependency inventory
+
+
 ## [1.11.1] - 2026-11-28
 
 ### Fixed

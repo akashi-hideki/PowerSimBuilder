@@ -235,6 +235,22 @@ StaTable alone answers **"does it compile?"**. PowerSimBuilder answers
 
 ---
 
+## What's New in v1.13.0
+
+- **Physics intermediate variable bus**: chain FMUs inside a single
+  component using `self.bus`, no canvas wiring needed.
+  - Serial chains: `FMU A -> bus["torque"] -> FMU B -> bus["angle"] -> FMU C`
+  - Parallel branches: multiple FMUs can read the same bus variable
+  - Dual outputs: one assignment writes to both a component port and a bus
+    variable
+  - Arbitrary N-stage chains
+- **Connect Physics dialog** now lists `(none)` / component port / `⚡ bus var`
+  / `+ New bus var...` for each FMU port, so the whole chain is built in one
+  dialog.
+- **`model.yaml`** supports `input_bus:` / `output_bus:` blocks (backward
+  compatible).
+- **37 new tests**, CI green on Windows / .NET 10.
+
 ## What's New in v1.11.1
 
 - **Python editor fold markers fixed** (Trap #126): the ScintillaNET marker
