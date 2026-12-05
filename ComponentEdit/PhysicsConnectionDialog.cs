@@ -21,8 +21,39 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly List<string> _componentOutputs;
         private readonly List<ComboBox> _inputCombos = new();
         private readonly List<ComboBox> _outputCombos = new();
+        private readonly List<string> _busVariables = new();
 
         private const string NONE_LABEL = "(none)";
+        private const string NEW_BUS_LABEL = "+ New bus var...";
+
+        // -------- Phase 1c-1: typed ComboBox items --------
+        private abstract class ComboItem
+        {
+            public abstract string Display { get; }
+            public override string ToString() => Display;
+        }
+        private sealed class NoneItem : ComboItem
+        {
+            public static readonly NoneItem Instance = new NoneItem();
+            public override string Display => NONE_LABEL;
+        }
+        private sealed class PortItem : ComboItem
+        {
+            public string Port { get; }
+            public PortItem(string port) { Port = port; }
+            public override string Display => Port;
+        }
+        private sealed class BusItem : ComboItem
+        {
+            public string Variable { get; }
+            public BusItem(string variable) { Variable = variable; }
+            public override string Display => "\u26a1 " + Variable; // ⚡
+        }
+        private sealed class NewBusItem : ComboItem
+        {
+            public static readonly NewBusItem Instance = new NewBusItem();
+            public override string Display => NEW_BUS_LABEL;
+        }
 
         public PhysicsConnectionDialog(
             string modelName,
@@ -37,6 +68,10 @@ namespace PowerSimBuilder.ComponentEdit
             _componentInputs = componentInputs ?? new List<string>();
             _componentOutputs = componentOutputs ?? new List<string>();
             ResultMapping = currentMapping ?? PhysicsPortMapping.Identity;
+
+            // Phase 1c-1: seed bus variable list from current mapping
+            foreach (var v in ResultMapping.AllBusVariables)
+                if (!_busVariables.Contains(v)) _busVariables.Add(v);
 
             Text = "Connect Physics: " + modelName;
             StartPosition = FormStartPosition.CenterParent;
@@ -113,11 +148,9 @@ namespace PowerSimBuilder.ComponentEdit
                         Width = 200,
                         DropDownStyle = ComboBoxStyle.DropDownList,
                     };
-                    combo.Items.Add(NONE_LABEL);
-                    foreach (var cp in _componentInputs)
-                        combo.Items.Add(cp);
-                    if (combo.Items.Count > 0)
-                        combo.SelectedIndex = 0;
+                    PopulateComboItems(combo, _componentInputs);
+                    combo.SelectedIndexChanged += (s, e) =>
+                        HandleNewBusSelection(combo);
 
                     scrollPanel.Controls.Add(combo);
                     _inputCombos.Add(combo);
@@ -157,11 +190,9 @@ namespace PowerSimBuilder.ComponentEdit
                         Width = 200,
                         DropDownStyle = ComboBoxStyle.DropDownList,
                     };
-                    combo.Items.Add(NONE_LABEL);
-                    foreach (var cp in _componentOutputs)
-                        combo.Items.Add(cp);
-                    if (combo.Items.Count > 0)
-                        combo.SelectedIndex = 0;
+                    PopulateComboItems(combo, _componentOutputs);
+                    combo.SelectedIndexChanged += (s, e) =>
+                        HandleNewBusSelection(combo);
 
                     scrollPanel.Controls.Add(combo);
                     _outputCombos.Add(combo);
@@ -225,52 +256,81 @@ namespace PowerSimBuilder.ComponentEdit
 
         private void LoadCurrentMapping()
         {
-            // Load current mapping into combo boxes
+            // Phase 1c-1: restore bus / port / none per item type
             for (int i = 0; i < _fmuInputs.Count; i++)
             {
                 var fmuPort = _fmuInputs[i];
-                var componentPort = ResultMapping.ComponentPortFor(fmuPort);
                 var combo = _inputCombos[i];
-                var idx = combo.Items.IndexOf(componentPort);
-                combo.SelectedIndex = idx >= 0 ? idx : 0;
+                var busVar = ResultMapping.BusForInput(fmuPort);
+                if (busVar != null)
+                {
+                    SelectByBus(combo, busVar);
+                }
+                else if (ResultMapping.Inputs.TryGetValue(fmuPort, out var port))
+                {
+                    SelectByPort(combo, port);
+                }
+                else
+                {
+                    combo.SelectedIndex = 0; // none
+                }
             }
 
             for (int i = 0; i < _fmuOutputs.Count; i++)
             {
                 var fmuPort = _fmuOutputs[i];
-                var componentPort = ResultMapping.ComponentOutputFor(fmuPort);
                 var combo = _outputCombos[i];
-                var idx = combo.Items.IndexOf(componentPort);
-                combo.SelectedIndex = idx >= 0 ? idx : 0;
+                var busVar = ResultMapping.BusForOutput(fmuPort);
+                if (busVar != null)
+                {
+                    SelectByBus(combo, busVar);
+                }
+                else if (ResultMapping.Outputs.TryGetValue(fmuPort, out var port))
+                {
+                    SelectByPort(combo, port);
+                }
+                else
+                {
+                    combo.SelectedIndex = 0; // none
+                }
             }
+        }
+
+        private static void SelectByPort(ComboBox combo, string port)
+        {
+            for (int j = 0; j < combo.Items.Count; j++)
+                if (combo.Items[j] is PortItem p && p.Port == port)
+                { combo.SelectedIndex = j; return; }
+            combo.SelectedIndex = 0;
+        }
+
+        private static void SelectByBus(ComboBox combo, string variable)
+        {
+            for (int j = 0; j < combo.Items.Count; j++)
+                if (combo.Items[j] is BusItem b && b.Variable == variable)
+                { combo.SelectedIndex = j; return; }
+            combo.SelectedIndex = 0;
         }
 
         private void AutoSuggest()
         {
-            // Auto-suggest input mappings
+            // Phase 1c-1: auto-suggest only when no bus is currently selected
             for (int i = 0; i < _fmuInputs.Count; i++)
             {
                 var fmuPort = _fmuInputs[i];
                 var combo = _inputCombos[i];
+                if (combo.SelectedItem is BusItem) continue;  // preserve bus choice
                 var match = FindBestMatch(fmuPort, _componentInputs);
-                if (match != null)
-                {
-                    var idx = combo.Items.IndexOf(match);
-                    if (idx >= 0) combo.SelectedIndex = idx;
-                }
+                if (match != null) SelectByPort(combo, match);
             }
 
-            // Auto-suggest output mappings
             for (int i = 0; i < _fmuOutputs.Count; i++)
             {
                 var fmuPort = _fmuOutputs[i];
                 var combo = _outputCombos[i];
+                if (combo.SelectedItem is BusItem) continue;
                 var match = FindBestMatch(fmuPort, _componentOutputs);
-                if (match != null)
-                {
-                    var idx = combo.Items.IndexOf(match);
-                    if (idx >= 0) combo.SelectedIndex = idx;
-                }
+                if (match != null) SelectByPort(combo, match);
             }
         }
 
@@ -304,24 +364,139 @@ namespace PowerSimBuilder.ComponentEdit
         {
             var inputDict = new Dictionary<string, string>(StringComparer.Ordinal);
             var outputDict = new Dictionary<string, string>(StringComparer.Ordinal);
+            var inputBus = new Dictionary<string, string>(StringComparer.Ordinal);
+            var outputBus = new Dictionary<string, string>(StringComparer.Ordinal);
 
             for (int i = 0; i < _fmuInputs.Count; i++)
             {
                 var fmuPort = _fmuInputs[i];
-                var selected = _inputCombos[i].SelectedItem?.ToString() ?? NONE_LABEL;
-                if (selected != NONE_LABEL)
-                    inputDict[fmuPort] = selected;
+                switch (_inputCombos[i].SelectedItem)
+                {
+                    case PortItem p: inputDict[fmuPort] = p.Port; break;
+                    case BusItem b:  inputBus[fmuPort]  = b.Variable; break;
+                }
             }
 
             for (int i = 0; i < _fmuOutputs.Count; i++)
             {
                 var fmuPort = _fmuOutputs[i];
-                var selected = _outputCombos[i].SelectedItem?.ToString() ?? NONE_LABEL;
-                if (selected != NONE_LABEL)
-                    outputDict[fmuPort] = selected;
+                switch (_outputCombos[i].SelectedItem)
+                {
+                    case PortItem p: outputDict[fmuPort] = p.Port; break;
+                    case BusItem b:  outputBus[fmuPort]  = b.Variable; break;
+                }
             }
 
-            ResultMapping = new PhysicsPortMapping(inputDict, outputDict);
+            ResultMapping = new PhysicsPortMapping(
+                inputDict, outputDict,
+                inputBus.Count  > 0 ? inputBus  : null,
+                outputBus.Count > 0 ? outputBus : null);
         }
+
+        // -------- Phase 1c-1 helpers --------
+        private void PopulateComboItems(ComboBox combo, List<string> ports)
+        {
+            combo.Items.Clear();
+            combo.Items.Add(NoneItem.Instance);
+            foreach (var p in ports) combo.Items.Add(new PortItem(p));
+            foreach (var v in _busVariables) combo.Items.Add(new BusItem(v));
+            combo.Items.Add(NewBusItem.Instance);
+            combo.SelectedIndex = 0;
+        }
+
+        private void HandleNewBusSelection(ComboBox combo)
+        {
+            if (!(combo.SelectedItem is NewBusItem)) return;
+            // Reset to none so the dialog does not stay on the sentinel
+            combo.SelectedIndex = 0;
+            var name = ShowInputDialog(
+                "New bus variable name:",
+                "New Bus Variable",
+                "bus_" + (_busVariables.Count + 1));
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim();
+            if (name.Length == 0) return;
+            if (!_busVariables.Contains(name)) _busVariables.Add(name);
+            // Refresh all combos to include the new bus var
+            RefreshBusItemsInAllCombos();
+            SelectByBus(combo, name);
+        }
+
+
+        /// <summary>
+        /// Minimal modal input dialog (avoids InputBox&lt;T&gt; generics).
+        /// Returns null on cancel.
+        /// </summary>
+        private static string? ShowInputDialog(string prompt, string title, string defaultValue)
+        {
+            using var form = new Form
+            {
+                Text = title,
+                StartPosition = FormStartPosition.CenterParent,
+                Width = 420,
+                Height = 150,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MinimizeBox = false,
+                MaximizeBox = false,
+                ShowInTaskbar = false,
+            };
+            var lbl = new Label
+            {
+                Text = prompt,
+                Location = new Point(10, 15),
+                AutoSize = true,
+            };
+            var txt = new TextBox
+            {
+                Text = defaultValue ?? "",
+                Location = new Point(10, 42),
+                Width = 380,
+            };
+            var ok = new Button
+            {
+                Text = "OK",
+                DialogResult = DialogResult.OK,
+                Location = new Point(235, 78),
+                Width = 75,
+            };
+            var cancel = new Button
+            {
+                Text = "Cancel",
+                DialogResult = DialogResult.Cancel,
+                Location = new Point(315, 78),
+                Width = 75,
+            };
+            form.Controls.AddRange(new Control[] { lbl, txt, ok, cancel });
+            form.AcceptButton = ok;
+            form.CancelButton = cancel;
+            return form.ShowDialog() == DialogResult.OK ? txt.Text : null;
+        }
+
+        private void RefreshBusItemsInAllCombos()
+        {
+            foreach (var c in _inputCombos) RefreshBusItemsInCombo(c);
+            foreach (var c in _outputCombos) RefreshBusItemsInCombo(c);
+        }
+
+        private void RefreshBusItemsInCombo(ComboBox combo)
+        {
+            // Remove existing BusItem entries, keep None/Port/NewBus
+            for (int i = combo.Items.Count - 1; i >= 0; i--)
+                if (combo.Items[i] is BusItem) combo.Items.RemoveAt(i);
+            // Insert BusItem entries before the NewBusItem sentinel
+            int newIdx = combo.Items.IndexOf(NewBusItem.Instance);
+            if (newIdx < 0) newIdx = combo.Items.Count;
+            foreach (var v in _busVariables)
+                combo.Items.Insert(newIdx++, new BusItem(v));
+        }
+
+        // -------- Test hooks --------
+        internal List<ComboBox> Test_InputCombos => _inputCombos;
+        internal List<ComboBox> Test_OutputCombos => _outputCombos;
+        internal List<string> Test_BusVariables => _busVariables;
+        internal void Test_BuildResultMapping() => BuildResultMapping();
+        internal void Test_LoadCurrentMapping() => LoadCurrentMapping();
+        internal void Test_AutoSuggest() => AutoSuggest();
+
     }
 }

@@ -268,3 +268,6 @@ docs/qa/**/simulation_signals_full.csv
 
 # User-recorded signal logs (may contain sensitive plant data)
 user_logs/
+
+# Local archives
+*.zip
