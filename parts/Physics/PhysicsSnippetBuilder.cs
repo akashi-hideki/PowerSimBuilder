@@ -170,8 +170,17 @@ public static class PhysicsSnippetBuilder
                             && !mapping.IsDualOutput(onlyOut);
             if (onlyComp == onlyOut && !isBusOnly)
             {
-                sb.AppendLine(indent + "# Auto-fallback: expose FMU output under standard name 'output'");
+                sb.AppendLine(indent + "# --- Auto-fallback: expose FMU output as 'output' port ---");
+                sb.AppendLine(indent + "# The FMU output name is '" + onlyOut + "', but this component");
+                sb.AppendLine(indent + "# declares only 'output'. The line below copies '" + onlyOut + "'");
+                sb.AppendLine(indent + "# to 'output' so that canvas downstream components can read it.");
+                sb.AppendLine(indent + "# To suppress: in Connect Physics, map '" + onlyOut + "' to a");
+                sb.AppendLine(indent + "# different port name, OR delete the line between the");
+                sb.AppendLine(indent + "# STABLE_USER_CODE markers (regeneration will preserve).");
+                sb.AppendLine(indent + "# STABLE_USER_CODE_START:__auto_fallback__");
                 sb.AppendLine(indent + "self.outputs[\"output\"] = self.outputs[\"" + onlyOut + "\"]");
+                sb.AppendLine(indent + "# STABLE_USER_CODE_END:__auto_fallback__");
+                sb.AppendLine(indent + "# --- /Auto-fallback ---");
             }
         }
 

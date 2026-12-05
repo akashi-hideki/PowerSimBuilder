@@ -1,7 +1,7 @@
 """
-First Order Lagコンポーネント
-自動生成コード
-生成日時: 2026/10/25 15:33:59
+First Order Lag component
+Auto-generated code
+Generated at: 2026/10/25 15:33:59
 """
 
 import math
@@ -28,7 +28,7 @@ def _psb_resolve_fmu(relative_path: str) -> str:
 try:
     from component_base import Component
 except ImportError:
-    # フォールバック定義
+    # Fallback definition
     class Component:
         def __init__(self, comp_id: str, comp_type: str):
             self.id = comp_id
@@ -42,34 +42,34 @@ except ImportError:
 
 @dataclass
 class FirstOrderLagParameters:
-    """First Order Lagパラメータのデータクラス"""
+    """First Order Lag parameter dataclass"""
     time_constant: float = 1
     initial_output: float = 0
 
 class FirstOrderLag(Component):
-    """First Order Lagコンポーネント"""
+    """First Order Lag component"""
 
     def __init__(self, comp_id: str, params: FirstOrderLagParameters = None):
         super().__init__(comp_id, "FirstOrderLag")
         self.params = params if params else FirstOrderLagParameters()
 
-        # 入力ポートの定義
+        # Input port definitions
         self.inputs = {
             'input': 0.0,
         }
 
-        # 出力ポートの定義
+        # Output port definitions
         self.outputs = {
             'output': 0.0,
         }
 
-        # パラメータの設定
+        # Parameter settings
         self.parameters = {
             'time_constant': self.params.time_constant,
             'initial_output': self.params.initial_output,
         }
 
-        # 内部状態変数
+        # Internal state variables
         self._last_update_time = 0.0
 
         # === physics: Dahlquist (auto-inserted) ===
@@ -90,8 +90,8 @@ class FirstOrderLag(Component):
 
 
     def update(self, t: float, dt: float, sim_data: Any = None) -> None:
-        """コンポーネントの状態を更新"""
-        # 入力値の取得
+        """Update component state."""
+        # Read inputs
         input = self.inputs['input']
         # STABLE_USER_CODE_START
         # ここにコンポーネントのロジックを実装
@@ -99,7 +99,7 @@ class FirstOrderLag(Component):
         # ユーザーコードはこのマーカー内に記述してください
         # STABLE_USER_CODE_END
 
-        # 出力値の設定
+        # Set outputs
         self.outputs['output'] = 0.0  # 実際の計算結果に置き換える
 
         self._last_update_time = t
@@ -121,27 +121,27 @@ class FirstOrderLag(Component):
 
 
     def reset(self):
-        """状態をリセット"""
+        """Reset state."""
         self._last_update_time = 0.0
 
-        # 出力を初期化
+        # Initialize outputs
         for key in self.outputs:
             if isinstance(self.outputs[key], list):
                 self.outputs[key] = [0.0] * len(self.outputs[key])
             else:
                 self.outputs[key] = 0.0
 
-# 使用例
+# Usage example
 if __name__ == "__main__":
-    # First Order Lagのインスタンスを作成
+    # Create an instance of First Order Lag
     component = FirstOrderLag("firstorderlag")
 
-    # 入力の設定
+    # Set inputs
     component.inputs['input'] = 0.0  # 適切な値に設定
 
-    # シミュレーションループの例
+    # Simulation loop example
     dt = 0.001  # 時間ステップ
     for t in range(100):
         component.update(t * dt, dt)
-        # 結果の利用
+        # Use results
         # output: {component.outputs['output']}

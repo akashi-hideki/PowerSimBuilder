@@ -1,7 +1,7 @@
 """
-CookingHeaterControllerコンポーネント
-自動生成コード
-生成日時: 2026/10/20 19:59:27
+CookingHeaterController component
+Auto-generated code
+Generated at: 2026/10/20 19:59:27
 """
 
 import math
@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 try:
     from component_base import Component
 except ImportError:
-    # フォールバック定義
+    # Fallback definition
     class Component:
         def __init__(self, comp_id: str, comp_type: str):
             self.id = comp_id
@@ -27,18 +27,18 @@ except ImportError:
 
 @dataclass
 class ControllerBoxParameters:
-    """CookingHeaterControllerパラメータのデータクラス"""
+    """CookingHeaterController parameter dataclass"""
     generated_path: str = "C:\dev\PowerSimBuilder\generated\CookingHeaterController_powersim.py"
     auto_events: str = ""
 
 class ControllerBox(Component):
-    """CookingHeaterControllerコンポーネント"""
+    """CookingHeaterController component"""
 
     def __init__(self, comp_id: str, params: ControllerBoxParameters = None):
         super().__init__(comp_id, "ControllerBox")
         self.params = params if params else ControllerBoxParameters()
 
-        # 入力ポートの定義
+        # Input port definitions
         self.inputs = {
             'door_open': 0.0,
             'fan_on': 0.0,
@@ -64,7 +64,7 @@ class ControllerBox(Component):
             'zc_count': 0.0,
         }
 
-        # 出力ポートの定義
+        # Output port definitions
         self.outputs = {
             'boiler_temp': 0.0,
             'error_code': 0.0,
@@ -88,18 +88,18 @@ class ControllerBox(Component):
             'zc_count': 0.0,
         }
 
-        # パラメータの設定
+        # Parameter settings
         self.parameters = {
             'generated_path': self.params.generated_path,
             'auto_events': self.params.auto_events,
         }
 
-        # 内部状態変数
+        # Internal state variables
         self._last_update_time = 0.0
 
     def update(self, t: float, dt: float, sim_data: Any = None) -> None:
-        """コンポーネントの状態を更新"""
-        # 入力値の取得
+        """Update component state."""
+        # Read inputs
         door_open = self.inputs['door_open']
         fan_on = self.inputs['fan_on']
         heater_bottom_on = self.inputs['heater_bottom_on']
@@ -128,7 +128,7 @@ class ControllerBox(Component):
         # ユーザーコードはこのマーカー内に記述してください
         # STABLE_USER_CODE_END
 
-        # 出力値の設定
+        # Set outputs
         self.outputs['boiler_temp'] = 0.0  # 実際の計算結果に置き換える
         self.outputs['error_code'] = 0.0  # 実際の計算結果に置き換える
         self.outputs['fan_duty'] = 0.0  # 実際の計算結果に置き換える
@@ -153,22 +153,22 @@ class ControllerBox(Component):
         self._last_update_time = t
 
     def reset(self):
-        """状態をリセット"""
+        """Reset state."""
         self._last_update_time = 0.0
 
-        # 出力を初期化
+        # Initialize outputs
         for key in self.outputs:
             if isinstance(self.outputs[key], list):
                 self.outputs[key] = [0.0] * len(self.outputs[key])
             else:
                 self.outputs[key] = 0.0
 
-# 使用例
+# Usage example
 if __name__ == "__main__":
-    # CookingHeaterControllerのインスタンスを作成
+    # Create an instance of CookingHeaterController
     component = ControllerBox("controllerbox")
 
-    # 入力の設定
+    # Set inputs
     component.inputs['door_open'] = 0.0  # 適切な値に設定
     component.inputs['fan_on'] = 0.0  # 適切な値に設定
     component.inputs['heater_bottom_on'] = 0.0  # 適切な値に設定
@@ -192,11 +192,11 @@ if __name__ == "__main__":
     component.inputs['thermistor_top'] = 0.0  # 適切な値に設定
     component.inputs['zc_count'] = 0.0  # 適切な値に設定
 
-    # シミュレーションループの例
+    # Simulation loop example
     dt = 0.001  # 時間ステップ
     for t in range(100):
         component.update(t * dt, dt)
-        # 結果の利用
+        # Use results
         # boiler_temp: {component.outputs['boiler_temp']}
         # error_code: {component.outputs['error_code']}
         # fan_duty: {component.outputs['fan_duty']}

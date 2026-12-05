@@ -11,20 +11,20 @@ def main():
     dt = 0.001
     t_end = 5.0
     sim_data = SimulationData(time_step=dt)
-    # コンポーネント辞書の定義
+
     components = {
         "digital output": DigitalOutput("digital output"),
         "sum": Sum("sum"),
     }
 
-    # Digital Output のパラメータ設定
+
     components["digital output"].parameters["active_low"] = False
     components["digital output"].parameters["on_current_ma"] = 20
 
-    # Sum のパラメータ設定
+
     components["sum"].parameters["input_count"] = 3
 
-    # 接続リストの定義
+
     connections = [
         {"from":"digital output.outputs.current_draw","to":"sum.inputs.input_1"},
     ]
@@ -48,13 +48,13 @@ def main():
                            for cid, comp in components.items()}
         })
 
-    # シミュレーション実行後のプロット
+
     plot_signals(sim_data, plot_config)
     print("シミュレーション完了")
 
 
-# プロット設定（ベースデータ）
-# 接続情報から自動生成された信号設定
+
+
 plot_config = {
     'signals': [
         {'name': 'digital output_current_draw', 'component': 'digital output', 'port': 'current_draw', 'enabled': True, 'color': '#FF5733', 'line_style': '-'},
@@ -72,7 +72,7 @@ plot_config = {
 }
 
 
-# プロット関数（コード）
+
 def plot_signals(sim_data, plot_config):
     """
     設定に基づいて信号をプロットする
@@ -84,7 +84,7 @@ def plot_signals(sim_data, plot_config):
         プロット設定
     """
 
-    # グローバル設定の適用
+
     settings = plot_config['global_settings']
     plt.figure(figsize=settings['figure_size'])
     plt.title(settings['title'])
@@ -94,19 +94,19 @@ def plot_signals(sim_data, plot_config):
     if settings['grid']:
         plt.grid(True, linestyle='--', alpha=0.7)
 
-    # 有効な信号のみをフィルタリング
+
     enabled_signals = [s for s in plot_config['signals'] if s['enabled']]
 
-    # 各信号のデータを収集してプロット
+
     for signal in enabled_signals:
         comp_name = signal['component']
         port_name = signal['port']
 
-        # 時間と値を格納するリスト
+
         times = []
         values = []
 
-        # 各時間ステップのデータを収集
+
         for log in sim_data.logs:
             time = log['time']
             comp_data = log['components'].get(comp_name, {})
@@ -116,23 +116,23 @@ def plot_signals(sim_data, plot_config):
             times.append(time)
             values.append(value)
 
-        # データをプロット
+
         if times and values:
             color = signal.get('color', None)
             line_style = signal.get('line_style', '-')
 
             plt.plot(times, values, label=signal['name'], color=color, linestyle=line_style, linewidth=2)
 
-    # 凡例を追加
+
     plt.legend(loc=settings['legend_location'])
 
-    # レイアウト調整
+
     plt.tight_layout()
 
-    # グラフを表示
+
     plt.show()
 
-    # グラフを保存
+
     save_format = settings['save_format']
     dpi = settings['dpi']
     plt.savefig(f'simulation_signals.{save_format}', bbox_inches='tight', dpi=dpi)
@@ -157,7 +157,7 @@ def toggle_signal(plot_config, signal_name, enabled=None):
     for signal in plot_config['signals']:
         if signal['name'] == signal_name:
             if enabled is None:
-                # トグル
+
                 signal['enabled'] = not signal['enabled']
             else:
                 signal['enabled'] = enabled

@@ -5,7 +5,7 @@ using System.IO;
 namespace PowerSimBuilder
 {
     /// <summary>
-    /// コンポーネントのPythonコード生成を担当するクラス
+    ///  componentのPythonコード生成を担当するクラス
     /// </summary>
 
     public class ComponentCodeGenerator
@@ -17,9 +17,9 @@ namespace PowerSimBuilder
                 "Header", new List<string>
                 {
                     "\"\"\"",
-                    "{0}コンポーネント",
-                    "自動生成コード",
-                    "生成日時: {1}",
+                    "{0} component",
+                    "Auto-generated code",
+                    "Generated at: {1}",
                     "\"\"\"",
                     "",
                     "import math",
@@ -31,7 +31,7 @@ namespace PowerSimBuilder
                     "try:",
                     "    from component_base import Component",
                     "except ImportError:",
-                    "    # フォールバック定義",
+                    "    # Fallback definition",
                     "    class Component:",
                     "        def __init__(self, comp_id: str, comp_type: str):",
                     "            self.id = comp_id",
@@ -50,20 +50,20 @@ namespace PowerSimBuilder
                 {
                     "@dataclass",
                     "class {0}Parameters:",
-                    "    \"\"\"{1}パラメータのデータクラス\"\"\""
+                    "    \"\"\"{1} parameter dataclass\"\"\""
                 }
             },
             {
                 "MainClass", new List<string>
                 {
                     "class {0}(Component):",
-                    "    \"\"\"{1}コンポーネント\"\"\"",
+                    "    \"\"\"{1} component\"\"\"",
                     "",
                     "    def __init__(self, comp_id: str, params: {0}Parameters = None):",
                     "        super().__init__(comp_id, \"{0}\")",
                     "        self.params = params if params else {0}Parameters()",
                     "",
-                    "        # 入力ポートの定義",
+                    "        # Input port definitions",
                     "        self.inputs = {"
                 }
             },
@@ -78,7 +78,7 @@ namespace PowerSimBuilder
                 {
                     "        }",
                     "",
-                    "        # 出力ポートの定義",
+                    "        # Output port definitions",
                     "        self.outputs = {"
                 }
             },
@@ -93,7 +93,7 @@ namespace PowerSimBuilder
                 {
                     "        }",
                     "",
-                    "        # パラメータの設定",
+                    "        # Parameter settings",
                     "        self.parameters = {"
                 }
             },
@@ -108,7 +108,7 @@ namespace PowerSimBuilder
                 {
                     "        }",
                     "",
-                    "        # 内部状態変数",
+                    "        # Internal state variables",
                     "        self._last_update_time = 0.0",
                     ""
                 }
@@ -117,8 +117,8 @@ namespace PowerSimBuilder
                 "UpdateMethod", new List<string>
                 {
                     "    def update(self, t: float, dt: float, sim_data: Any = None) -> None:",
-                    "        \"\"\"コンポーネントの状態を更新\"\"\"",
-                    "        # 入力値の取得"
+                    "        \"\"\"Update component state.\"\"\"",
+                    "        # Read inputs"
                 }
             },
             {
@@ -131,18 +131,18 @@ namespace PowerSimBuilder
                 "UpdateLogic", new List<string>
                 {
                     "        # STABLE_USER_CODE_START",
-                    "        # ここにコンポーネントのロジックを実装",
-                    "        # 例: 簡単な計算や状態更新",
-                    "        # ユーザーコードはこのマーカー内に記述してください",
+                    "        # Implement component logic here",
+                    "        # Example: simple calculation or state update",
+                    "        # Write user code inside these markers",
                     "        # STABLE_USER_CODE_END",
                     "",
-                    "        # 出力値の設定"
+                    "        # Set outputs"
                 }
             },
             {
                 "UpdateOutputs", new List<string>
                 {
-                    "        self.outputs['{0}'] = 0.0  # 実際の計算結果に置き換える"
+                    "        self.outputs['{0}'] = 0.0  # Replace with actual calculation result"
                 }
             },
             {
@@ -157,10 +157,10 @@ namespace PowerSimBuilder
                 "ResetMethod", new List<string>
                 {
                     "    def reset(self):",
-                    "        \"\"\"状態をリセット\"\"\"",
+                    "        \"\"\"Reset state.\"\"\"",
                     "        self._last_update_time = 0.0",
                     "",
-                    "        # 出力を初期化",
+                    "        # Initialize outputs",
                     "        for key in self.outputs:",
                     "            if isinstance(self.outputs[key], list):",
                     "                self.outputs[key] = [0.0] * len(self.outputs[key])",
@@ -172,29 +172,29 @@ namespace PowerSimBuilder
             {
                 "UsageExample", new List<string>
                 {
-                    "# 使用例",
+                    "# Usage example",
                     "if __name__ == \"__main__\":",
-                    "    # {0}のインスタンスを作成",
+                    "    # Create an instance of {0}",
                     "    component = {1}(\"{2}\")",
                     "",
-                    "    # 入力の設定"
+                    "    # Set inputs"
                 }
             },
             {
                 "UsageInputs", new List<string>
                 {
-                    "    component.inputs['{0}'] = 0.0  # 適切な値に設定"
+                    "    component.inputs['{0}'] = 0.0  # Set appropriate values"
                 }
             },
             {
                 "UsageSimulation", new List<string>
                 {
                     "",
-                    "    # シミュレーションループの例",
-                    "    dt = 0.001  # 時間ステップ",
+                    "    # Simulation loop example",
+                    "    dt = 0.001  # Time step",
                     "    for t in range(100):",
                     "        component.update(t * dt, dt)",
-                    "        # 結果の利用"
+                    "        # Use results"
                 }
             },
             {
@@ -229,7 +229,7 @@ namespace PowerSimBuilder
             { "UsageOutputs", 1 }
         };
         /// <summary>
-        /// コンポーネント記述子に基づいてPythonコードを生成し、指定されたファイルパスに保存します
+        ///  component記述子に基づいてPythonコードを生成し、指定されたファイルパスに保存します
         /// </summary>
         /// <param name="descriptor">コード生成のためのコンポーネント記述子</param>
         /// <param name="filePath">生成されたコードを保存するファイルパス</param>

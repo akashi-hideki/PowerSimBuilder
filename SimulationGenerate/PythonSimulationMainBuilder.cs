@@ -478,9 +478,9 @@ namespace PowerSimBuilder
             AddLineToSection("function_def", "        _cols = [c.strip() for c in _cols_env.split(\",\") if c.strip()] or None");
             AddLineToSection("function_def", "        _dump_csv(sim_data, _csv_path, hz=_hz or None, columns=_cols)");
             AddLineToSection("function_def", "        print(f\"[CSV] {_csv_path} (hz={_hz or 'all'}, cols={len(_cols) if _cols else 'all'})\")");
-            AddLineToSection("function_def", "    # シミュレーション実行後のプロット");
+            AddLineToSection("function_def", "    # Plot after simulation run");
             AddLineToSection("function_def", "    plot_signals(sim_data, plot_config)");
-            AddLineToSection("function_def", "    print(\"シミュレーション完了\")");
+            AddLineToSection("function_def", "    print(\"Simulation completed\")");
 
             AddLineToSection("function_def", "");
         }
@@ -516,7 +516,7 @@ namespace PowerSimBuilder
                     if (comp == null || string.IsNullOrEmpty(comp.InstanceName)) continue;
                     if (comp.Parameters == null || comp.Parameters.Count == 0) continue;
 
-                    AddLineToSection("function_def", $"    # {comp.InstanceName} のパラメータ設定");
+                    AddLineToSection("function_def", $"    # {comp.InstanceName} parameters");
                     var compName = comp.InstanceName.ToLower();
                     foreach (var kvp in comp.Parameters)
                     {
@@ -553,7 +553,7 @@ namespace PowerSimBuilder
             {
                 if (comp.Parameters != null && comp.Parameters.Any())
                 {
-                    AddLineToSection("function_def", $"    # {comp.Name} のパラメータ設定");
+                    AddLineToSection("function_def", $"    # {comp.Name} parameters");
                     var compName = comp.Name.ToLower();
                     foreach (var param in comp.Parameters)
                     {
@@ -705,7 +705,7 @@ namespace PowerSimBuilder
         /// </summary>
         private void AddComponentDictionaryInFunction()
         {
-            AddLineToSection("function_def", "    # コンポーネント辞書の定義");
+            AddLineToSection("function_def", "    # Component dictionary");
             AddLineToSection("function_def", "    components = {");
 
             // Task 3-C-8: prefer ComponentInstances (InstanceName + runtime)
@@ -757,7 +757,7 @@ namespace PowerSimBuilder
         /// </summary>
         private void AddConnectionsListInFunction()
         {
-            AddLineToSection("function_def", "    # 接続リストの定義");
+            AddLineToSection("function_def", "    # Connection list");
             AddLineToSection("function_def", "    connections = [");
 
             foreach (var conn in Connections)
@@ -858,8 +858,8 @@ namespace PowerSimBuilder
 
         private void GeneratePlotConfigSection()
         {
-            AddLineToSection("plot_config", "# プロット設定（ベースデータ）");
-            AddLineToSection("plot_config", "# 接続情報から自動生成された信号設定");
+            AddLineToSection("plot_config", "# Plot config (base)");
+            AddLineToSection("plot_config", "# Auto-generated signal config from connections");
             AddLineToSection("plot_config", "plot_config = {");
             AddLineToSection("plot_config", "    'signals': [");
 
@@ -953,17 +953,17 @@ namespace PowerSimBuilder
 
             AddLineToSection("plot_config", "    ],");
             AddLineToSection("plot_config", "    'global_settings': {");
-            AddLineToSection("plot_config", "        'figure_size': (24, 10.4),  # 幅 x 高さ（インチ）。従来(12, 8)の幅2倍・高さ1.3倍");
-            AddLineToSection("plot_config", "        'layout': 'multiaxis',  # 'multiaxis'=変数ごとの縦軸で重ねる / 'stacked'=縦に並べる / 'overlay'=1つの縦軸");
-            AddLineToSection("plot_config", "        'max_per_graph': 4,  # multiaxis: 1つのグラフに重ねる最大変数数（超えると複数のグラフに分割）");
-            AddLineToSection("plot_config", "        'balance_graphs': False,  # multiaxis: True=分割時にグラフ間の変数数をなるべく均等にする（5個→3+2）");
-            AddLineToSection("plot_config", "        'axis_gap': 0.9,  # multiaxis: 縦軸どうしの間隔（インチ）");
-            AddLineToSection("plot_config", "        'row_height': 1.8,  # stacked時の1変数あたりの高さ（インチ）");
-            AddLineToSection("plot_config", "        'max_height': 30,  # stacked時の図の最大高さ（インチ）");
-            AddLineToSection("plot_config", "        'start_maximized': True,  # 表示ウィンドウを最大化して開く（F11で全画面）");
-            AddLineToSection("plot_config", "        'title': 'シミュレーション信号',");
-            AddLineToSection("plot_config", "        'xlabel': '時間 (秒)',");
-            AddLineToSection("plot_config", "        'ylabel': '値',");
+            AddLineToSection("plot_config", "        'figure_size': (24, 10.4),  # width x height (inches). 2x wider and 1.3x taller than (12, 8)");
+            AddLineToSection("plot_config", "        'layout': 'multiaxis',  # 'multiaxis'=per-variable y-axes overlaid / 'stacked'=stacked vertically / 'overlay'=single y-axis");
+            AddLineToSection("plot_config", "        'max_per_graph': 4,  # multiaxis: max variables per graph (exceeding this splits into multiple graphs)");
+            AddLineToSection("plot_config", "        'balance_graphs': False,  # multiaxis: True=balance variable counts across split graphs (5 -> 3+2)");
+            AddLineToSection("plot_config", "        'axis_gap': 0.9,  # multiaxis: vertical gap between axes (inches)");
+            AddLineToSection("plot_config", "        'row_height': 1.8,  # height per variable in stacked mode (inches)");
+            AddLineToSection("plot_config", "        'max_height': 30,  # max figure height in stacked mode (inches)");
+            AddLineToSection("plot_config", "        'start_maximized': True,  # Open window maximized (F11 for fullscreen)");
+            AddLineToSection("plot_config", "        'title': 'Simulation Signals',");
+            AddLineToSection("plot_config", "        'xlabel': 'Time (s)',");
+            AddLineToSection("plot_config", "        'ylabel': 'Value',");
             AddLineToSection("plot_config", "        'grid': True,");
             AddLineToSection("plot_config", "        'legend_location': 'upper right',");
             AddLineToSection("plot_config", "        'save_format': 'png',");
@@ -978,35 +978,35 @@ namespace PowerSimBuilder
         /// </summary>
         private void GeneratePlottingFunctionsSection()
         {
-            AddLineToSection("plotting_functions", "# プロット関数（コード）");
+            AddLineToSection("plotting_functions", "# Plot function (code)");
             AddLineToSection("plotting_functions", "def plot_signals(sim_data, plot_config):");
             AddLineToSection("plotting_functions", "    \"\"\"");
-            AddLineToSection("plotting_functions", "    設定に基づいて信号をプロットする");
+            AddLineToSection("plotting_functions", "    Plot signals based on the configuration");
             AddLineToSection("plotting_functions", "    ");
             AddLineToSection("plotting_functions", "    Parameters:");
             AddLineToSection("plotting_functions", "    sim_data: SimulationData");
-            AddLineToSection("plotting_functions", "        シミュレーションデータオブジェクト");
+            AddLineToSection("plotting_functions", "        Simulation data object");
             AddLineToSection("plotting_functions", "    plot_config: dict");
-            AddLineToSection("plotting_functions", "        プロット設定");
+            AddLineToSection("plotting_functions", "        Plot configuration");
             AddLineToSection("plotting_functions", "    \"\"\"");
             AddLineToSection("plotting_functions", "    ");
-            AddLineToSection("plotting_functions", "    # グローバル設定の適用");
+            AddLineToSection("plotting_functions", "    # Apply global settings");
             AddLineToSection("plotting_functions", "    settings = plot_config['global_settings']");
             AddLineToSection("plotting_functions", "");
-            AddLineToSection("plotting_functions", "    # 有効な信号のみをフィルタリング");
+            AddLineToSection("plotting_functions", "    # Filter to valid signals only");
             AddLineToSection("plotting_functions", "    enabled_signals = [s for s in plot_config['signals'] if s['enabled']]");
             AddLineToSection("plotting_functions", "");
-            AddLineToSection("plotting_functions", "    # 各信号のデータを収集");
+            AddLineToSection("plotting_functions", "    # Collect data for each signal");
             AddLineToSection("plotting_functions", "    series = []");
             AddLineToSection("plotting_functions", "    for signal in enabled_signals:");
             AddLineToSection("plotting_functions", "        comp_name = signal['component']");
             AddLineToSection("plotting_functions", "        port_name = signal['port']");
             AddLineToSection("plotting_functions", "");
-            AddLineToSection("plotting_functions", "        # 時間と値を格納するリスト");
+            AddLineToSection("plotting_functions", "        # Lists to store time and values");
             AddLineToSection("plotting_functions", "        times = []");
             AddLineToSection("plotting_functions", "        values = []");
             AddLineToSection("plotting_functions", "");
-            AddLineToSection("plotting_functions", "        # 各時間ステップのデータを収集");
+            AddLineToSection("plotting_functions", "        # Collect data at each time step");
             AddLineToSection("plotting_functions", "        for log in sim_data.logs:");
             AddLineToSection("plotting_functions", "            time = log['time']");
             AddLineToSection("plotting_functions", "            comp_data = log['components'].get(comp_name, {})");
@@ -1025,7 +1025,7 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "    if layout == 'multiaxis' and series:");
             AddLineToSection("plotting_functions", "        _plot_multiaxis(series, settings)");
             AddLineToSection("plotting_functions", "    elif layout == 'stacked' and series:");
-            AddLineToSection("plotting_functions", "        # 変数ごとに独立した縦軸（時間軸は共有）");
+            AddLineToSection("plotting_functions", "        # Independent y-axis per variable (shared time axis)");
             AddLineToSection("plotting_functions", "        n = len(series)");
             AddLineToSection("plotting_functions", "        height = min(max(base_height, n * settings.get('row_height', 1.8)), settings.get('max_height', 30))");
             AddLineToSection("plotting_functions", "        fig, axes = plt.subplots(n, 1, figsize=(width, height), sharex=True, squeeze=False)");
@@ -1042,7 +1042,7 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "        axes[-1, 0].set_xlabel(settings['xlabel'])");
             AddLineToSection("plotting_functions", "        fig.tight_layout(rect=(0, 0, 1, 0.97))");
             AddLineToSection("plotting_functions", "    else:");
-            AddLineToSection("plotting_functions", "        # 従来表示: すべての信号を1つの縦軸に重ねる");
+            AddLineToSection("plotting_functions", "        # Legacy: overlay all signals on one y-axis");
             AddLineToSection("plotting_functions", "        plt.figure(figsize=(width, base_height))");
             AddLineToSection("plotting_functions", "        plt.title(settings['title'])");
             AddLineToSection("plotting_functions", "        plt.xlabel(settings['xlabel'])");
@@ -1057,19 +1057,19 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "            plt.legend(loc=settings['legend_location'])");
             AddLineToSection("plotting_functions", "        plt.tight_layout()");
             AddLineToSection("plotting_functions", "    ");
-            AddLineToSection("plotting_functions", "    # グラフを保存");
+            AddLineToSection("plotting_functions", "    # Save graph");
             AddLineToSection("plotting_functions", "    save_format = settings['save_format']");
             AddLineToSection("plotting_functions", "    dpi = settings['dpi']");
             AddLineToSection("plotting_functions", "    plt.savefig(f'simulation_signals.{save_format}', bbox_inches='tight', dpi=dpi, facecolor='white', edgecolor='white')");
-            AddLineToSection("plotting_functions", "    print(f\"グラフを 'simulation_signals.{save_format}' に保存しました\")");
+            AddLineToSection("plotting_functions", "    print(f\"Saved graph to 'simulation_signals.{save_format}'\")");
             AddLineToSection("plotting_functions", "    ");
             AddLineToSection("plotting_functions", "    # Graph display (after savefig)");
             AddLineToSection("plotting_functions", "    _show_figure(settings)");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "def _split_sizes(n, per, balance=False):");
-            AddLineToSection("plotting_functions", "    \"\"\"n 個の信号を、1グラフ最大 per 個に分ける（既定は前から per 個ずつ。5個→4+1、8個→4+4）。");
-            AddLineToSection("plotting_functions", "    balance=True なら、グラフ数はそのままで、なるべく均等にする（5個→3+2）\"\"\"");
+            AddLineToSection("plotting_functions", "    \"\"\"Split n signals into groups of at most `per` (default: 4+1 for 5, 4+4 for 8).");
+            AddLineToSection("plotting_functions", "    When balance=True, keep the graph count but distribute evenly (5 -> 3+2).\"\"\"");
             AddLineToSection("plotting_functions", "    per = max(1, int(per))");
             AddLineToSection("plotting_functions", "    if n <= per:");
             AddLineToSection("plotting_functions", "        return [n]");
@@ -1084,8 +1084,8 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "def _plot_multiaxis(series, settings):");
-            AddLineToSection("plotting_functions", "    \"\"\"各グラフに信号を重ね、信号ごとに専用の縦軸（左右交互・色を揃える）を持たせる。");
-            AddLineToSection("plotting_functions", "    信号が max_per_graph を超える場合は、複数のグラフを縦に並べる（時間軸は共有）\"\"\"");
+            AddLineToSection("plotting_functions", "    \"\"\"Overlay signals on each graph, giving each its own y-axis (alternating left/right, matching color).");
+            AddLineToSection("plotting_functions", "    If signals exceed max_per_graph, stack graphs vertically (shared time axis).\"\"\"");
             AddLineToSection("plotting_functions", "    width, height = settings['figure_size']");
             AddLineToSection("plotting_functions", "    per = settings.get('max_per_graph', 3)");
             AddLineToSection("plotting_functions", "    gap = settings.get('axis_gap', 0.9)");
@@ -1140,8 +1140,8 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "def _show_figure(settings):");
-            AddLineToSection("plotting_functions", "    \"\"\"グラフを表示する。F11 で全画面の切り替え（matplotlib標準の f / ctrl+f も有効）。");
-            AddLineToSection("plotting_functions", "    start_maximized が True なら最大化して開く\"\"\"");
+            AddLineToSection("plotting_functions", "    \"\"\"Show the graph. F11 toggles fullscreen (matplotlib default f / ctrl+f also work).");
+            AddLineToSection("plotting_functions", "    If start_maximized is True, open maximized.\"\"\"");
             AddLineToSection("plotting_functions", "    keys = list(plt.rcParams['keymap.fullscreen'])");
             AddLineToSection("plotting_functions", "    if 'f11' not in keys:");
             AddLineToSection("plotting_functions", "        plt.rcParams['keymap.fullscreen'] = keys + ['f11']");
@@ -1159,48 +1159,48 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "def toggle_signal(plot_config, signal_name, enabled=None):");
             AddLineToSection("plotting_functions", "    \"\"\"");
-            AddLineToSection("plotting_functions", "    信号の有効/無効を切り替える");
+            AddLineToSection("plotting_functions", "    Toggle signal enabled/disabled");
             AddLineToSection("plotting_functions", "    ");
             AddLineToSection("plotting_functions", "    Parameters:");
             AddLineToSection("plotting_functions", "    plot_config: dict");
-            AddLineToSection("plotting_functions", "        プロット設定");
+            AddLineToSection("plotting_functions", "        Plot configuration");
             AddLineToSection("plotting_functions", "    signal_name: str");
-            AddLineToSection("plotting_functions", "        信号名");
+            AddLineToSection("plotting_functions", "        Signal name");
             AddLineToSection("plotting_functions", "    enabled: bool, optional");
-            AddLineToSection("plotting_functions", "        設定する状態（Noneの場合はトグル）");
+            AddLineToSection("plotting_functions", "        State to set (None = toggle)");
             AddLineToSection("plotting_functions", "    ");
             AddLineToSection("plotting_functions", "    Returns:");
-            AddLineToSection("plotting_functions", "    bool: 新しい状態");
+            AddLineToSection("plotting_functions", "    bool: new state");
             AddLineToSection("plotting_functions", "    \"\"\"");
             AddLineToSection("plotting_functions", "    for signal in plot_config['signals']:");
             AddLineToSection("plotting_functions", "        if signal['name'] == signal_name:");
             AddLineToSection("plotting_functions", "            if enabled is None:");
-            AddLineToSection("plotting_functions", "                # トグル");
+            AddLineToSection("plotting_functions", "                # Toggle");
             AddLineToSection("plotting_functions", "                signal['enabled'] = not signal['enabled']");
             AddLineToSection("plotting_functions", "            else:");
             AddLineToSection("plotting_functions", "                signal['enabled'] = enabled");
             AddLineToSection("plotting_functions", "            ");
-            AddLineToSection("plotting_functions", "            status = '有効' if signal['enabled'] else '無効'");
-            AddLineToSection("plotting_functions", "            print(f\"信号 '{signal_name}' を {status} に設定しました\")");
+            AddLineToSection("plotting_functions", "            status = 'enabled' if signal['enabled'] else 'disabled'");
+            AddLineToSection("plotting_functions", "            print(f\"Signal '{signal_name}' set to {status}\")");
             AddLineToSection("plotting_functions", "            return signal['enabled']");
             AddLineToSection("plotting_functions", "    ");
-            AddLineToSection("plotting_functions", "    print(f\"エラー: 信号 '{signal_name}' が見つかりませんでした\")");
+            AddLineToSection("plotting_functions", "    print(f\"Error: signal '{signal_name}' not found\")");
             AddLineToSection("plotting_functions", "    return False");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "def list_signals(plot_config):");
             AddLineToSection("plotting_functions", "    \"\"\"");
-            AddLineToSection("plotting_functions", "    すべての信号とその状態をリスト表示する");
+            AddLineToSection("plotting_functions", "    List all signals and their states");
             AddLineToSection("plotting_functions", "    ");
             AddLineToSection("plotting_functions", "    Parameters:");
             AddLineToSection("plotting_functions", "    plot_config: dict");
-            AddLineToSection("plotting_functions", "        プロット設定");
+            AddLineToSection("plotting_functions", "        Plot configuration");
             AddLineToSection("plotting_functions", "    \"\"\"");
-            AddLineToSection("plotting_functions", "    print(\"利用可能な信号:\")");
+            AddLineToSection("plotting_functions", "    print(\"Available signals:\")");
             AddLineToSection("plotting_functions", "    print(\"-\" * 50)");
             AddLineToSection("plotting_functions", "    for signal in plot_config['signals']:");
-            AddLineToSection("plotting_functions", "        status = \"有効\" if signal['enabled'] else \"無効\"");
-            AddLineToSection("plotting_functions", "        print(f\"{signal['name']}: {status} (コンポーネント: {signal['component']}, ポート: {signal['port']})\")");
+            AddLineToSection("plotting_functions", "        status = \"enabled\" if signal['enabled'] else \"disabled\"");
+            AddLineToSection("plotting_functions", "        print(f\"{signal['name']}: {status} (component: {signal['component']}, port: {signal['port']})\")");
             AddLineToSection("plotting_functions", "");
         }
 

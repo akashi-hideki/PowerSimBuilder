@@ -873,27 +873,27 @@ public void RefreshEditPanel()
         #region コンテキストメニューイベントハンドラー
         private void InsertForLoop(object sender, EventArgs e)
         {
-            string forLoop = "for i in range(10):\n    # ここに処理を記述\n    pass\n";
+            string forLoop = "for i in range(10):\n    # Write your code here\n    pass\n";
             InsertTextAtCursor(forLoop);
         }
         private void InsertWhileLoop(object sender, EventArgs e)
         {
-            string whileLoop = "while condition:\n    # ここに処理を記述\n    pass\n";
+            string whileLoop = "while condition:\n    # Write your code here\n    pass\n";
             InsertTextAtCursor(whileLoop);
         }
         private void InsertIfStatement(object sender, EventArgs e)
         {
-            string ifStatement = "if condition:\n    # 条件が真の時の処理\n    pass\nelse:\n    # 条件が偽の時の処理\n    pass\n";
+            string ifStatement = "if condition:\n    # Code when condition is true\n    pass\nelse:\n    # Code when condition is false\n    pass\n";
             InsertTextAtCursor(ifStatement);
         }
         private void InsertFunctionDef(object sender, EventArgs e)
         {
-            string functionDef = "def function_name(parameter1, parameter2):\n    \"\"\"\n    関数の説明文\n    \n    Args:\n        parameter1: パラメータ1の説明\n        parameter2: パラメータ2の説明\n    \n    Returns:\n        戻り値の説明\n    \"\"\"\n    # 関数の処理\n    return result\n";
+            string functionDef = "def function_name(parameter1, parameter2):\n    \"\"\"\n    Function description\n    \n    Args:\n        parameter1: Parameter 1 description\n        parameter2: Parameter 2 description\n    \n    Returns:\n        Return value description\n    \"\"\"\n    # Function body\n    return result\n";
             InsertTextAtCursor(functionDef);
         }
         private void InsertClassDef(object sender, EventArgs e)
         {
-            string classDef = "class ClassName:\n    \"\"\"クラスの説明文\"\"\"\n    \n    def __init__(self, parameter1, parameter2):\n        \"\"\"\n        コンストラクタ\n        \n        Args:\n            parameter1: パラメータ1の説明\n            parameter2: パラメータ2の説明\n        \"\"\"\n        self.param1 = parameter1\n        self.param2 = parameter2\n    \n    def method_name(self):\n        \"\"\"メソッドの説明\"\"\"\n        # メソッドの処理\n        pass\n";
+            string classDef = "class ClassName:\n    \"\"\"Class description\"\"\"\n    \n    def __init__(self, parameter1, parameter2):\n        \"\"\"\n        Constructor\n        \n        Args:\n            parameter1: Parameter 1 description\n            parameter2: Parameter 2 description\n        \"\"\"\n        self.param1 = parameter1\n        self.param2 = parameter2\n    \n    def method_name(self):\n        \"\"\"Method description\"\"\"\n        # Method body\n        pass\n";
             InsertTextAtCursor(classDef);
         }
         private void InsertImport(object sender, EventArgs e)
@@ -903,12 +903,12 @@ public void RefreshEditPanel()
         }
         private void InsertTryCatch(object sender, EventArgs e)
         {
-            string tryCatch = "try:\n    # 例外が発生する可能性のある処理\n    pass\nexcept Exception as e:\n    # 例外発生時の処理\n    print(f\"エラーが発生しました: {e}\")\nfinally:\n    # 最終的に実行する処理\n    pass\n";
+            string tryCatch = "try:\n    # Code that may raise an exception\n    pass\nexcept Exception as e:\n    # Exception handler\n    print(f\"An error occurred: {e}\")\nfinally:\n    # Code that always runs\n    pass\n";
             InsertTextAtCursor(tryCatch);
         }
         private void InsertComment(object sender, EventArgs e)
         {
-            string comment = "# ここにコメントを記述\n";
+            string comment = "# Write your comment here\n";
             InsertTextAtCursor(comment);
         }
         private void InsertTextAtCursor(string text)

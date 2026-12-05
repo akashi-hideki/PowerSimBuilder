@@ -31,6 +31,16 @@ namespace PowerSimBuilder.ComponentEdit
         private ListView _componentPortsView;
         private ListBox _busVarsView;
 
+        // Phase 1c-3: Connection Detail pane
+        private Label _detailLabel;
+        private RadioButton _detailRbNone;
+        private RadioButton _detailRbPort;
+        private RadioButton _detailRbBus;
+        private ComboBox _detailPortCombo;
+        private ComboBox _detailBusCombo;
+        private Button _detailApply;
+        private (bool isInput, int index) _detailTarget = (true, -1);
+
         private const string NONE_LABEL = "(none)";
         private const string NEW_BUS_LABEL = "+ New bus var...";
 
@@ -209,6 +219,9 @@ namespace PowerSimBuilder.ComponentEdit
                     };
                     comboPanel.Controls.Add(combo);
                     scrollPanel.Controls.Add(comboPanel);
+                    int inputIdx = _inputCombos.Count;
+                    combo.Enter += (s, e) => ShowInDetail(true, inputIdx);
+                    combo.DropDown += (s, e) => ShowInDetail(true, inputIdx);
                     _inputCombos.Add(combo);
                     _inputComboPanels.Add(comboPanel);
 
@@ -274,6 +287,9 @@ namespace PowerSimBuilder.ComponentEdit
                     };
                     comboPanel.Controls.Add(combo);
                     scrollPanel.Controls.Add(comboPanel);
+                    int outputIdx = _outputCombos.Count;
+                    combo.Enter += (s, e) => ShowInDetail(false, outputIdx);
+                    combo.DropDown += (s, e) => ShowInDetail(false, outputIdx);
                     _outputCombos.Add(combo);
                     _outputComboPanels.Add(comboPanel);
 
@@ -311,20 +327,140 @@ namespace PowerSimBuilder.ComponentEdit
             rightPane.Controls.Add(_busVarsView);
             mainLayout.Controls.Add(rightPane, 2, 0);
 
-            // ---- Bottom: Connection Detail (placeholder for 1c-3) ----
+            // ---- Bottom: Connection Detail (Phase 1c-3) ----
             var detailPane = new GroupBox
             {
-                Text = "Connection Detail (Phase 1c-3)",
+                Text = "Connection Detail",
                 Dock = DockStyle.Fill,
             };
-            var detailLabel = new Label
+            _detailLabel = new Label
             {
-                Text = "Select an FMU port above to configure its destination.",
+                Text = "Focus an FMU ComboBox above to configure it here.",
                 Location = new Point(10, 20),
                 AutoSize = true,
+                Font = new Font(Font, FontStyle.Bold),
                 ForeColor = SystemColors.GrayText,
             };
-            detailPane.Controls.Add(detailLabel);
+            detailPane.Controls.Add(_detailLabel);
+
+            _detailRbNone = new RadioButton
+            {
+                Text = "(none)",
+                Location = new Point(10, 44),
+                AutoSize = true,
+                Checked = true,
+                Enabled = false,
+            };
+            _detailRbPort = new RadioButton
+            {
+                Text = "Port:",
+                Location = new Point(80, 44),
+                AutoSize = true,
+                Enabled = false,
+            };
+            _detailRbBus = new RadioButton
+            {
+                Text = "Bus:",
+                Location = new Point(350, 44),
+                AutoSize = true,
+                Enabled = false,
+            };
+            detailPane.Controls.AddRange(new Control[] {
+                _detailRbNone, _detailRbPort, _detailRbBus });
+
+            _detailPortCombo = new ComboBox
+            {
+                Location = new Point(130, 42),
+                Width = 210,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 18,
+                Enabled = false,
+            };
+            AttachOwnerDrawHandler(_detailPortCombo);
+            detailPane.Controls.Add(_detailPortCombo);
+
+            _detailBusCombo = new ComboBox
+            {
+                Location = new Point(395, 42),
+                Width = 210,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 18,
+                Enabled = false,
+            };
+            AttachOwnerDrawHandler(_detailBusCombo);
+            detailPane.Controls.Add(_detailBusCombo);
+
+            _detailApply = new Button
+            {
+                Text = "Apply",
+                Location = new Point(620, 40),
+                Width = 100,
+                Height = 26,
+                Enabled = false,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            };
+            _detailApply.Click += (s, e) => ApplyDetail();
+            detailPane.Controls.Add(_detailApply);
+
+            // Enable/disable dropdowns based on radio
+            _detailRbPort.CheckedChanged += (s, e) =>
+            {
+                if (_detailRbPort.Checked)
+                {
+                    _detailPortCombo.Enabled = true;
+                    _detailBusCombo.Enabled = false;
+                }
+            };
+            _detailRbBus.CheckedChanged += (s, e) =>
+            {
+                if (_detailRbBus.Checked)
+                {
+                    _detailBusCombo.Enabled = true;
+                    _detailPortCombo.Enabled = false;
+                    // Phase 1c-3 fix: repopulate from current _busVariables
+                    // (ShowInDetail may have populated before buses were added)
+                    if (_detailBusCombo.Items.Count - 1 != _busVariables.Count)
+                    {
+                        _detailBusCombo.BeginUpdate();
+                        try
+                        {
+                            var prev = (_detailBusCombo.SelectedItem is BusItem pi) ? pi.Variable : null;
+                            _detailBusCombo.Items.Clear();
+                            _detailBusCombo.Items.Add(NoneItem.Instance);
+                            foreach (var v in _busVariables) _detailBusCombo.Items.Add(new BusItem(v));
+                            if (prev != null)
+                            {
+                                bool found = false;
+                                for (int j = 0; j < _detailBusCombo.Items.Count; j++)
+                                    if (_detailBusCombo.Items[j] is BusItem bi && bi.Variable == prev)
+                                    { _detailBusCombo.SelectedIndex = j; found = true; break; }
+                                if (!found) _detailBusCombo.SelectedIndex = 0;
+                            }
+                            else if (_detailBusCombo.Items.Count > 0)
+                            {
+                                _detailBusCombo.SelectedIndex = 0;
+                            }
+                        }
+                        finally
+                        {
+                            _detailBusCombo.EndUpdate();
+                        }
+                    }
+                }
+            };
+            _detailRbNone.CheckedChanged += (s, e) =>
+            {
+                if (_detailRbNone.Checked)
+                {
+                    _detailPortCombo.Enabled = false;
+                    _detailBusCombo.Enabled = false;
+                }
+            };
+
             mainLayout.SetColumnSpan(detailPane, 3);
             mainLayout.Controls.Add(detailPane, 0, 1);
 
@@ -672,6 +808,10 @@ namespace PowerSimBuilder.ComponentEdit
                 var match = FindBestMatch(fmuPort, _componentOutputs);
                 if (match != null) SelectByPort(combo, match);
             }
+
+            // Phase 1c-4: bus-aware suggestions (only for combo still on NoneItem)
+            AutoSuggestBusForInputs();
+            AutoSuggestBusForOutputs();
         }
 
         private string FindBestMatch(string fmuPort, List<string> componentPorts)
@@ -698,6 +838,161 @@ namespace PowerSimBuilder.ComponentEdit
                 return componentPorts[0];
 
             return null;
+        }
+
+        // ============================================================
+        // Phase 1c-3: Connection Detail
+        // ============================================================
+
+        private void ShowInDetail(bool isInput, int index)
+        {
+            var combos = isInput ? _inputCombos : _outputCombos;
+            var ports = isInput ? _fmuInputs : _fmuOutputs;
+            if (index < 0 || index >= combos.Count || index >= ports.Count) return;
+            _detailTarget = (isInput, index);
+
+            var port = ports[index];
+            _detailLabel.Text = (isInput ? "FMU Input: " : "FMU Output: ") + port;
+            _detailLabel.ForeColor = SystemColors.ControlText;
+
+            _detailRbNone.Enabled = true;
+            _detailRbPort.Enabled = true;
+            _detailRbBus.Enabled = true;
+            _detailApply.Enabled = true;
+
+            // Populate port combo
+            _detailPortCombo.Items.Clear();
+            _detailPortCombo.Items.Add(NoneItem.Instance);
+            var sourcePorts = isInput ? _componentInputs : _componentOutputs;
+            foreach (var p in sourcePorts) _detailPortCombo.Items.Add(new PortItem(p));
+
+            // Populate bus combo
+            _detailBusCombo.Items.Clear();
+            _detailBusCombo.Items.Add(NoneItem.Instance);
+            foreach (var v in _busVariables) _detailBusCombo.Items.Add(new BusItem(v));
+
+            // Reflect current selection
+            var combo = combos[index];
+            var item = combo.SelectedItem;
+            if (item is PortItem pi)
+            {
+                _detailRbPort.Checked = true;
+                SelectByPort(_detailPortCombo, pi.Port);
+                _detailPortCombo.Enabled = true;
+                _detailBusCombo.Enabled = false;
+            }
+            else if (item is BusItem bi)
+            {
+                _detailRbBus.Checked = true;
+                SelectByBus(_detailBusCombo, bi.Variable);
+                _detailBusCombo.Enabled = true;
+                _detailPortCombo.Enabled = false;
+            }
+            else
+            {
+                _detailRbNone.Checked = true;
+                _detailPortCombo.Enabled = false;
+                _detailBusCombo.Enabled = false;
+            }
+        }
+
+        private void ApplyDetail()
+        {
+            if (_detailTarget.index < 0) return;
+            var (isInput, index) = _detailTarget;
+            var combos = isInput ? _inputCombos : _outputCombos;
+            if (index < 0 || index >= combos.Count) return;
+
+            var combo = combos[index];
+            if (_detailRbPort.Checked)
+            {
+                if (_detailPortCombo.SelectedItem is PortItem pi)
+                    SelectByPort(combo, pi.Port);
+                else
+                    combo.SelectedIndex = 0;
+            }
+            else if (_detailRbBus.Checked)
+            {
+                if (_detailBusCombo.SelectedItem is BusItem bi)
+                    SelectByBus(combo, bi.Variable);
+                else
+                    combo.SelectedIndex = 0;
+            }
+            else
+            {
+                combo.SelectedIndex = 0;  // None
+            }
+
+            // Re-trigger highlight / refresh
+            OnComponentPortsSelected(_componentPortsView);
+        }
+
+        // ============================================================
+        // Phase 1c-4: AutoSuggest bus extension
+        // ============================================================
+
+        private static string StripPortSuffix(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            foreach (var sfx in new[] { "_in", "_out", "_input", "_output",
+                                        "_cmd", "_set", "_val", "_value" })
+            {
+                if (name.EndsWith(sfx, StringComparison.OrdinalIgnoreCase))
+                    return name.Substring(0, name.Length - sfx.Length);
+            }
+            return name;
+        }
+
+        private static string FindBestBusMatch(string fmuPort, List<string> busVars)
+        {
+            if (busVars == null || busVars.Count == 0) return null;
+
+            // 1. Exact
+            foreach (var v in busVars) if (v == fmuPort) return v;
+            // 2. Case-insensitive
+            foreach (var v in busVars)
+                if (string.Equals(v, fmuPort, StringComparison.OrdinalIgnoreCase)) return v;
+            // 3. Strip suffix
+            var stripped = StripPortSuffix(fmuPort);
+            if (stripped != fmuPort)
+            {
+                foreach (var v in busVars)
+                    if (string.Equals(v, stripped, StringComparison.OrdinalIgnoreCase)) return v;
+                foreach (var v in busVars)
+                    if (v.IndexOf(stripped, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        stripped.IndexOf(v, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return v;
+            }
+            // 4. Contains
+            foreach (var v in busVars)
+                if (v.IndexOf(fmuPort, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    fmuPort.IndexOf(v, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return v;
+            return null;
+        }
+
+        private void AutoSuggestBusForInputs()
+        {
+            for (int i = 0; i < _inputCombos.Count && i < _fmuInputs.Count; i++)
+            {
+                var c = _inputCombos[i];
+                if (c.SelectedItem is BusItem) continue;  // preserve manual
+                if (c.SelectedItem is PortItem) continue; // already matched port
+                var busName = FindBestBusMatch(_fmuInputs[i], _busVariables);
+                if (busName != null) SelectByBus(c, busName);
+            }
+        }
+
+        private void AutoSuggestBusForOutputs()
+        {
+            for (int i = 0; i < _outputCombos.Count && i < _fmuOutputs.Count; i++)
+            {
+                var c = _outputCombos[i];
+                if (c.SelectedItem is BusItem) continue;
+                if (c.SelectedItem is PortItem) continue;
+                var busName = FindBestBusMatch(_fmuOutputs[i], _busVariables);
+                if (busName != null) SelectByBus(c, busName);
+            }
         }
 
         private void BuildResultMapping()
@@ -822,6 +1117,36 @@ namespace PowerSimBuilder.ComponentEdit
         {
             foreach (var c in _inputCombos) RefreshBusItemsInCombo(c);
             foreach (var c in _outputCombos) RefreshBusItemsInCombo(c);
+
+            // Phase 1c-3 fix: also refresh the detail pane's Bus ComboBox
+            if (_detailBusCombo != null)
+            {
+                var prev = (_detailBusCombo.SelectedItem is BusItem pi) ? pi.Variable : null;
+                _detailBusCombo.BeginUpdate();
+                try
+                {
+                    _detailBusCombo.Items.Clear();
+                    _detailBusCombo.Items.Add(NoneItem.Instance);
+                    foreach (var v in _busVariables) _detailBusCombo.Items.Add(new BusItem(v));
+                    if (prev != null)
+                    {
+                        bool found = false;
+                        for (int j = 0; j < _detailBusCombo.Items.Count; j++)
+                            if (_detailBusCombo.Items[j] is BusItem bi && bi.Variable == prev)
+                            { _detailBusCombo.SelectedIndex = j; found = true; break; }
+                        if (!found) _detailBusCombo.SelectedIndex = 0;
+                    }
+                    else if (_detailBusCombo.Items.Count > 0)
+                    {
+                        _detailBusCombo.SelectedIndex = 0;
+                    }
+                }
+                finally
+                {
+                    _detailBusCombo.EndUpdate();
+                }
+            }
+
             // Phase 1c-2b: keep left/right views in sync
             RefreshComponentPortsView();
             RefreshBusVarsView();
@@ -881,6 +1206,27 @@ namespace PowerSimBuilder.ComponentEdit
 
         internal System.Drawing.Color Test_GetOutputComboPanelBackColor(int index)
             => _outputComboPanels[index].BackColor;
+
+        // Phase 1c-3 test hooks
+        internal void Test_ShowInDetail(bool isInput, int index) => ShowInDetail(isInput, index);
+        internal void Test_ApplyDetail() => ApplyDetail();
+        internal string Test_DetailLabelText => _detailLabel?.Text ?? "";
+        internal (bool isInput, int index) Test_DetailTarget => _detailTarget;
+        internal void Test_SelectDetailPort(string port) => SelectByPort(_detailPortCombo, port);
+        internal void Test_SelectDetailBus(string var) => SelectByBus(_detailBusCombo, var);
+        internal void Test_CheckRbPort() { _detailRbPort.Checked = true; }
+        internal void Test_CheckRbBus()  { _detailRbBus.Checked  = true; }
+        internal void Test_CheckRbNone() { _detailRbNone.Checked = true; }
+
+        // Phase 1c-4 test hooks
+        internal static string Test_StripPortSuffix(string name) => StripPortSuffix(name);
+        internal static string Test_FindBestBusMatch(string fmuPort, List<string> busVars)
+            => FindBestBusMatch(fmuPort, busVars);
+        internal void Test_AddBusVariable(string name)
+        {
+            if (!_busVariables.Contains(name)) _busVariables.Add(name);
+            RefreshBusItemsInAllCombos();
+        }
 
         internal void Test_BuildResultMapping() => BuildResultMapping();
         internal void Test_LoadCurrentMapping() => LoadCurrentMapping();
