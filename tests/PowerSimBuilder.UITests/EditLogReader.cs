@@ -17,15 +17,21 @@ public static class EditLogReader
     {
         var list = new List<JsonElement>();
         if (!File.Exists(path)) return list;
-        foreach (var line in File.ReadAllLines(path))
+        using (var stream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var reader = new StreamReader(stream))
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            try
+            string? line;
+            while ((line = reader.ReadLine()) != null)
             {
-                using var doc = JsonDocument.Parse(line);
-                list.Add(doc.RootElement.Clone());
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    list.Add(doc.RootElement.Clone());
+                }
+                catch { /* skip malformed or incomplete line */ }
             }
-            catch { /* skip malformed */ }
         }
         return list;
     }
