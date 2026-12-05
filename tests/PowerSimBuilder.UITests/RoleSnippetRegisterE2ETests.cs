@@ -162,6 +162,7 @@ public class RoleSnippetRegisterE2ETests
 
         var args = "--test-project \"" + fixture + "\" --test-open-editor \"Controller Box\" --test-open-register-snippet " + funcName;
         using var app = LaunchWithLog(args, logPath, session);
+        var testPassed = false;
         try
         {
             using var automation = new UIA3Automation();
@@ -193,20 +194,33 @@ public class RoleSnippetRegisterE2ETests
 
             EditLogReader.WaitForEvent(logPath, "RegisterSnippetSuccess", TimeSpan.FromSeconds(15));
             var evt = EditLogReader.FirstEvent(logPath, "RegisterSnippetSuccess");
-            Assert.NotNull(evt);
+            Assert.True(evt.HasValue,
+                "RegisterSnippetSuccess was not recorded." + Environment.NewLine +
+                "Log path: " + logPath + Environment.NewLine +
+                "Events: " + string.Join(", ", EditLogReader.EventNames(logPath)) + Environment.NewLine +
+                "Log contents:" + Environment.NewLine +
+                (File.Exists(logPath) ? File.ReadAllText(logPath) : "<log file missing>"));
             Assert.Equal(funcName, EditLogReader.GetString(evt!.Value, "func"));
             Assert.Equal(layerName, EditLogReader.GetString(evt.Value, "layer"));
 
             Assert.True(File.Exists(snippetFile), "snippet file not created: " + snippetFile);
             var content = File.ReadAllText(snippetFile);
             Assert.DoesNotContain("STABLE_USER_CODE", content);
+            testPassed = true;
         }
         finally
         {
             try { if (indexBackup != null) File.WriteAllBytes(indexPath, indexBackup); } catch { }
             try { if (File.Exists(snippetFile)) File.Delete(snippetFile); } catch { }
             try { app.Kill(); } catch { }
-            try { File.Delete(logPath); } catch { }
+            if (testPassed)
+            {
+                try { if (File.Exists(logPath)) File.Delete(logPath); } catch { }
+            }
+            else
+            {
+                Console.WriteLine("Register snippet E2E log preserved: " + logPath);
+            }
         }
     }
 }
