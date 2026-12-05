@@ -461,11 +461,17 @@ def main():
                 f"unexpected .NET runtime DLL: {p.relative_to(stage)}"
             )
            
-    # 5. checks
-    errs = []
+    # Required package files
     need = ["PowerSimBuilder.exe", "README_FIRST.md", f"catalog/{CATALOG_NAME}", "Resources/catalog_sources.json",
             "src/python_runtime/__init__.py", "requirements.txt", "setup_python.ps1", "LICENSE",
             "docs/FMU_CATALOG_GUIDE.md", "docs/FMU_CATALOG_GUIDE.zh.md"]
+    for rel in need:
+        if not (stage / rel).is_file():
+            errs.append(f"missing required file: {rel}")
+
+    if errs:
+        die("package validation failed:\n  - " + "\n  - ".join(errs))
+
     # 6. zip
     out = ROOT / a.out
     out.mkdir(parents=True, exist_ok=True)
