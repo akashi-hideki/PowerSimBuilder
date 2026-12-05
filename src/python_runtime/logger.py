@@ -83,7 +83,7 @@ def configure_japanese_font() -> str:
     if chosen is not None:
         # Use a fallback chain so mixed-language labels render correctly.
         # Example: a Japanese OS picks "Yu Gothic" first, but a Chinese
-        # label like 电力系统 would be a tofu box because Yu Gothic lacks
+        # a CJK label like Simplified Chinese would be a tofu box because Yu Gothic lacks
         # Simplified Chinese glyphs. Listing every available CJK font in
         # font.sans-serif lets matplotlib fall back per-glyph.
         fallback_chain = [chosen] + [
@@ -113,7 +113,7 @@ def configure_japanese_font() -> str:
 
 
 def collect_keys(logs: Iterable[dict[str, Any]]) -> list[str]:
-    """ログ内に現れる全 `comp.section.port` パスを列挙する。"""
+    """Enumerate all `comp.section.port` paths appearing in the logs."""
     keys: set[str] = set()
     for entry in logs:
         for cid, cdata in entry.get("components", {}).items():
@@ -129,11 +129,11 @@ def dump_csv(
     hz: float | None = None,
     columns: list[str] | None = None,
 ) -> Path:
-    """SimulationData.logs を CSV に書き出す。
+    """Write SimulationData.logs to a CSV file.
 
     Args:
-        hz: サンプリング周波数。None / 0 以下 = 全行。例: 1.0 で 1 秒間隔
-        columns: 出力する列名リスト（"time" を含む想定）。None = 全列
+        hz: sampling frequency. None or <= 0 = all rows. E.g., 1.0 means 1-second intervals.
+        columns: list of column names to output (must include "time"). None = all columns.
     """
     logs = getattr(sim_data, "logs", [])
     path = Path(path)
@@ -178,7 +178,7 @@ def plot(
     output_path: str | Path | None = None,
     show: bool = False,
 ) -> None:
-    """数値出力を時系列でプロットする。"""
+    """Plot numeric outputs as time series."""
     import matplotlib
 
     if output_path is not None and not show:

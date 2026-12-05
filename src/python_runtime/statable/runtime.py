@@ -1,6 +1,6 @@
-"""StaTableRuntime - 全層を束ねるランタイム。
+"""StaTableRuntime - runtime bundling all layers.
 
-priority 昇順で層を update し、層間の queue イベントを配る。
+Updates layers in priority order and dispatches queue events between layers.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from .controller_base import StaTableControllerBase
 
 @dataclass
 class _QueuedEvent:
-    """runtime が配送待ちの queue イベント。"""
+    """Queue events pending dispatch by the runtime."""
 
     source_layer: str
     event_name: str
@@ -22,12 +22,12 @@ class _QueuedEvent:
 
 
 class StaTableRuntime:
-    """StaTable プロジェクトのランタイム状態。
+    """Runtime state for a StaTable project.
 
     Attributes:
-        layers: priority 昇順にソート済みの層リスト。
-        globals: GlobalDefinitions.SystemVariables の値。
-        layers_by_name: 層名 -> 層インスタンス。
+        layers: layer list sorted by priority (ascending).
+        globals: values from GlobalDefinitions.SystemVariables.
+        layers_by_name: layer name -> layer instance.
     """
 
     def __init__(
@@ -35,7 +35,7 @@ class StaTableRuntime:
         layers: list[StaTableControllerBase],
         global_variables: dict[str, Any] | None = None,
     ) -> None:
-        # priority 昇順にソート（安定ソート）
+        # sort by priority ascending (stable sort)
         self.layers: list[StaTableControllerBase] = sorted(
             layers, key=lambda layer: layer.layer_priority
         )
@@ -43,9 +43,9 @@ class StaTableRuntime:
         self.layers_by_name: dict[str, StaTableControllerBase] = {
             layer.layer_name: layer for layer in self.layers
         }
-        # queue イベント配送キュー（次 tick 先頭で drain される）
+        # queue event dispatch queue (drained at the head of the next tick)
         self._event_queue: list[_QueuedEvent] = []
-        # 各層に runtime を逆参照させる（queue_event の配送先解決のため）
+        # back-reference runtime in each layer (to resolve queue_event targets)
         for layer in self.layers:
             layer._bind_runtime(self)
 
@@ -54,19 +54,19 @@ class StaTableRuntime:
     # ------------------------------------------------------------------
 
     def tick(self, t: float, dt: float, sim_data: Any) -> None:
-        """1 ステップ分、priority 昇順に全層を更新する。
+        """Update all layers for one step, in priority order.
 
-        先頭で前 tick までに溜まった queue イベントを配送し、
-        その後で各層を update する（PLC の scan cycle と同じ順序）。
+        First dispatch queue events accumulated up to the previous tick,
+        then update each layer (same order as a PLC scan cycle).
         """
-        # 1. queue イベント配送（前 tick で enqueue されたもの）
+        # 1. dispatch queue events (enqueued during the previous tick)
         self._drain_event_queue()
-        # 2. 各層 update
+        # 2. update each layer
         for layer in self.layers:
             layer.update(t, dt, sim_data)
 
     def reset(self) -> None:
-        """全層と queue をリセット。"""
+        """Reset all layers and the queue."""
         self._event_queue = []
         for layer in self.layers:
             layer.reset()
@@ -76,16 +76,16 @@ class StaTableRuntime:
     # ------------------------------------------------------------------
 
     def fire_event(self, layer_name: str, event_name: str, data: Any = None) -> bool:
-        """指定層の指定イベントを即時発火する（direct 相当）。"""
+        """Fire the specified event of the specified layer immediately (equivalent to direct)."""
         layer = self.layers_by_name.get(layer_name)
         if layer is None:
             return False
         return layer.fire_event(event_name, data)
 
     def queue_event(self, layer_name: str, event_name: str, data: Any = None) -> bool:
-        """指定層を送信元として queue イベントを投入する。
+        """Enqueue a queue event with the specified layer as source.
 
-        実際の配送は次 tick の先頭で行われる。
+        Actual dispatch happens at the head of the next tick.
         """
         layer = self.layers_by_name.get(layer_name)
         if layer is None:
@@ -100,16 +100,16 @@ class StaTableRuntime:
         data: Any = None,
         target_layer: str | None = None,
     ) -> None:
-        """queue イベントを配送キューに投入する。
+        """Enqueue a queue event into the dispatch queue.
 
         Args:
-            source_layer: 送信元層名。
-            event_name: イベント名。
-            data: イベントデータ。
-            target_layer: 配送先層名。
-                None: 送信元自身。
-                "*": 送信元以外の全層。
-                その他: その層のみ。
+            source_layer: source layer name.
+            event_name: event name.
+            data: event data.
+            target_layer: target layer name.
+                None: the source itself.
+                "*": all layers except the source.
+                otherwise: only that layer.
         """
         self._event_queue.append(_QueuedEvent(source_layer, event_name, data, target_layer))
 
@@ -122,7 +122,7 @@ class StaTableRuntime:
             return
         pending = self._event_queue
         self._event_queue = []
-        # 送信元の priority 昇順で安定ソート
+        # stable sort by source-layer priority ascending
         pending.sort(key=self._source_priority)
         for ev in pending:
             self._deliver(ev)
@@ -133,13 +133,13 @@ class StaTableRuntime:
 
     def _deliver(self, ev: _QueuedEvent) -> None:
         if ev.target_layer == "*":
-            # ブロードキャスト: 送信元以外の全層
+            # broadcast: all layers except the source
             for layer in self.layers:
                 if layer.layer_name == ev.source_layer:
                     continue
                 layer.fire_event(ev.event_name, ev.data)
             return
-        # 特定層（None は送信元自身）
+        # specific layer (None = the source itself)
         target_name = ev.target_layer if ev.target_layer is not None else ev.source_layer
         target = self.layers_by_name.get(target_name)
         if target is None:
@@ -152,11 +152,11 @@ class StaTableRuntime:
 
     @property
     def pending_event_count(self) -> int:
-        """配送待ち queue イベント数（テスト用）。"""
+        """Number of queue events pending dispatch (for tests)."""
         return len(self._event_queue)
 
     def get_layer_states(self) -> dict[str, str]:
-        """全層の現在状態を返す。"""
+        """Return the current state of all layers."""
         return {layer.layer_name: layer.state for layer in self.layers}
 
     def __repr__(self) -> str:  # pragma: no cover

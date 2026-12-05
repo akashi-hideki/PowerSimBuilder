@@ -1,8 +1,8 @@
-"""StaTableControllerBase - 層 (Tab) 単位の状態機械。
+"""StaTableControllerBase - per-layer (Tab) state machine.
 
-StaTable XML の StateMachine 要素を 1 クラスとして表現する。
-各層は Component を継承し、priority 昇順で StaTableRuntime から
-update() を呼ばれる。
+Represents a StaTable XML StateMachine element as one class.
+Each layer inherits from Component and is called by StaTableRuntime in priority order
+via update().
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 
 from ..component_base import Component
 
-# 条件式 / アクション式の eval() / exec() で利用可能な builtins（サンドボックス）
+# builtins available to eval()/exec() for condition/action expressions (sandbox)
 _SAFE_BUILTINS = {
     "abs": abs,
     "min": min,
@@ -29,9 +29,9 @@ _SAFE_BUILTINS = {
 
 
 class StaTableControllerBase(Component):
-    """StaTable の 1 層 (Tab) を表す基底クラス。
+    """Base class representing one StaTable layer (Tab).
 
-    サブクラスは以下のクラス属性を必ず定義する:
+    Subclasses must define the following class attributes:
         LAYER_NAME: str
         LAYER_PRIORITY: int
         INITIAL_STATE: str
@@ -69,14 +69,14 @@ class StaTableControllerBase(Component):
         self.inputs: dict[str, Any] = {}
         self.outputs: dict[str, Any] = {"current_state": initial_state}
 
-        # Phase 2-B-2: 条件式 / アクション式から参照されるグローバル変数
-        # （runtime 未接続時はローカル、_bind_runtime で runtime.globals を共有）
+        # Phase 2-B-2: global variables referenced from condition/action expressions
+        # (local when runtime is unattached; _bind_runtime shares runtime.globals)
         self.globals: dict[str, Any] = {}
 
-        # Phase 2-B-2: eval / exec 失敗時の警告蓄積
+        # Phase 2-B-2: accumulate warnings when eval/exec fails
         self.warnings: list[str] = []
 
-        # StaTableRuntime から _bind_runtime() で設定される
+        # set by StaTableRuntime via _bind_runtime()
         self._runtime: Any = None
 
     # ------------------------------------------------------------------
@@ -84,12 +84,12 @@ class StaTableControllerBase(Component):
     # ------------------------------------------------------------------
 
     def _bind_runtime(self, runtime: Any) -> None:
-        """StaTableRuntime から呼ばれる。
+        """Called from StaTableRuntime.
 
-        queue_event の配送先解決と、グローバル変数の共有に使う。
+        Used for resolving queue_event targets and sharing global variables.
         """
         self._runtime = runtime
-        # runtime.globals を参照共有（同じ dict オブジェクト）
+        # share runtime.globals by reference (same dict object)
         self.globals = runtime.globals
 
     # ------------------------------------------------------------------
@@ -97,7 +97,7 @@ class StaTableControllerBase(Component):
     # ------------------------------------------------------------------
 
     def reset(self) -> None:
-        """初期状態に戻す。"""
+        """Return to the initial state."""
         self.state = self._initial_state
         self.pending_events = []
         self._initialized = False
@@ -106,17 +106,18 @@ class StaTableControllerBase(Component):
         self.warnings.clear()
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
-        """1 ステップ分の更新。
+        """Update for one step.
 
-        初回のみ初期化フラグを立てる。state は __init__ で初期化済みのため
-        ここでは変更しない（queue 配送で遷移した state を保持するため）。
-        runtime 未接続時のフォールバックとして pending_events を処理する。
+        Set the initialization flag only on the first call.
+        Since state is already initialized in __init__, it is not changed here
+        (to preserve state transitions made by queue dispatch).
+        Process pending_events as a fallback when runtime is unattached.
         """
         if not self._initialized:
             self.outputs["current_state"] = self.state
             self._initialized = True
 
-        # runtime 未接続時のフォールバック処理
+        # fallback processing when runtime is unattached
         if self.pending_events:
             pending = self.pending_events
             self.pending_events = []
@@ -128,10 +129,10 @@ class StaTableControllerBase(Component):
     # ------------------------------------------------------------------
 
     def fire_event(self, event_name: str, data: Any = None) -> bool:
-        """direct イベントを即時処理する。
+        """Process a direct event immediately.
 
         Returns:
-            遷移が発生したら True。
+            True if a transition occurred.
         """
         return self._dispatch(event_name, data)
 
@@ -141,18 +142,18 @@ class StaTableControllerBase(Component):
         data: Any = None,
         target_layer: str | None = None,
     ) -> None:
-        """queue イベントを配送キューに積む。
+        """Enqueue a queue event into the dispatch queue.
 
         Args:
-            event_name: イベント名。
-            data: イベントデータ。
-            target_layer: 配送先層名。
-                None          : 自分自身（runtime 未接続時は pending_events）。
-                "*"           : 送信元以外の全層にブロードキャスト。
-                その他の文字列 : その層のみ。
+            event_name: event name.
+            data: event data.
+            target_layer: target layer name.
+                None          : self (pending_events when runtime is unattached).
+                "*"           : broadcast to all layers except the source.
+                other string  : only that layer.
 
         Raises:
-            RuntimeError: runtime 未接続で target_layer が自分以外の場合。
+            RuntimeError: runtime unattached and target_layer is not self.
         """
         if target_layer is None:
             target_layer = self.layer_name
@@ -169,7 +170,7 @@ class StaTableControllerBase(Component):
         self._runtime.enqueue(self.layer_name, event_name, data, target_layer)
 
     def _dispatch(self, event_name: str, data: Any = None) -> bool:
-        """現在の状態で event_name に一致する遷移を探して実行。"""
+        """Find and execute the transition matching event_name in the current state."""
         for entry in self.transitions:
             src, evt, condition, action, target = entry
             if src != self.state:
@@ -189,13 +190,13 @@ class StaTableControllerBase(Component):
     # ------------------------------------------------------------------
 
     def _evaluate_condition(self, condition: Any, data: Any) -> bool:
-        """条件式を Python 式として評価する。
+        """Evaluate a condition expression as a Python expression.
 
-        Phase 2-B-2: eval() による評価。サンドボックス化のため
-        builtins を _SAFE_BUILTINS に制限し、self のみ公開する。
+        Phase 2-B-2: evaluation via eval(). For sandboxing,
+        builtins are limited to _SAFE_BUILTINS and only self is exposed.
 
-        - None / 空文字は True（無条件遷移）
-        - 評価エラー時は False（安全側）で、warning を記録
+        - None / empty string is True (unconditional transition)
+        - On evaluation error, return False (safe side) and record a warning
         """
         if condition is None:
             return True
@@ -210,10 +211,10 @@ class StaTableControllerBase(Component):
             return False
 
     def _execute_action(self, action: Any, data: Any) -> None:
-        """アクション式を Python 文として実行する。
+        """Execute an action expression as a Python statement.
 
-        Phase 2-B-2: exec() による実行。condition と同じサンドボックス。
-        エラー時は warning を記録するが、遷移自体は継続する。
+        Phase 2-B-2: execution via exec(). Same sandbox as condition.
+        On error, record a warning but continue the transition.
         """
         if action is None:
             return
@@ -234,7 +235,7 @@ class StaTableControllerBase(Component):
         return self.state
 
     def get_available_events(self) -> list[str]:
-        """現在の状態で発火可能なイベント名一覧。"""
+        """List of event names that can fire in the current state."""
         result: list[str] = []
         for entry in self.transitions:
             src, evt, _cond, _act, _tgt = entry

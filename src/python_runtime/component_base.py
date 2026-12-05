@@ -1,6 +1,6 @@
 """Component base class.
 
-SPEC_POWERSIM.md §2.2 準拠。全ての入出力コンポーネントの基底。
+Compliant with SPEC_POWERSIM.md §2.2. Base for all I/O components.
 """
 
 from __future__ import annotations
@@ -9,14 +9,14 @@ from typing import Any
 
 
 class Component:
-    """すべてのコンポーネントの基底クラス。
+    """Base class for all components.
 
     Attributes:
-        id: コンポーネント識別子。
-        type: コンポーネント種別名。
-        parameters: 静的パラメータ辞書。
-        inputs: 入力ポート辞書。
-        outputs: 出力ポート辞書。
+        id: component identifier.
+        type: component type name.
+        parameters: static parameter dictionary.
+        inputs: input port dictionary.
+        outputs: output port dictionary.
     """
 
     def __init__(self, comp_id: str, comp_type: str) -> None:
@@ -27,16 +27,16 @@ class Component:
         self.outputs: dict[str, Any] = {}
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
-        """1 ステップ分の状態更新。
+        """Update state for one step.
 
-        サブクラスでオーバーライドする。既定では何もしない。
+        Subclasses override this. Does nothing by default.
         """
         return None
 
     def reset(self) -> None:
-        """内部状態と入出力を初期化する。"""
+        """Initialize internal state and I/O."""
         self.inputs.clear()
         self.outputs.clear()
 
-    def __repr__(self) -> str:  # pragma: no cover - 表示のみ
+    def __repr__(self) -> str:  # pragma: no cover - display only
         return f"{self.type}(id={self.id!r})"

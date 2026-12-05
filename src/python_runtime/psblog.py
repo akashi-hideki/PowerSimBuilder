@@ -15,10 +15,10 @@ from pathlib import Path
 class VarMeta:
     name: str
     type: str  # "uint8_t" / "float32" / "bool" / "raw"
-    unit: str  # "-" は "" に正規化
+    unit: str  # "-" is normalized to ""
     group: str
     description: str = ""
-    role: str = ""  # SPEC §6.2, 未指定は ""
+    role: str = ""  # SPEC §6.2, unspecified means ""
 
 
 @dataclass
@@ -31,7 +31,7 @@ class SignalTrace:
     source_files: list[Path] = field(default_factory=list)
 
     def series(self, var: str) -> list[tuple[float, float]]:
-        """(t_sec, value) を到着順のまま返す。"""
+        """(t_sec, value) pairs returned in arrival order."""
         return [(t / 1000.0, float(v)) for (t, name, v) in self.rows if name == var]
 
     def captures_at(self) -> datetime:
@@ -46,7 +46,7 @@ _TYPE_FLOAT = {"float32", "float64", "float"}
 
 
 def _read_lines(path: Path) -> list[str]:
-    # Trap #45: encoding 明示
+    # Trap #45: explicit encoding
     return path.read_text(encoding="utf-8-sig").splitlines()
 
 
@@ -76,7 +76,7 @@ def _split_var_line(s: str) -> list[str]:
 
 
 def _parse_header(lines: list[str], trace: SignalTrace) -> int:
-    """@key value 行を格納。戻り値 = VarTable 開始 index."""
+    """Store @key value line. Returns = VarTable start index."""
     for i in range(len(lines)):
         line = lines[i]
         if _is_comment(line):
@@ -152,7 +152,7 @@ def _coerce_value(raw: str, meta: VarMeta) -> int | float | bool | str | None:
             return None
     if t == "raw":
         return raw
-    # 未知型: int → float → str
+    # unknown type: int -> float -> str
     for conv in (int, float):
         try:
             return conv(raw)
@@ -237,7 +237,7 @@ def parse_psblog(path: str | Path) -> SignalTrace:
             _parse_data_line(line, trace)
         elif first and first[0].startswith("@"):
             trace.warnings += 1
-        # 未知 @meta は無視（SPEC §10.1）
+        # ignore unknown @meta (SPEC §10.1)
     else:
         j = len(lines)
 

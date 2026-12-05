@@ -1,7 +1,6 @@
 """StaTable runtime support.
 
-StaTable XML から生成された controller_box.py が利用する基底クラスと
-ランタイムを提供する。
+Base classes and runtime used by controller_box.py generated from StaTable XML.
 """
 
 from .controller_base import StaTableControllerBase
