@@ -12,7 +12,9 @@ namespace PowerSimBuilder.Physics;
 /// </summary>
 public sealed record PhysicsPortMapping(
     IReadOnlyDictionary<string, string> Inputs,
-    IReadOnlyDictionary<string, string> Outputs)
+    IReadOnlyDictionary<string, string> Outputs,
+    IReadOnlyDictionary<string, string>? InputBus = null,
+    IReadOnlyDictionary<string, string>? OutputBus = null)
 {
     public static PhysicsPortMapping Identity { get; } =
         new(new Dictionary<string, string>(StringComparer.Ordinal),
@@ -23,6 +25,42 @@ public sealed record PhysicsPortMapping(
 
     public string ComponentOutputFor(string fmuPort)
         => Outputs.TryGetValue(fmuPort, out var v) ? v : fmuPort;
+
+    // ---- Phase 1a: intermediate variable bus ----
+    /// <summary>Bus variable feeding the given FMU input, or null.</summary>
+    public string? BusForInput(string fmuPort)
+        => InputBus != null && InputBus.TryGetValue(fmuPort, out var v) && !string.IsNullOrEmpty(v)
+            ? v : null;
+
+    /// <summary>Bus variable that the given FMU output writes to, or null.</summary>
+    public string? BusForOutput(string fmuPort)
+        => OutputBus != null && OutputBus.TryGetValue(fmuPort, out var v) && !string.IsNullOrEmpty(v)
+            ? v : null;
+
+    /// <summary>True when the FMU output writes to BOTH a component port and a bus variable.</summary>
+    public bool IsDualOutput(string fmuPort)
+        => Outputs.ContainsKey(fmuPort) && BusForOutput(fmuPort) != null;
+
+    /// <summary>True when any bus variable is declared on this mapping.</summary>
+    public bool HasAnyBus
+        => (InputBus != null && InputBus.Count > 0)
+        || (OutputBus != null && OutputBus.Count > 0);
+
+    /// <summary>Distinct, sorted bus variable names from both directions.</summary>
+    public IReadOnlyList<string> AllBusVariables
+    {
+        get
+        {
+            var set = new SortedSet<string>(StringComparer.Ordinal);
+            if (InputBus != null)
+                foreach (var v in InputBus.Values)
+                    if (!string.IsNullOrEmpty(v)) set.Add(v);
+            if (OutputBus != null)
+                foreach (var v in OutputBus.Values)
+                    if (!string.IsNullOrEmpty(v)) set.Add(v);
+            return new List<string>(set);
+        }
+    }
 }
 
 public static class ModelYaml
@@ -39,9 +77,14 @@ public static class ModelYaml
         try
         {
             var lines = File.ReadAllLines(modelYamlPath);
-            var inputs  = ParseMappingBlock(lines, "inputs");
-            var outputs = ParseMappingBlock(lines, "outputs");
-            return new PhysicsPortMapping(inputs, outputs);
+            var inputs    = ParseMappingBlock(lines, "inputs");
+            var outputs   = ParseMappingBlock(lines, "outputs");
+            var inputBus  = ParseMappingBlock(lines, "input_bus");
+            var outputBus = ParseMappingBlock(lines, "output_bus");
+            return new PhysicsPortMapping(
+                inputs, outputs,
+                inputBus.Count  > 0 ? inputBus  : null,
+                outputBus.Count > 0 ? outputBus : null);
         }
         catch
         {
