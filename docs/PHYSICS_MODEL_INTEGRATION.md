@@ -74,6 +74,57 @@ timing:
 - `parameters` and `units` are empty in the initially generated file.
 - Selected ports are written as `fmu_port: component_port`; initially both names are identical.
 
+## Port Mapping
+
+The `interface.inputs` and `interface.outputs` sections in `model.yaml`
+define the default FMU-to-component port mapping.
+
+- Mapping keys are FMU port names.
+- Mapping values are component port names.
+- If a port has no mapping entry, its original FMU name is used as the
+  component port name.
+- If `model.yaml` is missing or cannot be parsed, the identity mapping is
+  used.
+
+### Configure mappings before insertion
+
+When adding a physics model, the **Connect Physics** dialog lets you select
+component ports for each FMU input and output.
+
+- FMU inputs map to component inputs.
+- FMU outputs map to component outputs.
+- **Auto-suggest** checks exact matches, case-insensitive matches, substring
+  matches, and finally a single available candidate.
+- Review the proposed selections and click **Insert** to apply them.
+- `(none)` does not create a mapping entry. The default same-name behavior
+  therefore still applies to that FMU port.
+
+Mappings selected in the dialog are passed to the current insertion
+operation. They are not automatically saved back to `model.yaml`.
+The YAML file continues to provide the default mapping when no custom
+mapping is supplied.
+
+## Physics Connection Diagnostics
+
+The editor can analyze the inserted Physics blocks against the component's
+declared Python port dictionaries (`self.inputs` and `self.outputs`).
+
+It reports warnings for these cases:
+
+- An FMU input references a component input name that is not declared in
+  `self.inputs`. The generated code uses the FMU type's default value
+  (for example, `0.0` for `Real`) when the input is absent.
+- An FMU output references a component output name that is not declared in
+  `self.outputs`. The output may therefore not be visible through the
+  component's declared outputs.
+
+These diagnostics are static checks of Python port declarations and
+inserted Physics code. They do **not** inspect Canvas wires or verify
+whether components are physically connected in the Canvas graph.
+The reported line refers to the associated Physics block, not necessarily
+the exact expression that caused the warning.
+
+
 ## Model Registration
 
 Models are discovered from `user_physics_models/`: each model folder must contain a `model.yaml` directly inside it. Deeper nested folders are not scanned recursively.

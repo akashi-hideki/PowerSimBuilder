@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
+- **Physics port mapping dialog**: configure FMU input/output mappings to component ports before inserting a physics model. Auto-suggest supports exact, case-insensitive, substring, and single-candidate matching.
+- **Physics connection diagnostics**: detect FMU input/output references that do not match the component's declared input/output ports.
 - `docs/TUTORIAL_STATABLE_DEMO.ja.md` / `.en.md` / `.zh.md` — StaTable XML → PSB demo tutorial with role-function control architecture (PID → F_SetTopHeaterDuty → heater).
 
 ## [1.10.3] - 2026-11-22

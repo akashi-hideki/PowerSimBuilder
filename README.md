@@ -90,6 +90,8 @@ python tools\verify_controller_box.py examples\demos\oven_control_statable.psbpr
 6. **Physics models (MVP-1.2)**
    - Double-click any non-`ControllerBox` component -> click **Add Physics** in the left panel.
    - Pick a model from `user_physics_models/`; snippets are inserted into `__init__` and `update()`.
+   - Configure FMU-to-component port mappings in the **Connect Physics** dialog; use **Auto-suggest** to propose name-based matches.
+   - Physics connection diagnostics warn when referenced FMU ports do not match the component's declared input/output ports.
    - See [Physics Model Integration](#physics-model-integration-mvp-12) below.
 
 ## Physics Model Integration (MVP-1.2)
@@ -157,6 +159,18 @@ interface:
 ``````
 
 The generated `set()` / `get()` calls use the component-side names.
+
+You can also configure mappings in the **Connect Physics** dialog before
+insertion. FMU inputs are mapped to component inputs, and FMU outputs to
+component outputs. **Auto-suggest** proposes matches by exact name,
+case-insensitive name, substring, or a single available candidate.
+Review the selections and click **Insert** to apply them.
+
+The dialog's selections apply to the current insertion; they are not written
+back to `model.yaml`. The YAML mapping remains the default when no custom
+mapping is supplied. An unmapped FMU port uses its original name.
+Selecting `(none)` leaves that port unmapped in the mapping dictionary, so
+the default same-name behavior still applies.
 
 ### Robust Path Resolution
 
@@ -586,7 +600,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.
   - `Enumeration` typed ports are left as `# TODO` comments.
-  - Port mapping is read from `model.yaml`; there is no in-app editor yet.
+  - Port mappings can be configured in the **Connect Physics** dialog before insertion; dialog selections are not saved back to `model.yaml`.
   - There is no UI for removing an inserted physics block (delete the marker-delimited range manually).
   - Multiple physics models run in insertion order; no dependency-based ordering yet.
 - **Next candidates**
