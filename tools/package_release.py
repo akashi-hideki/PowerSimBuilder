@@ -29,6 +29,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RID = "win-x64"
+
+# SHA256 of Scintilla5.NET 7.1.1 win-x64 native DLLs
+EXPECTED_NATIVE_DLL_SHA256 = {
+    "Scintilla.dll": "A6957AE53A5BC92B3BDFE24C938C80DF248A0A1F7A4C937EC5222646A52402FA",
+    "Lexilla.dll": "3487BC191EB25B8475F55975341190817C9D37296E9FFA2E0179804EB7A2F087",
+}
 CATALOG_NAME = "fmu_catalog_fmi2_cs_win64.json"
 SKIP_DIRS = {"__pycache__", ".git", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 SKIP_SUFFIX = {".pyc", ".pdb"}
@@ -435,9 +441,18 @@ def main():
     # Single-file publish / Scintilla native DLL placement checks
     native_dir = stage / "runtimes" / RID / "native"
 
-    for filename in ("Scintilla.dll", "Lexilla.dll"):
-        if not (native_dir / filename).is_file():
+    for filename, expected_hash in EXPECTED_NATIVE_DLL_SHA256.items():
+        dll_path = native_dir / filename
+        if not dll_path.is_file():
             errs.append(f"missing native DLL: runtimes/{RID}/native/{filename}")
+            continue
+
+        actual_hash = hashlib.sha256(dll_path.read_bytes()).hexdigest().upper()
+        if actual_hash != expected_hash:
+            errs.append(
+                f"native DLL SHA256 mismatch: {filename} "
+                f"(expected {expected_hash}, got {actual_hash})"
+            )
 
     # アプリケーションのルートに DLL が残っていないこと
     root_dlls = list(stage.glob("*.dll"))
@@ -486,6 +501,20 @@ def main():
     with zipfile.ZipFile(zpath) as z:
         if z.testzip() is not None:
             die("zip integrity check failed")
+
+        for filename, expected_hash in EXPECTED_NATIVE_DLL_SHA256.items():
+            member = f"{name}/runtimes/{RID}/native/{filename}"
+            if member not in z.namelist():
+                die(f"native DLL missing from ZIP: {member}")
+
+            actual_hash = hashlib.sha256(z.read(member)).hexdigest().upper()
+            if actual_hash != expected_hash:
+                die(
+                    f"ZIP native DLL SHA256 mismatch: {filename} "
+                    f"(expected {expected_hash}, got {actual_hash})"
+                )
+            print(f"[OK] ZIP native DLL verified: {filename} ({actual_hash})")
+
         count = len(z.namelist())
     print(f"\n[OK] {zpath}  ({zpath.stat().st_size/1048576:.1f} MB, {count} files)\n     sha256 {sha}")
     print(f"\nNext:  gh release upload v{version} {zpath.relative_to(ROOT)} --clobber")
