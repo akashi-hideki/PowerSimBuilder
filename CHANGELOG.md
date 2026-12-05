@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1] - 2026-12-06
+
+### Fixed
+
+- **Connect Physics dialog height**: minimum height is now 500px so the
+  3-pane layout has enough room. Dahlquist (0 inputs / 1 output) previously
+  rendered an empty middle pane because `Math.Max(180, ...)` scaled the
+  dialog down to 190px. (`d8b179a`)
+- **FMU with no inputs/outputs**: middle pane now shows
+  `FMU Inputs: (none)` / `FMU Outputs: (none)` placeholders instead of
+  blank space.
+
+### Improved
+
+- **Connect Physics dialog now has a 3-pane layout** (Phase 1c-2a):
+  - **Left**: `Component Ports` ListView grouped by Inputs / Outputs / Bus Vars
+  - **Middle**: `FMU Connections` (existing ComboBoxes per FMU port)
+  - **Right**: `Bus Vars` list
+  - **Bottom**: `Connection Detail` placeholder (Phase 1c-3)
+- **Left pane is interactive** (Phase 1c-2b): clicking an item highlights
+  matching ComboBoxes in the middle pane.
+  - **OwnerDraw-based ComboBox highlight**: `DropDownList` style ComboBoxes
+    ignore `BackColor` in WinForms, so `DrawMode.OwnerDrawFixed` + `DrawItem`
+    is used to paint the background.
+  - Panel wrapping + `Font.Bold` for a stronger visual cue.
+- **`+ New bus var...`** immediately updates all three panes
+  (left ListView, middle ComboBoxes, right ListBox).
+- **`ShowInputDialog`** now passes the owner so the prompt appears in front
+  of the Connect Physics dialog.
+
+### Tests
+
+- **13 new regression tests** (`PhysicsConnectionDialogTreeTests`):
+  - Left ListView groups + item population
+  - Event wiring (ItemSelectionChanged / MouseClick)
+  - Panel highlight (Diag4, Diag5)
+  - Time series (Diag11), focus change (Diag12), double-fire (Diag13),
+    repaint (Diag14)
+  - Insert mapping round-trip
+- **24 tests** in `PhysicsConnectionDialog*` all green.
+- **208 existing Physics tests** remain green.
+- **CI** green on Windows / .NET 10.
+
+### Known Limitations (carry into v1.14.0)
+
+- Phase 1c-3: Connection Detail pane (visual wire) is still a placeholder.
+- Phase 1c-4: Bus-aware AutoSuggest not yet implemented.
+- No chip delete (`×`) button on the right pane yet.
+
 ## [1.13.0] - 2026-12-05
 
 ### Added

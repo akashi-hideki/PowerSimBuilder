@@ -235,6 +235,19 @@ StaTable alone answers **"does it compile?"**. PowerSimBuilder answers
 
 ---
 
+## What's New in v1.13.1
+
+- **Interactive 3-pane Connect Physics dialog**: left ListView shows
+  Component Ports (Inputs / Outputs / Bus Vars) grouped; clicking any item
+  highlights the matching ComboBox(es) in the middle pane.
+- **OwnerDraw highlight**: ComboBox background + bold text, so left-pane
+  selection feedback is always visible (native `DropDownList` ignores
+  `BackColor`).
+- **`+ New bus var...`** updates all panes immediately.
+- **Dahlquist-friendly layout**: 500px minimum height + `(none)` placeholders
+  for FMUs with no inputs/outputs.
+- **13 new regression tests** cover the left/right pane + highlight pipeline.
+
 ## What's New in v1.13.0
 
 - **Physics intermediate variable bus**: chain FMUs inside a single
