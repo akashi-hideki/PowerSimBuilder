@@ -214,6 +214,9 @@ public sealed class SmokeTests
             Log("btnPhysics clicked");
 
             var picker = WaitForWindowByTitleContaining(automation, 10, app.ProcessId, "Add Physics Model");
+            if (picker == null)
+                picker = WaitForWindowByTitleContaining(
+                    automation, 5, app.ProcessId, "\u7269\u7406\u30e2\u30c7\u30eb\u3092\u8ffd\u52a0");
             Assert.NotNull(picker);
             Log("picker opened");
 

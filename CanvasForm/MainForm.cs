@@ -1021,7 +1021,7 @@ namespace PowerSimBuilder
                         if (File.Exists(extractedDemo))
                         {
                             var localGenerated = Path.Combine(
-                                Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".",
+                                AppContext.BaseDirectory,
                                 "generated");
                             Directory.CreateDirectory(localGenerated);
                             File.Copy(extractedDemo, Path.Combine(localGenerated, "demo_main.py"), overwrite: true);
