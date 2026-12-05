@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PowerSimBuilder.Physics;
 
@@ -102,8 +103,16 @@ public static class PhysicsSnippetBuilder
         foreach (var input in info.Inputs)
         {
             var fmuType = LookupType(info.InputTypes, input);
-            var comp    = mapping.ComponentPortFor(input);
-            sb.AppendLine(indent + BuildSetLine(varName, input, comp, fmuType));
+            var busVar  = mapping.BusForInput(input);
+            if (busVar != null)
+            {
+                sb.AppendLine(indent + BuildSetLineFromBus(varName, input, busVar, fmuType));
+            }
+            else
+            {
+                var comp = mapping.ComponentPortFor(input);
+                sb.AppendLine(indent + BuildSetLine(varName, input, comp, fmuType));
+            }
         }
 
         // Timing warning before step
@@ -123,8 +132,24 @@ public static class PhysicsSnippetBuilder
         foreach (var output in info.Outputs)
         {
             var fmuType = LookupType(info.OutputTypes, output);
-            var comp    = mapping.ComponentOutputFor(output);
-            sb.AppendLine(indent + BuildGetLine(varName, output, comp, fmuType));
+            var busVar  = mapping.BusForOutput(output);
+            if (busVar != null)
+            {
+                if (mapping.IsDualOutput(output))
+                {
+                    var comp = mapping.ComponentOutputFor(output);
+                    sb.AppendLine(indent + BuildGetLineDual(varName, output, comp, busVar, fmuType));
+                }
+                else
+                {
+                    sb.AppendLine(indent + BuildGetLineToBus(varName, output, busVar, fmuType));
+                }
+            }
+            else
+            {
+                var comp = mapping.ComponentOutputFor(output);
+                sb.AppendLine(indent + BuildGetLine(varName, output, comp, fmuType));
+            }
         }
 
         // v1.8.0 bug #5: when the FMU exposes exactly one output whose mapped
@@ -139,7 +164,11 @@ public static class PhysicsSnippetBuilder
         {
             var onlyOut = info.Outputs[0];
             var onlyComp = mapping.ComponentOutputFor(onlyOut);
-            if (onlyComp == onlyOut)
+            // Phase 1b: skip fallback when the output is bus-only
+            // (OutputBus assigned but Outputs not assigned -> self.outputs[onlyOut] missing)
+            var isBusOnly = mapping.BusForOutput(onlyOut) != null
+                            && !mapping.IsDualOutput(onlyOut);
+            if (onlyComp == onlyOut && !isBusOnly)
             {
                 sb.AppendLine(indent + "# Auto-fallback: expose FMU output under standard name 'output'");
                 sb.AppendLine(indent + "self.outputs[\"output\"] = self.outputs[\"" + onlyOut + "\"]");
@@ -148,6 +177,100 @@ public static class PhysicsSnippetBuilder
 
         sb.AppendLine(indent + UpdateMarkerEnd(info.ModelName));
         return sb.ToString();
+    }
+
+    // ============================================================
+    // Phase 1b: intermediate variable bus
+    // ============================================================
+    public const string BusMarkerBegin = "# === physics bus (auto-inserted) ===";
+    public const string BusMarkerEnd = "# === /physics bus ===";
+
+    /// <summary>
+    /// Build a __init__ bus declaration block. Returns "" when no variables.
+    /// </summary>
+    public static string BuildBusDeclarationBlock(
+        IReadOnlyList<string> busVariables,
+        string indent = "        ")
+    {
+        if (busVariables == null || busVariables.Count == 0) return "";
+        var sorted = new SortedSet<string>(busVariables, StringComparer.Ordinal);
+        var sb = new StringBuilder();
+        sb.AppendLine(indent + BusMarkerBegin);
+        sb.Append(indent + "self.bus = {");
+        sb.Append(string.Join(", ", sorted.Select(v => "\"" + v + "\": 0.0")));
+        sb.AppendLine("}");
+        sb.AppendLine(indent + BusMarkerEnd);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Extract bus variable names from self.bus = {...} in Python code.
+    /// Returns empty list when no bus declaration is present.
+    /// </summary>
+    public static IReadOnlyList<string> ExtractBusVariables(string? code)
+    {
+        if (string.IsNullOrEmpty(code)) return new List<string>();
+        var m = Regex.Match(code, @"self\.bus\s*=\s*\{([^}]+)\}");
+        if (!m.Success) return new List<string>();
+        var result = new List<string>();
+        foreach (Match km in Regex.Matches(m.Groups[1].Value, @"""([^""]+)""\s*:"))
+            result.Add(km.Groups[1].Value);
+        return result;
+    }
+
+    /// <summary>
+    /// Remove the bus declaration block (including markers) from code.
+    /// No-op when the block is absent.
+    /// </summary>
+    public static string RemoveBusBlock(string? code)
+    {
+        if (string.IsNullOrEmpty(code)) return code ?? "";
+        var pattern = @"[ \t]*#\s*===\s*physics bus \(auto-inserted\)\s*===\s*\r?\n.*?#\s*===\s*/physics bus\s*===\s*\r?\n?";
+        return Regex.Replace(code, pattern, "", RegexOptions.Singleline);
+    }
+
+    private static string BuildSetLineFromBus(
+        string varName, string fmuPort, string busVar, string type)
+    {
+        var busSrc = "self.bus.get(\"" + busVar + "\", " + DefaultValueFor(type) + ")";
+        return type switch
+        {
+            "Real"    => "self." + varName + ".set(\"" + fmuPort + "\", float(" + busSrc + "))",
+            "Integer" => "self." + varName + ".set(\"" + fmuPort + "\", int(" + busSrc + "))",
+            "Boolean" => "self." + varName + ".set(\"" + fmuPort + "\", bool(" + busSrc + "))",
+            "String"  => "self." + varName + ".set(\"" + fmuPort + "\", str(" + busSrc + "))",
+            _         => "# TODO: set(\"" + fmuPort + "\", <" + type + ">)",
+        };
+    }
+
+    private static string BuildGetLineToBus(
+        string varName, string fmuPort, string busVar, string type)
+    {
+        var getSrc = "self." + varName + ".get(\"" + fmuPort + "\")";
+        return type switch
+        {
+            "Real"    => "self.bus[\"" + busVar + "\"] = float(" + getSrc + ")",
+            "Integer" => "self.bus[\"" + busVar + "\"] = int(" + getSrc + ")",
+            "Boolean" => "self.bus[\"" + busVar + "\"] = bool(" + getSrc + ")",
+            "String"  => "self.bus[\"" + busVar + "\"] = str(" + getSrc + ")",
+            _         => "# TODO: self.bus[\"" + busVar + "\"] = self." + varName
+                         + ".get(\"" + fmuPort + "\")  # " + type,
+        };
+    }
+
+    private static string BuildGetLineDual(
+        string varName, string fmuPort, string compPort, string busVar, string type)
+    {
+        var getSrc = "self." + varName + ".get(\"" + fmuPort + "\")";
+        var assign = "self.outputs[\"" + compPort + "\"] = self.bus[\"" + busVar + "\"]";
+        return type switch
+        {
+            "Real"    => assign + " = float(" + getSrc + ")",
+            "Integer" => assign + " = int(" + getSrc + ")",
+            "Boolean" => assign + " = bool(" + getSrc + ")",
+            "String"  => assign + " = str(" + getSrc + ")",
+            _         => "# TODO: " + assign + " = self." + varName + ".get(\"" + fmuPort + "\")  # " + type,
+        };
     }
 
     private static string BuildSetLine(string varName, string fmuPort, string compPort, string type)

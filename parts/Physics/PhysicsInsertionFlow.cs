@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace PowerSimBuilder.Physics;
@@ -41,11 +42,28 @@ public static class PhysicsInsertionFlow
             var helper = PhysicsSnippetBuilder.BuildHelper();
             var initBlock = PhysicsSnippetBuilder.BuildInsertionBlock(
                 info, entry.FmuRelativePath, mapping: mapping);
+
+            // Phase 1b: merge existing + new bus variables and regenerate
+            var existingBus = PhysicsSnippetBuilder.ExtractBusVariables(currentCode);
+            var newBus = mapping.AllBusVariables;
+            var mergedBus = new SortedSet<string>(existingBus, StringComparer.Ordinal);
+            foreach (var v in newBus) mergedBus.Add(v);
+
+            string codeForInsert = currentCode;
+            if (mergedBus.Count > 0)
+            {
+                // Remove old bus block (if any), then prepend new block to init
+                codeForInsert = PhysicsSnippetBuilder.RemoveBusBlock(currentCode);
+                var busBlock = PhysicsSnippetBuilder.BuildBusDeclarationBlock(
+                    new List<string>(mergedBus));
+                initBlock = busBlock + initBlock;
+            }
+
             var updateBlock = PhysicsSnippetBuilder.BuildUpdateBlock(
                 info, mapping: mapping);
 
             var (outcome, code) = PhysicsSnippetInserter.Insert(
-                currentCode, info.ModelName, initBlock, helper, updateBlock);
+                codeForInsert, info.ModelName, initBlock, helper, updateBlock);
 
             return new PhysicsInsertionResult(outcome, code, null);
         }
