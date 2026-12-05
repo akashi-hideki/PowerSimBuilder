@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using PowerSimBuilder.Physics;
+using PowerSimBuilder.ComponentEdit;
 
 namespace PowerSimBuilder;
 
@@ -157,7 +158,24 @@ public partial class PythonEditorForm
         var selected = _pickerProvider.Pick(this);
         if (selected == null) return;
 
-        var result = PhysicsInsertionFlow.TryInsert(textEditor.Text, selected);
+        // Phase 2: Show connection dialog before insertion
+            var componentInputs = PhysicsConnectionDiagnostics.GetComponentInputPorts(textEditor.Text);
+            var componentOutputs = PhysicsConnectionDiagnostics.GetComponentOutputPorts(textEditor.Text);
+            var modelYamlPath = System.IO.Path.Combine(selected.ModelDirectory, "model.yaml");
+            var currentMapping = PowerSimBuilder.Physics.ModelYaml.ReadPortMapping(modelYamlPath);
+
+            using var connDialog = new PhysicsConnectionDialog(
+                selected.Info.ModelName,
+                new List<string>(selected.Info.Inputs),
+                new List<string>(selected.Info.Outputs),
+                new List<string>(componentInputs),
+                new List<string>(componentOutputs),
+                currentMapping);
+
+            if (connDialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            var result = PhysicsInsertionFlow.TryInsert(textEditor.Text, selected, connDialog.ResultMapping);
 
         if (result.Outcome == InsertOutcome.AlreadyExists)
         {
@@ -214,6 +232,15 @@ public partial class PythonEditorForm
                     modelName, initBounds.StartLine, initBounds.EndLine);
             else
                 lblStatus.Text = I18n.T("EditPanel.MsgPhysicsInserted", modelName);
+        }
+
+        // Phase 1: Connection diagnostics — warn about unconnected inputs/outputs
+        var diags = PhysicsConnectionDiagnostics.Analyze(textEditor.Text);
+        if (diags.Count > 0)
+        {
+            var messages = string.Join("\n", diags);
+            MessageBox.Show(this, messages, "Physics Connection Warnings",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 

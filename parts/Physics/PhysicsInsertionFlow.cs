@@ -19,7 +19,8 @@ public static class PhysicsInsertionFlow
 
     public static PhysicsInsertionResult TryInsert(
         string? currentCode,
-        PhysicsModelEntry? entry)
+        PhysicsModelEntry? entry,
+        PhysicsPortMapping? customMapping = null)
     {
         if (currentCode == null) return Fail("Current Python code is null.");
         if (entry == null) return Fail("No physics model was selected.");
@@ -34,7 +35,7 @@ public static class PhysicsInsertionFlow
         try
         {
             var modelYamlPath = Path.Combine(entry.ModelDirectory, "model.yaml");
-            var mapping = ModelYaml.ReadPortMapping(modelYamlPath);
+            var mapping = customMapping ?? ModelYaml.ReadPortMapping(modelYamlPath);
 
             var info = entry.Info;
             var helper = PhysicsSnippetBuilder.BuildHelper();
