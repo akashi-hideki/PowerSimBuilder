@@ -8,6 +8,23 @@
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
 
+<!-- SCREENSHOT GALLERY START -->
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/v1.14.0/01_app_initial.png"
+       alt="PowerSimBuilder main window" width="32%" />
+  <img src="docs/screenshots/v1.14.0/02_python_editor.png"
+       alt="PowerSimBuilder Python code editor" width="32%" />
+  <img src="docs/screenshots/v1.14.0/03_demo_canvas.png"
+       alt="PowerSimBuilder demo canvas" width="32%" />
+</p>
+
+<p align="center">
+  <sub>Main window · Python editor · Demo project canvas</sub>
+</p>
+<!-- SCREENSHOT GALLERY END -->
+
 ## Try it (5 minutes)
 
 ### Standalone Python (fastest, no .NET needed)
