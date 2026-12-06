@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.1] - 2026-12-06
+
+### Added
+
+- Add an application screenshot gallery to the README.
+- Add UI screenshot capture tests and a screenshot refresh tool.
+
+### Changed
+
+- Improve release packaging exclusions and isolated staging support.
+- Generate the default component palette on first launch instead of
+  shipping a pre-generated Pallets directory.
+- Update third-party notices for Scintilla5.NET, Scintilla, and Lexilla.
+
+### Fixed
+
+- Remove the unused NCalc dependency.
+- Remove obsolete third-party notices for components no longer shipped.
+
+---
+
 ## [1.14.0] - 2026-12-06
 
 ### Added
