@@ -235,6 +235,22 @@ StaTable alone answers **"does it compile?"**. PowerSimBuilder answers
 
 ---
 
+## What's New in v1.14.0
+
+- **Connection Detail pane** in the Connect Physics dialog: focus any FMU
+  port in the middle pane and configure its destination at the bottom via
+  `(none)` / `Port` / `Bus` radio + dropdown + Apply.
+- **Bus-aware AutoSuggest**: falls back to bus variable matching
+  (suffix-strip `_in`/`_out`/`_cmd`, case-insensitive, contains). Example:
+  `torque_in` → bus `torque`.
+- **Generated Python code is now 100% English**:
+  - C# templates (`ComponentCodeGenerator`, `PythonEditorForm`,
+    `PythonSimulationMainBuilder`)
+  - `.psbproj` embedded `components/*.py` + `generated/demo_main.py`
+  - `src/python_runtime/` docstrings/comments
+  - Runtime artifacts (`temp_*.py`) removed from all demos
+- **23 new tests** + 244 existing Physics tests green.
+
 ## What's New in v1.13.1
 
 - **Interactive 3-pane Connect Physics dialog**: left ListView shows

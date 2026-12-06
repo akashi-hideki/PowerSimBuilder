@@ -5,6 +5,58 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-06
+
+### Added
+
+- **Physics Connection Detail pane** (Phase 1c-3): the bottom pane of the
+  Connect Physics dialog now shows the focused FMU port and lets the user
+  configure its destination via radio buttons:
+  - `(none)` — not connected
+  - `Port` — component port (dropdown)
+  - `Bus` — intermediate variable (dropdown)
+  - `Apply` button writes the selection back to the ComboBox
+  - `ComboBox.Enter` / `DropDown` events call `ShowInDetail`
+- **Bus-aware AutoSuggest** (Phase 1c-4): when no component port matches,
+  AutoSuggest falls back to bus variable matching.
+  - `FindBestBusMatch`: exact / case-insensitive / suffix-strip (`_in`,
+    `_out`, `_input`, `_output`, `_cmd`, `_set`, `_val`, `_value`) / contains
+  - Example: FMU input `torque_in` → bus `torque`
+- **`PhysicsConnectionDialogDetailTests`** (23 cases): Detail pane and
+  AutoSuggest bus matching.
+
+### Changed
+
+- **Complete English translation of all generated Python code**:
+  - **C# templates**: `ComponentCodeGenerator` (6), `PythonEditorForm`
+    snippets, `PythonSimulationMainBuilder` (26) → 生成コードに出力される
+    日本語はゼロ (`TEMPLATE: 0`)
+  - **`.psbproj` embedded `.py`**: 7 demo projects, `components/*.py` +
+    `generated/demo_main.py` → 英語化 + `temp_*.py` (実行時アーティファクト)
+    を削除
+  - **`src/python_runtime/`**: 7 files, 74 docstring/comment replacements
+  - C# internal comments (`//`, `///`) and `LogcatTraceHelper.Log()`
+    messages intentionally left as-is (not output to generated `.py`)
+
+### Fixed
+
+- **Connection Detail layout**: previous layout had `_detailRbBus` at x=260
+  overlapping `_detailPortCombo` (x=210-340), making the Bus radio
+  unclickable. New layout: (none)=10, Port radio=80, Port combo=130,
+  Bus radio=350, Bus combo=395, Apply=620.
+- **Bus ComboBox not refreshed after `+ New bus var...`**:
+  `RefreshBusItemsInAllCombos` now also rebuilds `_detailBusCombo`; the
+  Bus radio's `CheckedChanged` handler re-populates from `_busVariables`.
+
+### Tests
+
+- **Phase 1c-3/4**: 23 new tests (`PhysicsConnectionDialogDetailTests`)
+- **Existing**: `PhysicsConnectionDialog*` 47/47 + Physics 244/244
+- **Python runtime**: 457 pass
+- **CI**: green on Windows / .NET 10
+
+---
+
 ## [1.13.1] - 2026-12-06
 
 ### Fixed
