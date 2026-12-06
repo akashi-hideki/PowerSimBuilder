@@ -383,5 +383,21 @@ Generated simulation graphs: one y-scale per variable (stacked subplots) + 1.5x 
 | Stacked subplot layout in `plot_signals()` | `SimulationGenerate/PythonSimulationMainBuilder.cs` |
 | Figure width 10 -> 15 inches | same |
 
+## 🎉 v1.14.0 リリース完了（2026-12-06）
 
-*最終更新: 2026-11-22 / v1.10.3 release (plot stacked subplots + 1.5x wider)
+### 主な成果
+- Phase 1c-3: Connection Detail pane
+- Phase 1c-4: Bus-aware AutoSuggest
+- 生成 Python コード完全英語化
+
+### コミット履歴
+- c8d197a i18n(runtime): python_runtime 英語化（74 置換）
+- e2923c3 Phase 1c-3/4 + C# テンプレート + .psbproj 英語化
+- 8aa6b45 docs(release): v1.14.0（タグ）
+
+### v1.15.0 候補
+- **Connection Detail の視覚ワイヤー表示**（現在はプレースホルダ、`docs/SPEC_PHYSICS_BUS.md` §3 参照）
+- 並列合流（複数 FMU → 同一 bus）の合成規則
+- C# 内部コメント英語化（189+59、優先度低）
+-
+*最終更新: 2026-12-06 / v1.14.0 release
