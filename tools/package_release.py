@@ -73,7 +73,8 @@ PowerSimBuilder is a GUI builder for power-system simulation using FMU models on
 - `catalog\fmu_catalog_fmi2_cs_win64.json` - FMU model URL list (FMI 2.0 / Co-Simulation / win64)
 - `docs\FMU_CATALOG_GUIDE.md` - how to use the FMU catalog
 - `examples\` - sample projects
-- `Pallets\`, `Resources\` - application data
+- The component palette is generated from built-in component definitions on first launch.
+- `Resources\` - application data
 - `src\python_runtime\`, `requirements.txt`, `setup_python.ps1` - Python runtime for FMU scripting
 
 ### FMU catalog
@@ -95,7 +96,8 @@ PowerSimBuilder 是一个在 Windows 上使用 FMU 模型进行电力系统仿�
 - `catalog\fmu_catalog_fmi2_cs_win64.json` - FMU 模型 URL 列表（FMI 2.0 / 联合仿真 / win64）
 - `docs\FMU_CATALOG_GUIDE.zh.md` - FMU 目录使用说明
 - `examples\` - 示例工程
-- `Pallets\`、`Resources\` - 应用数据
+- 首次启动时，组件面板会根据内置组件定义自动生成。
+- `Resources\` - 应用数据
 - `src\python_runtime\`、`requirements.txt`、`setup_python.ps1` - Python 运行时（用于 FMU 脚本）
 
 ### FMU 目录
@@ -125,8 +127,22 @@ def rmtree(p: Path):
     die(f"cannot remove {p}")
 
 
+def is_excluded_package_file(name):
+    """Return True for backup files and Python test modules."""
+    if re.search(r"\.bak(?:_|$)", name, re.IGNORECASE):
+        return True
+
+    lower_name = name.lower()
+    return lower_name.startswith("test_") and lower_name.endswith(".py")
+
+
 def ignore(_d, names):
-    return [n for n in names if n in SKIP_DIRS or Path(n).suffix in SKIP_SUFFIX]
+    return [
+        n for n in names
+        if n in SKIP_DIRS
+        or Path(n).suffix.lower() in SKIP_SUFFIX
+        or is_excluded_package_file(n)
+    ]
 
 
 def copy_file(src: Path, dst: Path, required=True) -> bool:
@@ -337,6 +353,11 @@ def main():
     ap.add_argument("--skip-publish", metavar="DIR", help="reuse an existing publish folder")
     ap.add_argument("--catalog-json", metavar="FILE", help="use an existing catalog JSON")
     ap.add_argument("--out", default="dist")
+    ap.add_argument(
+        "--stage-root",
+        default=str(ROOT / "tmp" / "release_stage"),
+        help="base directory for release staging (default: tmp/release_stage)",
+    )
     ap.add_argument("--min-catalog", type=int, default=0, help="fail if catalog has fewer than N FMUs (default: 0)")
     ap.add_argument("--ignore-version-file", action="store_true", help="do not auto-fix VERSION file on mismatch")
     a = ap.parse_args()
@@ -366,7 +387,7 @@ def main():
                 warn(f"VERSION file was {file_v}, auto-fixed to {version}")
 
     name = f"PowerSimBuilder_v{version}_win-x64"
-    stage = ROOT / "tmp" / "release_stage" / name
+    stage = Path(a.stage_root).resolve() / name
     rmtree(stage)
     print(f"[INFO] version {version} -> {name}")
 
@@ -380,10 +401,10 @@ def main():
         publish(stage)
         for f in list(stage.rglob("*.pdb")):
             f.unlink()
-        # dotnet publish only copies Content items; examples/ and Pallets/ are
-        # runtime data folders that are NOT in the csproj as Content. Search the
-        # source tree first, then fall back to Tmp/binary-test (previous build).
-        for folder in ("examples", "Pallets"):
+        # dotnet publish does not copy examples/ as Content; copy it separately.
+        # Pallets/ is intentionally omitted. ComponentPaletteStorage creates it
+        # from ComponentDescriptorDictionary defaults on first launch.
+        for folder in ("examples",):
             dst = stage / folder
             candidates = [
                 ROOT / folder,                           # source tree
@@ -476,6 +497,18 @@ def main():
                 f"unexpected .NET runtime DLL: {p.relative_to(stage)}"
             )
            
+    # Reject backup files and Python test modules in the staged package.
+    excluded_files = [
+        p.relative_to(stage).as_posix()
+        for p in stage.rglob("*")
+        if p.is_file() and is_excluded_package_file(p.name)
+    ]
+    if excluded_files:
+        errs.extend(
+            f"excluded file found in package stage: {name}"
+            for name in excluded_files
+        )
+
     # Required package files
     need = ["PowerSimBuilder.exe", "README_FIRST.md", f"catalog/{CATALOG_NAME}", "Resources/catalog_sources.json",
             "src/python_runtime/__init__.py", "requirements.txt", "setup_python.ps1", "LICENSE",
@@ -501,6 +534,16 @@ def main():
     with zipfile.ZipFile(zpath) as z:
         if z.testzip() is not None:
             die("zip integrity check failed")
+
+        excluded_members = [
+            member for member in z.namelist()
+            if is_excluded_package_file(Path(member).name)
+        ]
+        if excluded_members:
+            die(
+                "excluded file(s) found in ZIP:\n  - "
+                + "\n  - ".join(excluded_members)
+            )
 
         for filename, expected_hash in EXPECTED_NATIVE_DLL_SHA256.items():
             member = f"{name}/runtimes/{RID}/native/{filename}"
