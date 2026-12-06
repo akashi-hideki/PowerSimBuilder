@@ -319,6 +319,7 @@ namespace PowerSimBuilder.Tests.ComponentEdit
         }
 
         [Fact]
+        [Trait("Category", "UI")]  // Focus() hangs on headless CI (no interactive desktop)
         public void Diag12_HighlightSurvivesFocusChange()
         {
             using var dlg = MakeBusDialog();
