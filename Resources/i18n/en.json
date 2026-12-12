@@ -401,5 +401,21 @@
   "PsblogImport.CompleteWithVars": "{0} signal(s) added:\n{1}",
   "MainForm.BtnNewProject": "New Project",
   "MainForm.NewProjectTitle": "New Project",
-  "MainForm.MsgConfirmNewProject": "Discard unsaved changes and start a new project?"
+  "MainForm.MsgConfirmNewProject": "Discard unsaved changes and start a new project?",
+  "Subsystem.ToolbarButton": "Register Subsystem",
+  "Subsystem.ToolbarTooltip": "Register current canvas as a reusable subsystem",
+  "Dialog.RegisterSubsystem.Title": "Register as Subsystem",
+  "Dialog.RegisterSubsystem.NameLabel": "Name:",
+  "Dialog.RegisterSubsystem.DescLabel": "Description:",
+  "Dialog.RegisterSubsystem.OkButton": "Register",
+  "Dialog.RegisterSubsystem.CancelButton": "Cancel",
+  "Dialog.RegisterSubsystem.InvalidName": "Identifier must start with a letter (A-Z a-z 0-9 _)",
+  "Dialog.RegisterSubsystem.OverwriteTitle": "Confirm Overwrite",
+  "Dialog.RegisterSubsystem.OverwriteConfirm": "'{0}' already exists. Overwrite?\n{1}",
+  "Dialog.RegisterSubsystem.Success": "Registered: {0}\n{1}\n\n{2}",
+  "Dialog.RegisterSubsystem.PaletteUpdated": "Added to palette.",
+  "Dialog.RegisterSubsystem.PaletteDeferred": "Export succeeded. Palette will update on next launch.",
+  "Dialog.RegisterSubsystem.Error": "Registration failed:\n{0}",
+  "Dialog.RegisterSubsystem.SuccessTitle": "Success",
+  "Dialog.RegisterSubsystem.ErrorTitle": "Error"
 }

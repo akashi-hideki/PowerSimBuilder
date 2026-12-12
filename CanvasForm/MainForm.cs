@@ -317,6 +317,7 @@ namespace PowerSimBuilder
             _canvasManager = new CanvasManager(designCanvas1, componentPalette1);
             SubscribeToEvents();
             this.Shown += OnPsblogImportTestShown;
+            EnsureSubsystemMenu();
 
             // デザイナーファイルから移動した設定
             designCanvas1.ConnectionRenderer = new BezierConnectionRenderer();
@@ -899,6 +900,98 @@ namespace PowerSimBuilder
         /// Extracted from saveButton_Click for headless automation.
         /// </summary>
         private double _currentTEnd = 5.0;
+        // ===== v1.15.x: サブシステム登録機能 =====
+
+        private static string T(string key, string fallback)
+        {
+            var s = I18n.T(key);
+            return string.IsNullOrEmpty(s) || s == key ? fallback : s;
+        }
+
+        private void EnsureSubsystemMenu()
+        {
+            // 新規コンテナを作らず既存 toolStrip1 に統合（レイアウト変動ゼロ）
+            var ts = System.Linq.Enumerable.FirstOrDefault(
+                this.Controls.OfType<ToolStrip>());
+            if (ts == null) return;
+
+            var existing = System.Linq.Enumerable.FirstOrDefault(
+                ts.Items.OfType<ToolStripButton>(),
+                b => b.Name == "subsystemRegisterButton");
+            if (existing != null) return;
+
+            var btn = new ToolStripButton
+            {
+                Name = "subsystemRegisterButton",
+                AccessibleName = "subsystemRegisterButton",   // for UIA / FlaUI
+                Text = T("Subsystem.ToolbarButton", "サブシステム登録"),
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                ToolTipText = T("Subsystem.ToolbarTooltip",
+                    "現在のキャンバスをサブシステムとして登録"),
+            };
+            btn.Click += registerSubsystemMenuItem_Click;
+            ts.Items.Add(new ToolStripSeparator());
+            ts.Items.Add(btn);
+        }
+
+        private void registerSubsystemMenuItem_Click(object sender, EventArgs e)
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            var userComponentsRoot = Path.Combine(cwd, "user_components");
+
+            using var dlg = new RegisterSubsystemDialog(userComponentsRoot);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            var tmpProj = Path.Combine(
+                Path.GetTempPath(), $"psb_export_{Guid.NewGuid():N}.psbproj");
+
+            try
+            {
+                SaveProjectToPath(tmpProj);
+
+                var outDir = Path.Combine(userComponentsRoot, dlg.SubsystemName);
+                var result = SubsystemExporter.Export(tmpProj, dlg.SubsystemName, outDir);
+
+                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                var target = System.Linq.Enumerable.FirstOrDefault(
+                    descs, d => d.Name == dlg.SubsystemName);
+
+                string note;
+                if (target != null)
+                {
+                    componentPalette1.AddComponent(target);
+                    note = T("Dialog.RegisterSubsystem.PaletteUpdated",
+                        "パレットに追加しました。");
+                }
+                else
+                {
+                    note = T("Dialog.RegisterSubsystem.PaletteDeferred",
+                        "エクスポート成功。パレット反映は次回起動時になります。");
+                }
+
+                MessageBox.Show(this,
+                    string.Format(
+                        T("Dialog.RegisterSubsystem.Success", "登録完了: {0}\n{1}\n\n{2}"),
+                        dlg.SubsystemName, result.OutputDir, note),
+                    T("Dialog.RegisterSubsystem.SuccessTitle", "Success"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this,
+                    string.Format(
+                        T("Dialog.RegisterSubsystem.Error", "登録失敗:\n{0}"),
+                        ex.Message),
+                    T("Dialog.RegisterSubsystem.ErrorTitle", "Error"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                try { if (File.Exists(tmpProj)) File.Delete(tmpProj); } catch { }
+            }
+        }
+
+
 
         private void SaveProjectToPath(string filePath)
         {

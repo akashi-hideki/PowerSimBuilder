@@ -401,5 +401,21 @@
   "PsblogImport.CompleteWithVars": "已添加 {0} 个信号:\n{1}",
   "MainForm.BtnNewProject": "新建项目",
   "MainForm.NewProjectTitle": "新建项目",
-  "MainForm.MsgConfirmNewProject": "放弃未保存的更改并新建项目？"
+  "MainForm.MsgConfirmNewProject": "放弃未保存的更改并新建项目？",
+  "Subsystem.ToolbarButton": "注册子系统",
+  "Subsystem.ToolbarTooltip": "将当前画布注册为可重用子系统",
+  "Dialog.RegisterSubsystem.Title": "注册为子系统",
+  "Dialog.RegisterSubsystem.NameLabel": "名称:",
+  "Dialog.RegisterSubsystem.DescLabel": "描述:",
+  "Dialog.RegisterSubsystem.OkButton": "注册",
+  "Dialog.RegisterSubsystem.CancelButton": "取消",
+  "Dialog.RegisterSubsystem.InvalidName": "必须以字母开头的标识符 (A-Z a-z 0-9 _)",
+  "Dialog.RegisterSubsystem.OverwriteTitle": "确认覆盖",
+  "Dialog.RegisterSubsystem.OverwriteConfirm": "'{0}' 已存在。覆盖？\n{1}",
+  "Dialog.RegisterSubsystem.Success": "已注册: {0}\n{1}\n\n{2}",
+  "Dialog.RegisterSubsystem.PaletteUpdated": "已添加到面板。",
+  "Dialog.RegisterSubsystem.PaletteDeferred": "导出成功。面板将在下次启动时更新。",
+  "Dialog.RegisterSubsystem.Error": "注册失败:\n{0}",
+  "Dialog.RegisterSubsystem.SuccessTitle": "成功",
+  "Dialog.RegisterSubsystem.ErrorTitle": "错误"
 }
