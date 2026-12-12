@@ -157,11 +157,63 @@ namespace PowerSimBuilder
         {
             base.OnLoad(e);
 
+            // v1.15.0: scan user_components/*/subsystem.py BEFORE palette init
+            // so exported subsystems (OvenController, etc.) appear in the palette.
+
             // デザインキャンバスとコンポーネントパレットの初期化
             designCanvas1 = new DesignCanvas();
             componentPalette1 = new ComponentPalette();
 
-            // コントロールの置換前にサイズを設定
+            // v1.15.0: load exported subsystems into the palette
+            try
+            {
+                var cwd = Directory.GetCurrentDirectory();
+                var ucDir = System.IO.Path.Combine(cwd, "user_components");
+
+                int pyCount = 0;
+                try
+                {
+                    pyCount = Directory.GetFiles(ucDir, "subsystem.py",
+                        SearchOption.AllDirectories).Length;
+                }
+                catch (Exception) { /* user_components may not exist */ }
+
+                var subsystemDescs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+
+                int paletteBefore = componentPalette1.AvailableComponents.Count;
+                int addOk = 0, addFail = 0;
+                string failMsg = "";
+                foreach (var sd in subsystemDescs)
+                {
+                    try
+                    {
+                        componentPalette1.AddComponent(sd);
+                        addOk++;
+                    }
+                    catch (Exception ex2)
+                    {
+                        addFail++;
+                        failMsg += ex2.GetType().Name + ": " + ex2.Message + "\n";
+                    }
+                }
+                int paletteAfter = componentPalette1.AvailableComponents.Count;
+
+                var dbgPath = System.IO.Path.Combine(
+                    System.IO.Path.GetTempPath(), "subsystem_debug.log");
+                System.IO.File.AppendAllText(dbgPath,
+                    $"[{DateTime.Now:HH:mm:ss}] cwd={cwd}\n" +
+                    $"  subsystem.py count={pyCount}\n" +
+                    $"  descriptors count={subsystemDescs.Count}\n" +
+                    $"  AddComponent ok={addOk} fail={addFail}\n");
+
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    "LoadSubsystemDescriptors failed: " + ex.Message);
+            }
+
+// コントロールの置換前にサイズを設定
             designCanvas1.Size = canvasPanel.Size;
             componentPalette1.Size = palettePanel.Size;
 
@@ -246,7 +298,21 @@ namespace PowerSimBuilder
             InitializeEventHandlers();
 
             _components = ComponentPaletteStorage.LoadOrCreateDefault();
-            componentPalette1.AvailableComponents = _components;
+            var existingPaletteItems = componentPalette1.AvailableComponents;
+            if (existingPaletteItems == null || existingPaletteItems.Count == 0)
+            {
+                componentPalette1.AvailableComponents = _components;
+            }
+            else
+            {
+                var merged = new List<ComponentDescriptor>(_components);
+                foreach (var c in existingPaletteItems)
+                {
+                    if (!merged.Any(x => x.Name == c.Name))
+                        merged.Add(c);
+                }
+                componentPalette1.AvailableComponents = merged;
+            }
 
             _canvasManager = new CanvasManager(designCanvas1, componentPalette1);
             SubscribeToEvents();
