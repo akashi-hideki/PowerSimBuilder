@@ -77,6 +77,14 @@ text
 
 Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `75 passed` across subsystem, role, and AI prompt Python test suites.
 
+### Build Windows Installer EXE & Release ZIP
+
+```powershell
+python tools\package_release.py
+python tools\build_installer.py
+```
+
+
 ## Demos
 
 Five ready-to-run demos in `examples/demos/` (see [README](examples/demos/README.md)):
