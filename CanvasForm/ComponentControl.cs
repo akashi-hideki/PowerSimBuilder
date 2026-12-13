@@ -24,6 +24,8 @@ namespace PowerSimBuilder
         // マウス位置追跡用フィールド追加
         private string _hoveredPort = null;
         private bool _isInputPortHovered = false;
+        private ToolTip _hoverToolTip;
+        private string _lastTooltipText = "";
 
         // イベント定義
         public event EventHandler SelectedChanged;
@@ -88,6 +90,7 @@ namespace PowerSimBuilder
         {
             Descriptor = descriptor;
             InitializeComponent();
+            _hoverToolTip = new ToolTip(components) { InitialDelay = 250, AutoPopDelay = 10000 };
             InitializeParameters();
             InitializeEvents();
             CalculateOptimalSize();
@@ -317,7 +320,51 @@ namespace PowerSimBuilder
                 Cursor = Cursors.Default;
             }
 
+            UpdateHoverTooltip(_hoveredPort, _isInputPortHovered);
             Invalidate();
+        }
+
+        private void UpdateHoverTooltip(string portName, bool isInput)
+        {
+            if (_hoverToolTip == null || Descriptor == null) return;
+            string nextTip = "";
+            if (!string.IsNullOrEmpty(portName))
+            {
+                var dir = isInput ? "input" : "output";
+                PortMetadata meta = null;
+                if (Descriptor.PortMetadataList != null)
+                {
+                    foreach (var m in Descriptor.PortMetadataList)
+                    {
+                        if (string.Equals(m.Direction, dir, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(m.Name, portName, StringComparison.Ordinal))
+                        {
+                            meta = m;
+                            break;
+                        }
+                    }
+                }
+                nextTip = $"{(isInput ? "Input" : "Output")}: {portName}";
+                if (meta != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(meta.Unit))
+                        nextTip += $" [{meta.Unit}]";
+                    if (!string.IsNullOrWhiteSpace(meta.Description))
+                        nextTip += $" — {meta.Description}";
+                    if (!string.IsNullOrWhiteSpace(meta.InternalPort) && meta.InternalPort != portName)
+                        nextTip += $"\n({meta.InternalPort})";
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(Descriptor.Description))
+            {
+                nextTip = $"{InstanceName} ({Descriptor.Name})\n{Descriptor.Description}";
+            }
+
+            if (!string.Equals(nextTip, _lastTooltipText, StringComparison.Ordinal))
+            {
+                _lastTooltipText = nextTip;
+                _hoverToolTip.SetToolTip(this, nextTip);
+            }
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

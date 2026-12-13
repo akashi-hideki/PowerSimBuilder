@@ -40,7 +40,23 @@ SKIP_DIRS = {"__pycache__", ".git", ".pytest_cache", ".mypy_cache", ".ruff_cache
 SKIP_SUFFIX = {".pyc", ".pdb"}
 KANA = re.compile(r"[\u3040-\u30ff]")          # Hiragana / Katakana
 CJK = re.compile(r"[\u4e00-\u9fff]")
-DOCS = ["FMU_CATALOG_GUIDE.md", "FMU_CATALOG_GUIDE.zh.md", "SPEC_PYTHON_RUNTIME.en.md", "SPEC_PYTHON_RUNTIME.zh.md"]
+DOCS = [
+    "FMU_CATALOG_GUIDE.md",
+    "FMU_CATALOG_GUIDE.zh.md",
+    "SPEC_PYTHON_RUNTIME.en.md",
+    "SPEC_PYTHON_RUNTIME.zh.md",
+    "ARCHITECTURE.md",
+    "DETAILED_DESIGN.en.md",
+    "DETAILED_DESIGN.zh.md",
+    "MANUAL_STATABLE_MCU_EVALUATION.en.md",
+    "MANUAL_STATABLE_MCU_EVALUATION.zh.md",
+]
+RUNTIME_TOOLS = [
+    "export_subsystem.py",
+    "package_subsystem.py",
+    "role_function_assistant.py",
+    "gemini_subsystem_assistant.py",
+]
 
 SETUP_PS1 = r'''# Run once after extracting. Requires Python 3.10+ on PATH.
 $ErrorActionPreference = "Stop"
@@ -315,7 +331,7 @@ def patch_catalog_sources(srcs: Path):
 def find_existing_catalog() -> Path | None:
     """Search Tmp/ (and the skip-publish folder) for a usable FMU catalog JSON."""
     seen = []
-    for base in [ROOT / "Tmp", ROOT / "tmp"]:
+    for base in [ROOT / "Tmp", ROOT / "tmp", ROOT / "catalog"]:
         if not base.exists():
             continue
         for p in sorted(base.rglob("*fmu_catalog*.json")):
@@ -443,9 +459,14 @@ def main():
             copy_file(ROOT / ref, stage / ref, required=False)
     (stage / "setup_python.ps1").write_text(SETUP_PS1, encoding="utf-8")
 
-    # 4. docs (English + Chinese only) + auto-generated README_FIRST
+    # 4. docs (English + Chinese only) + manual screenshots + runtime tools + README_FIRST
     for d in DOCS:
         copy_file(ROOT / "docs" / d, stage / "docs" / d, required=False)
+    manual_shots = ROOT / "docs" / "screenshots" / "manual"
+    if manual_shots.is_dir():
+        shutil.copytree(manual_shots, stage / "docs" / "screenshots" / "manual", ignore=ignore, dirs_exist_ok=True)
+    for tool_name in RUNTIME_TOOLS:
+        copy_file(ROOT / "tools" / tool_name, stage / "tools" / tool_name, required=False)
     copy_file(ROOT / "LICENSE", stage / "LICENSE")
     copy_file(ROOT / "THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md", required=False)
     # auto-inject bundled catalog reference into catalog_sources.json

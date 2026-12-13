@@ -18,6 +18,11 @@ namespace PowerSimBuilder
         public Image Icon { get; set; }
 
         public string Category { get; set; }
+        public string Description { get; set; } = "";
+        public string Version { get; set; } = "1.0.0";
+        [XmlIgnore]
+        public string SubsystemDir { get; set; } = "";
+        public List<PortMetadata> PortMetadataList { get; set; } = new List<PortMetadata>();
         public List<ParameterDescriptor> Parameters { get; set; } = new List<ParameterDescriptor>();
         public string[] InputPorts { get; set; } = Array.Empty<string>();
         public string[] OutputPorts { get; set; } = Array.Empty<string>();
@@ -33,6 +38,19 @@ namespace PowerSimBuilder
     }
 
     /// <summary>
+    /// <summary>
+    /// ポートメタデータ記述子クラス（外部名・内部名・説明・単位）
+    /// </summary>
+    [Serializable]
+    public class PortMetadata
+    {
+        public string Direction { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string InternalPort { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string Unit { get; set; } = "";
+    }
+
     /// パラメータ記述子クラス
     /// </summary>
     [Serializable]

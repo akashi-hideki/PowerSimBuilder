@@ -1,0 +1,114 @@
+# PowerSimBuilder 详细设计说明书 (v1.15.0)
+
+> **适用版本**：PowerSimBuilder v1.15.0（`.NET 10 WinForms x64` + `Python 3.10+`）
+> **关联文档**：[用户手册 (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [架构概览](ARCHITECTURE.md)
+
+---
+
+## 1. 系统概述与核心设计原则
+
+PowerSimBuilder 是面向 [StaTable](https://github.com/akashi-hideki/StaTable) 的软硬件闭环仿真伴侣工具，打通以下三条核心链路：
+1. **离散控制逻辑**：从 StaTable XML 导入的 7 层状态机控制器（`*_powersim.py`），并将手写/转换的角色函数（Role Function）隔离在 `# STABLE_USER_CODE_START..END` 区间内。
+2. **物理被控对象动态**：标准 Python 物理组件（`python_runtime.components`）、Co-Simulation FMU（`PhysicsConnectionDialog`）以及实机单片机串口信号日志（`.psblog`）。
+3. **可复用层级子系统**：将画布电路编译为参数化 Python 组件（`user_components/<Name>/`），并通过 `.psbsubsystem` 分发包在团队间共享。
+
+关键设计约束：
+- **单一事实来源（Single Source of Truth）**：StaTable XML 定义状态转移、事件、`SystemVariables` 与角色函数声明；XML 之外的角色函数实现体统一保存在 `# STABLE_USER_CODE_START:<Layer>.<Func>` ～ `# STABLE_USER_CODE_END:<Layer>.<Func>` 内。
+- **零误覆盖保护**：C 转 Python 或启发式生成的批量结果默认进入临时审查窗口（`RoleTempPreviewForm`）；`c_stub`、`missing_in_c` 以及 Python 端已实现的 `protected` 函数默认 `apply_default=False`。
+- **原子暂存与语法校验**：子系统导出器与代码助手均先在暂存区校验 Python 标识符（排除关键字）和语法（`ast.parse`），确认无误后再更新目标代码或目录。
+
+---
+
+## 2. 分层软件架构与模块清单
+
+| 层级 | 目录 / 程序集 | 核心类型 / 文件 | 主要职责 |
+|---|---|---|---|
+| **桌面 UI 层** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | 可视化原理图编辑、组件面板管理、`.psbproj` 读写、修改状态（`IsModified`）保护 |
+| **编辑器与向导** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm` | Scintilla5 Python 编辑、FMU 物理连线、子系统注册向导、角色函数助手与临时转换审查窗口 |
+| **StaTable 集成** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML 解析、NCalc 条件/动作转换、I/O 端口挑选、`*_powersim.py` 生成 |
+| **组件与打包** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | 子系统导出/导入/扫描与 `.psblog` 导入的 C#–Python 桥接 |
+| **仿真与解析** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | 生成 `demo_main.py`、执行仿真（`MPLBACKEND=Agg`）、解析 UART 波形日志 |
+| **CLI 与 AI 工具** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | 独立子系统编译器、C 扫描与转换器、单函沙盒运行器、Gemini 辅助与全量回归验证 |
+
+---
+
+## 3. StaTable 集成与非 XML 角色函数编写助手（Phases 1–3）
+
+StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数的声明元数据（`name`、`namespace`、`title`、`description`），不包含 C/Python 函数体。为此设计了由 `tools/role_function_assistant.py`、`RoleFunctionAssistantForm` 与 `RoleTempPreviewForm` 构成的三阶段体系。
+
+### 3.1 控制器契约与代码保留机制
+- `StaTableCodeGenerator.GenerateToFile()` 在 XML 重新生成时会提取并保留现有 `# STABLE_USER_CODE_START:<Layer>.<Func>` ～ `# STABLE_USER_CODE_END` 内的用户代码。
+- 只要当前打开的文件含有 `# STABLE_USER_CODE_START` 标记，`PythonEditorForm` 即启用右上角 **`Assist Role...`**（`btnRoleAssistant`）、右键菜单 **`Assist Role Function...`** 以及左侧面板 **`+Import C`**（`HandleImportCRequested()`）。
+
+### 3.2 Phase 1 — 移动/缺失源文件定位与 C 端存根判别
+1. **多级路径发现（`discover_xml_path_info`, `discover_c_sources`）**：
+   - 解决工程跨目录或跨机迁移后，文档头 `Source file:` 或历史 C 目录路径失效的问题。
+   - XML 检索顺序：`--xml` 显式路径 → 文档记录路径（`found`）→ `.psbrole_paths.json` 缓存 → `code_file` 上级、`tests/data/scenarios/`、`examples/` 及相邻 `StaTable*/samples/` 有界搜索（`relocated`）。
+   - C/H 检索顺序：`--c-dir` / `--c-file` → 缓存的 `c_dirs` → XML 同级及相邻 `src/`、`role/`、`include/`、`common/` → 本地 C 目录（自动跳过 `bin`、`obj`、`.git`、`tmp` 等目录）。
+   - 用户通过 **[Locate XML...]** / **[Locate C Folder...]** 手动定位后，传 `--save-paths` 持久化至 `.psbrole_paths.json`。
+2. **C 函数解析与存根分类（`extract_c_functions_from_file`, `classify_c_body`）**：
+   - 使用忽略注释和字符串字面量的括号配对扫描器 `_extract_balanced_brace_block`，识别 `/* STABLE_USER_CODE_START:Layer.Func */` 块、C 函数定义（`int F_xxx(...) { ... }` / `int Layer_xxx(...) { ... }`）以及 `.h` 原型声明。
+   - 精确分类：
+     - `c_implemented`：存在有效 C 逻辑语句（可参与转换）。
+     - `c_stub`：仅 `.h` 声明（`is_prototype=True`）、空函数体 `{ }`、仅 `return 0;`/`return;`/`return true|false;`、或仅含 `(void)ctx;` / `UNUSED(...)` / `TODO` 注释。
+     - `missing_in_c`：存在于 XML/`*_powersim.py`，但在扫描到的 C 文件中未找到。
+   - 通过 `--scan-c` 输出结构化 JSON，并在 `RoleFunctionAssistantForm` 顶部状态栏及列表 `C` 列（`c_impl` / `c_stub` / `missing`）直观展示。
+
+### 3.3 Phase 2 — 可选临时转换审查窗口
+- `RoleFunctionAssistantForm` 顶部提供 **`Temp Window on Auto-Convert`** 复选框（默认勾选），并在底部提供单函数预览入口 **`Temp Window...`**（`btnOpenTempSingle`）。
+- `--batch-convert-c` 生成带有保护标记的候选清单：
+  - `c_convert`（`apply_default=true`）：`c_implemented` 且语法通过，同时 Python 端当前为未实现存根。
+  - `c_protected`（`apply_default=false`）：Python 端已有实现，默认禁止覆盖（除非指定 `--include-protected` 或用户手动勾选）。
+  - `c_stub_skipped` / `missing_in_c`（`apply_default=false`）：默认跳过（若开启 `--fallback-heuristic` 可提供离线草案，仍默认不勾选）。
+- `RoleTempPreviewForm` 功能：
+  - 左侧带勾选框列表（`Apply | Function | Layer | Source | Py`）及 **`Check Safe Defaults`** / **`Uncheck All`**。
+  - 右侧上下分栏：上方只读显示 **原 C 实现 / 现有 Python**，下方可编辑 **临时转换后的 Python**（支持 `--validate-batch` `ast.parse` 语法检查）。
+  - **`Save Temp .py...`**（`BuildTempPyFileText` / `--write-temp`，统一将路径反斜杠转为 `/`）可在不修改正式文件的情况下导出独立临时 `.py` 文件；**`Apply Checked (N)`** 仅应用已勾选项。
+
+### 3.4 Phase 3 — 增强 C→Python 转换、XML 上下文、沙盒测试与 `.psbrole.json`
+- **C→Python 转换增强（`convert_c_snippet_to_python`）**：
+  - 清除 C 类型强转（`(uint8_t)`、`(float)` 等）和整数后缀（`100U`、`0UL`）。
+  - 支持括号包裹及嵌套三目运算符（`_convert_c_ternary`：`cond ? a : b` → `(a if cond else b)`）、`MIN`/`MAX`/`ABS`/`CLAMP`、`ctx->data.x++`/`--` 与复合赋值（`+=`、`-=`、`*=`、`/=`、`&=`、`|=`），并将未支持语法（`for`、`switch`、预处理指令）标记为 `# [C-REVIEW]`。
+- **XML 上下文与检索**：
+  - `parse_xml_metadata()` 提取 `<SystemVariables>` 的类型/单位/描述（`var_meta`）及每个函数的调用方迁移（`called_by`）。
+  - `RoleFunctionAssistantForm` 增加关键词搜索、Layer 筛选、`Py Impl / C Impl` 进度统计、`Called by:` 展示与全局变元选中提示。
+- **单函数沙盒测试（`--test-func`, `Test Body`）**：
+  - `test_role_function_body()` 在隔离 `_SandboxController` 中加载 `GLOBAL_VARIABLES` 默认值并叠加用户输入的参数（`k=v`），返回执行状态、`return_value`、`changed_globals`（前后差分）和 `undefined_globals`（未定义全局变量拼写告警）。
+- **可移植角色包（`.psbrole.json`）**：
+  - `--export-pack` 导出所有已实现函数体（`psbrole/v1`）；`--import-pack` 导入并送入 `RoleTempPreviewForm` 进行保护性合并。
+
+---
+
+## 4. 可复用与层级化子系统设计（Phases 1–4）
+
+| 模块/能力 | 相关文件 | 设计契约 |
+|---|---|---|
+| **参数外部化与重名消歧** | `export_subsystem.py`, `PythonSimulationMainBuilder.cs` | 提取内部组件参数至 `self.parameters`，重名参数按 `<Instance>.<Param>` 消歧，并在每次 `update()` 前同步回内部组件。 |
+| **端口重映射与元数据** | `RegisterSubsystemDialog.cs`, `SubsystemExporter.cs`, `export_subsystem.py`, `SubsystemComponentScanner.cs` | 支持 `--inspect-ports` 发现与 `--port-map` 外部重命名，并将 `unit` / `description` (`port_metadata`) 写入 `subsystem.yaml` 用于面板与画布提示。 |
+| **安全性与修改标记保护** | `export_subsystem.py`, `RegisterSubsystemDialog.cs`, `MainForm.cs` | 校验 Python 标识符与关键字；拓扑排序检测代数环并输出警告；临时目录生成 + `ast.parse` 原子替换；临时保存 `.psbproj` 时保持 `DesignCanvas.IsModified` 不被清零，覆盖注册时原地刷新面板项。 |
+| **内部编辑与版本管理** | `export_subsystem.py`, `ComponentPalette.cs`, `DesignCanvas.cs` | 保存 `source_project.psbproj`、`port_map.json`、`versions/vX.Y.Z/` 与历史记录，支持 `Open Internal...`、`Re-register Subsystem...`、`Version History...` 及 `--restore-version`。 |
+| **层级嵌套与包分发** | `export_subsystem.py`, `package_subsystem.py`, `SubsystemLibraryForm` | 子系统通过 `from user_components.<Name>.subsystem import <Name>` 嵌套引用，检测直接/传递循环依赖并在 `subsystem.yaml` 记录 `dependencies`；`package_subsystem.py` 打包含传递依赖的 `.psbsubsystem` 压缩包。 |
+| **可选 Gemini AI 辅助** | `tools/gemini_subsystem_assistant.py`, `tools/role_function_assistant.py` | 配置 `GEMINI_API_KEY` 时通过 `google-genai` Interactions API（`gemini-4-hydrogen`、`store=False`）生成结构化建议，不可用时无缝回退至离线启发式引擎。 |
+
+---
+
+## 5. 仿真代码生成、FMU 物理集成与 `.psblog` 日志链路
+
+1. **仿真代码生成（`PythonSimulationMainBuilder`）**：生成 `demo_main.py`，正确区分 `user_components.<Name>.subsystem` 与标准组件，支持带点号的子系统端口名映射、`input_globals` / `output_globals` 传递及加载时 `generated_path` 自动修复。
+2. **子进程执行（`PythonExecutor`）**：强制 `MPLBACKEND=Agg` 确保后台无交互生成 `simulation_signals.png`。
+3. **FMU 物理建模（`PhysicsConnectionDialog.cs`, `PythonEditorForm.Physics.cs`）**：解析 Co-Simulation FMU（`model.yaml`），提供带变量后缀匹配的端口/总线自动推荐，并注入 `# === physics: ... ===` 代码块。
+4. **实机 UART 日志比对（`PsblogParser.cs`, `PsblogImportForm.cs`）**：解析 `psblog/v1` 日志、自动分类信号波形（`constant` / `ramp` / `step` / `exponential` / `pwm` / `digital`）并生成 `RecordedSignal` 画布模块。
+
+---
+
+## 6. 工程规范、多语言与自动化测试架构
+
+- **多语言资源（`Resources/i18n/en.json`, `zh.json`）**：UI 文本通过 `I18n.T(key)` 加载，并对未定义键返回 `[key]` 时做安全英文兜底。
+- **构建与 WinForms 防护规范**：
+  - `tools/check_known_traps.py` 防护 **Trap #81**（`PowerSimBuilder.Tests/` 中同名非 `partial` 测试类冲突）与 **Trap #82**（`.csproj` 嵌套 `<ItemGroup>`）。
+  - 使用 `SplitContainer` 时在构造阶段先赋予初始 `Size` 再设置 `SplitterDistance`，并在 `Shown` 事件中重新应用，避免面板被 WinForms 默认夹紧至 `125px`。
+  - 主工程保持 `<Nullable>disable</Nullable>`，新增 WinForms 代码避免使用 `#nullable` 注解以防止 `CS8632` 告警。
+- **自动化测试结构**：
+  - `PowerSimBuilder.Tests/`：C# 单元测试（`parallelizeAssembly=false`）。
+  - `tests/PowerSimBuilder.UITests/`：FlaUI UIA3 端到端测试及 `ManualScreenshotTests`（全 19 张手册截图自动抓取，模态按钮统一采用非阻塞 Win32 `BM_CLICK`）。
+  - `tests/test_subsystem_export_qa.py`、`tests/test_subsystem_quantitative_eval.py`、`tests/test_role_function_assistant.py`、`tests/python/`：执行子系统导出测试前显式清理 `sys.modules['user_components*']` 缓存以确保跨文件连跑隔离。

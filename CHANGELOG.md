@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-13
+
+### Added
+
+- **Hierarchical & Parameterized Subsystems (Phases 1–4)**:
+  - Externalized internal component parameters into `self.parameters` with runtime synchronization in generated `subsystem.py` and editable `Properties` grid support (`tools/export_subsystem.py`).
+  - Added `Description`, `Version`, and `Changelog Note` persistence in `subsystem.yaml`, `port_metadata` (unit/description), and rich palette/canvas tooltips (`RegisterSubsystemDialog`, `SubsystemComponentScanner`, `ComponentPalette`, `ComponentControl`).
+  - External port interface renaming (`--port-map`) and `--inspect-ports` CLI discovery.
+  - Subsystems can be opened (`Open Internal...`), re-registered cleanly with version history (`Re-register Subsystem...`, `Version History...`), nested inside parent subsystems via `user_components.<Name>.subsystem`, and packaged/shared as `.psbsubsystem` archives (`tools/package_subsystem.py`, `SubsystemLibraryForm`).
+  - Added optional Gemini API (`google-genai` Interactions API) helper (`tools/gemini_subsystem_assistant.py`) for parameter and port documentation suggestions.
+- **StaTable Role Function Authoring Assistant & C-to-Python Review Workflow (Phases 1–3)**:
+  - Interactive `RoleFunctionAssistantForm` (`Assist Role...` button, context menu, and left-panel `+Import C` integration) backed by `tools/role_function_assistant.py`.
+  - Multi-stage source discovery & `.psbrole_paths.json` caching for relocated or missing StaTable XML and C source folders (`Locate XML...`, `Locate C Folder...`).
+  - C stub vs implemented classifier (`c_implemented`, `c_stub`, `missing_in_c`) preventing empty/trivial C stubs or prototypes from overwriting existing Python implementations.
+  - Selectable **Temporary Conversion Review Window** (`RoleTempPreviewForm`, `Temp Window on Auto-Convert`) with C-vs-Python side-by-side comparison, inline editing, `ast.parse` syntax checking, `.py` temp export, and selective apply.
+  - Enhanced C-to-Python converter (type casts, ternary expressions, `MIN/MAX/ABS/CLAMP`, `++/--`, compound bitwise/arithmetic ops), XML `<SystemVariables>` metadata and per-function `Called by` transition context, single-function sandbox test runner (`Test Body` / `--test-func`), and portable `.psbrole.json` packs.
+- **Illustrated Manual & Quantitative Verification**:
+  - Full English and Simplified Chinese StaTable MCU evaluation manuals & tutorials (`docs/MANUAL_STATABLE_MCU_EVALUATION.en.md`, `docs/MANUAL_STATABLE_MCU_EVALUATION.zh.md`) backed by 19 automated FlaUI E2E screenshots (`tests/PowerSimBuilder.UITests/ManualScreenshotTests.cs`, `tools/capture_manual_screenshots.ps1`).
+  - Updated `docs/ARCHITECTURE.md` to v1.15.0 and added bilingual Detailed Design specifications (`docs/DETAILED_DESIGN.en.md`, `docs/DETAILED_DESIGN.zh.md`).
+  - 10-pattern quantitative subsystem scorecard covering closed-loop PID control, O(dt) convergence, 3-phase PWM + rectifier, induction motor drive, mechanical inertia, thermal/overcurrent protection, and 2-level hierarchy (`tests/test_subsystem_quantitative_eval.py`).
+  - 8-pattern quantitative evaluation scorecard for the StaTable Role Function Assistant covering 60-function XML coverage, 12-idiom C-to-Python numerical fidelity, 100% C stub detection precision/recall, relocated/missing source recovery, `.psbrole.json` round-trip, closed-loop 300s PID oven co-simulation (`200.005 degC`), sandbox latency + typo detection, and 200-function scale benchmarking (`tests/test_role_function_quant_eval.py`).
+  - Updated `tools/package_release.py` to bundle EN/ZH manuals, Detailed Design docs, manual screenshots, and runtime Python tools (`export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `gemini_subsystem_assistant.py`).
+
+### Fixed
+
+- Preserved `DesignCanvas` `IsModified` dirty flag during temporary project save for subsystem registration (`MainForm.cs`).
+- Enforced Python keyword rejection, topological cycle warnings, and atomic staging with `ast.parse` verification during subsystem export (`tools/export_subsystem.py`, `RegisterSubsystemDialog.cs`).
+- Refreshed existing palette entries in-place on subsystem overwrite registration without spurious duplicate warnings.
+- Masked leading C block/line comments cleanly before scanning function headers (`_mask_c_comments`) and stripped inline `(void)arg;` / `UNUSED(arg);` statements so single-line C stubs (`{ (void)ctx; return 0; }`) classify reliably as `c_stub`.
+
+---
+
 ## [1.14.1] - 2026-12-06
 
 ### Added

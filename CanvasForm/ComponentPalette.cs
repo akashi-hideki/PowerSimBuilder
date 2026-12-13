@@ -245,8 +245,12 @@ namespace PowerSimBuilder
             button.TextImageRelation = TextImageRelation.ImageBeforeText;
 
             // ツールチップ（文字が切れてもフル名を確認可能）
-            var tooltip = new ToolTip();
-            tooltip.SetToolTip(button, component.Name + " (" + component.Type + ")");
+            var tooltip = new ToolTip
+            {
+                InitialDelay = 300,
+                AutoPopDelay = 12000,
+            };
+            tooltip.SetToolTip(button, BuildComponentTooltip(component));
 
             button.FlatAppearance.BorderSize = 1;
             button.FlatAppearance.BorderColor = Color.LightGray;
@@ -257,6 +261,10 @@ namespace PowerSimBuilder
                 button.MouseDown += ComponentButton_MouseDown;
                 button.MouseMove += ComponentButton_MouseMove;
                 button.MouseUp += ComponentButton_MouseUp;
+                if (string.Equals(component.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+                {
+                    AttachSubsystemContextMenu(button, component);
+                }
             }
 
             this.Controls.Add(button);
@@ -457,6 +465,12 @@ namespace PowerSimBuilder
                     button.Text = updated.Name;
                     button.Tag = updated;
                     button.Image = CreateIcon(updated, GetColorByType(updated.Type));
+                    var tip = new ToolTip { InitialDelay = 300, AutoPopDelay = 12000 };
+                    tip.SetToolTip(button, BuildComponentTooltip(updated));
+                    if (string.Equals(updated.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AttachSubsystemContextMenu(button, updated);
+                    }
                 }
                 else
                 {
@@ -512,6 +526,10 @@ namespace PowerSimBuilder
         /// コンポーネント選択イベント
         /// </summary>
         public event EventHandler ComponentSelected;
+        public event EventHandler<string> EditSubsystemRequested;
+        public event EventHandler<string> ReregisterSubsystemRequested;
+        public event EventHandler<string> VersionHistoryRequested;
+        public event EventHandler<string> ExportPackageRequested;
 
         /// <summary>
         /// コンポーネント選択イベントを発行する
@@ -519,6 +537,108 @@ namespace PowerSimBuilder
         protected virtual void OnComponentSelected(EventArgs e)
         {
             ComponentSelected?.Invoke(this, e);
+        }
+
+        private void AttachSubsystemContextMenu(Button button, ComponentDescriptor component)
+        {
+            var name = component.Name;
+            var menu = new ContextMenuStrip();
+
+            var openItem = new ToolStripMenuItem(
+                TFallback("Palette.MenuOpenSubsystem", "Open Internal Structure"));
+            openItem.Click += (_, __) => EditSubsystemRequested?.Invoke(this, name);
+
+            var reregItem = new ToolStripMenuItem(
+                TFallback("Palette.MenuReregisterSubsystem", "Re-register Subsystem..."));
+            reregItem.Click += (_, __) => ReregisterSubsystemRequested?.Invoke(this, name);
+
+            var histItem = new ToolStripMenuItem(
+                TFallback("Palette.MenuSubsystemHistory", "Version History..."));
+            histItem.Click += (_, __) => VersionHistoryRequested?.Invoke(this, name);
+
+            var pkgItem = new ToolStripMenuItem(
+                TFallback("Palette.MenuExportPackage", "Export .psbsubsystem..."));
+            pkgItem.Click += (_, __) => ExportPackageRequested?.Invoke(this, name);
+
+            menu.Items.Add(openItem);
+            menu.Items.Add(reregItem);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(histItem);
+            menu.Items.Add(pkgItem);
+            button.ContextMenuStrip = menu;
+        }
+
+        private static string TFallback(string key, string fallback)
+        {
+            var val = I18n.T(key);
+            return val == key ? fallback : val;
+        }
+
+        private static string BuildComponentTooltip(ComponentDescriptor component)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append(component.Name).Append(" (").Append(component.Type);
+            if (string.Equals(component.Type, "Subsystem", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(component.Version))
+            {
+                sb.Append(" v").Append(component.Version);
+            }
+            sb.Append(')');
+            if (!string.IsNullOrWhiteSpace(component.Description))
+            {
+                sb.AppendLine().Append(component.Description.Trim());
+            }
+
+            if (string.Equals(component.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+            {
+                var metaLookup = new Dictionary<string, PortMetadata>(StringComparer.OrdinalIgnoreCase);
+                if (component.PortMetadataList != null)
+                {
+                    foreach (var pm in component.PortMetadataList)
+                    {
+                        metaLookup[$"{pm.Direction}:{pm.Name}"] = pm;
+                    }
+                }
+
+                void AppendPorts(string label, string dir, string[] ports)
+                {
+                    if (ports == null || ports.Length == 0) return;
+                    sb.AppendLine().Append(label).Append(':');
+                    int shown = Math.Min(ports.Length, 8);
+                    for (int i = 0; i < shown; i++)
+                    {
+                        var p = ports[i];
+                        sb.AppendLine().Append("  - ").Append(p);
+                        if (metaLookup.TryGetValue($"{dir}:{p}", out var pm))
+                        {
+                            if (!string.IsNullOrWhiteSpace(pm.Unit))
+                                sb.Append(" [").Append(pm.Unit).Append(']');
+                            if (!string.IsNullOrWhiteSpace(pm.Description))
+                                sb.Append(" : ").Append(pm.Description);
+                        }
+                    }
+                    if (ports.Length > shown)
+                        sb.AppendLine().Append($"  ... (+{ports.Length - shown})");
+                }
+
+                AppendPorts("Inputs", "input", component.InputPorts);
+                AppendPorts("Outputs", "output", component.OutputPorts);
+
+                if (component.Parameters != null && component.Parameters.Count > 0)
+                {
+                    sb.AppendLine().Append("Parameters:");
+                    int shown = Math.Min(component.Parameters.Count, 8);
+                    for (int i = 0; i < shown; i++)
+                    {
+                        var prm = component.Parameters[i];
+                        sb.AppendLine().Append("  - ").Append(prm.Name).Append(" = ").Append(prm.DefaultValue);
+                    }
+                    if (component.Parameters.Count > shown)
+                        sb.AppendLine().Append($"  ... (+{component.Parameters.Count - shown})");
+                }
+            }
+
+            return sb.ToString();
         }
     }
 }

@@ -316,6 +316,11 @@ namespace PowerSimBuilder
 
             _canvasManager = new CanvasManager(designCanvas1, componentPalette1);
             SubscribeToEvents();
+            componentPalette1.EditSubsystemRequested += (_, subName) => OpenSubsystemForEditing(subName);
+            componentPalette1.ReregisterSubsystemRequested += (_, subName) => ReregisterSubsystem(subName);
+            componentPalette1.VersionHistoryRequested += (_, subName) => ShowSubsystemVersionHistory(subName);
+            componentPalette1.ExportPackageRequested += (_, subName) => ExportSubsystemPackage(subName);
+            designCanvas1.OpenSubsystemRequested += (_, subName) => OpenSubsystemForEditing(subName);
             this.Shown += OnPsblogImportTestShown;
             EnsureSubsystemMenu();
 
@@ -932,14 +937,456 @@ namespace PowerSimBuilder
             btn.Click += registerSubsystemMenuItem_Click;
             ts.Items.Add(new ToolStripSeparator());
             ts.Items.Add(btn);
+
+            var libBtn = new ToolStripButton
+            {
+                Name = "subsystemLibraryButton",
+                AccessibleName = "subsystemLibraryButton",
+                Text = T("Subsystem.LibraryButton", "サブシステム管理"),
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                ToolTipText = T("Subsystem.LibraryTooltip",
+                    "登録済みサブシステム一覧・.psbsubsystem の配布と読込"),
+            };
+            libBtn.Click += (_, __) => ShowSubsystemLibraryDialog();
+            ts.Items.Add(libBtn);
+        }
+
+        private static List<SubsystemExporter.SubsystemPortSpec> CollectBoundaryPorts(CanvasManager manager)
+        {
+            var result = new List<SubsystemExporter.SubsystemPortSpec>();
+            if (manager == null) return result;
+
+            var connectedIn = new HashSet<string>(StringComparer.Ordinal);
+            var connectedOut = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var conn in manager.Connections)
+            {
+                if (conn.EndComponent != null && !string.IsNullOrEmpty(conn.EndPort))
+                    connectedIn.Add(conn.EndComponent.InstanceName + "." + conn.EndPort);
+                if (conn.StartComponent != null && !string.IsNullOrEmpty(conn.StartPort))
+                    connectedOut.Add(conn.StartComponent.InstanceName + "." + conn.StartPort);
+            }
+
+            foreach (var comp in manager.GetAllComponents())
+            {
+                if (comp?.Descriptor == null || string.IsNullOrEmpty(comp.InstanceName)) continue;
+                if (comp.Descriptor.InputPorts != null)
+                {
+                    foreach (var p in comp.Descriptor.InputPorts)
+                    {
+                        var full = comp.InstanceName + "." + p;
+                        if (!connectedIn.Contains(full))
+                        {
+                            result.Add(new SubsystemExporter.SubsystemPortSpec
+                            {
+                                Direction = "input",
+                                InternalPort = full,
+                                ExternalPort = full,
+                            });
+                        }
+                    }
+                }
+                if (comp.Descriptor.OutputPorts != null)
+                {
+                    foreach (var p in comp.Descriptor.OutputPorts)
+                    {
+                        var full = comp.InstanceName + "." + p;
+                        if (!connectedOut.Contains(full))
+                        {
+                            result.Add(new SubsystemExporter.SubsystemPortSpec
+                            {
+                                Direction = "output",
+                                InternalPort = full,
+                                ExternalPort = full,
+                            });
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        private string _editingSubsystemName = "";
+        private string _baseWindowTitle = "";
+
+        private void UpdateEditingTitle(string subsystemName)
+        {
+            if (string.IsNullOrEmpty(_baseWindowTitle))
+                _baseWindowTitle = this.Text;
+            this.Text = string.IsNullOrWhiteSpace(subsystemName)
+                ? _baseWindowTitle
+                : $"{_baseWindowTitle} - [Editing Subsystem: {subsystemName}]";
+        }
+
+        private void OpenSubsystemForEditing(string subsystemName)
+        {
+            if (string.IsNullOrWhiteSpace(subsystemName)) return;
+
+            if (_canvasManager.IsModified)
+            {
+                var confirm = MessageBox.Show(this,
+                    I18n.T("MainForm.MsgConfirmNewProject"),
+                    I18n.T("Common.MsgTitleConfirm"),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (confirm != DialogResult.Yes) return;
+            }
+
+            var cwd = Directory.GetCurrentDirectory();
+            var subDir = Path.Combine(cwd, "user_components", subsystemName);
+            var srcProj = Path.Combine(subDir, "source_project.psbproj");
+            if (!File.Exists(srcProj))
+            {
+                MessageBox.Show(this,
+                    $"Editable source_project.psbproj was not found for '{subsystemName}'.\n" +
+                    "Re-register this subsystem once to enable internal editing.",
+                    I18n.T("Common.MsgTitleInfo"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            Test_LoadProjectFromPath(srcProj);
+            _canvasManager.IsModified = false;
+            UpdateSaveStatus();
+            _editingSubsystemName = subsystemName;
+            UpdateEditingTitle(subsystemName);
+        }
+
+        private void ReregisterSubsystem(string subsystemName)
+        {
+            if (!string.Equals(_editingSubsystemName, subsystemName, StringComparison.Ordinal))
+            {
+                OpenSubsystemForEditing(subsystemName);
+                if (!string.Equals(_editingSubsystemName, subsystemName, StringComparison.Ordinal))
+                    return;
+            }
+            RegisterOrReregisterSubsystem(subsystemName);
+        }
+
+        private void ShowSubsystemVersionHistory(string subsystemName)
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            var subDir = Path.Combine(cwd, "user_components", subsystemName);
+            if (!Directory.Exists(subDir)) return;
+
+            var meta = SubsystemExporter.LoadSavedMetadata(subDir);
+            using var dlg = new Form
+            {
+                Text = $"Subsystem Version History - {subsystemName} (current v{meta.Version})",
+                StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(640, 360),
+                MinimumSize = new Size(520, 280),
+                FormBorderStyle = FormBorderStyle.Sizable,
+            };
+
+            var list = new ListView
+            {
+                Dock = DockStyle.Fill,
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                MultiSelect = false,
+            };
+            list.Columns.Add("Version", 90);
+            list.Columns.Add("Timestamp (UTC)", 160);
+            list.Columns.Add("Snapshot", 80);
+            list.Columns.Add("Note", 280);
+
+            foreach (var h in System.Linq.Enumerable.Reverse(meta.History))
+            {
+                var item = new ListViewItem("v" + h.Version);
+                item.SubItems.Add(h.Timestamp);
+                item.SubItems.Add(h.HasSnapshot ? "Available" : "-");
+                item.SubItems.Add(h.Note);
+                item.Tag = h;
+                list.Items.Add(item);
+            }
+
+            var btnPanel = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(8) };
+            var btnRestore = new Button { Text = "Restore Selected Version", Width = 180, Dock = DockStyle.Left, Enabled = false };
+            var btnClose = new Button { Text = "Close", Width = 90, Dock = DockStyle.Right, DialogResult = DialogResult.Cancel };
+
+            list.SelectedIndexChanged += (_, __) =>
+            {
+                var h = list.SelectedItems.Count > 0 ? list.SelectedItems[0].Tag as SubsystemExporter.HistoryEntry : null;
+                btnRestore.Enabled = h != null && h.HasSnapshot;
+            };
+
+            btnRestore.Click += (_, __) =>
+            {
+                var h = list.SelectedItems.Count > 0 ? list.SelectedItems[0].Tag as SubsystemExporter.HistoryEntry : null;
+                if (h == null || !h.HasSnapshot) return;
+                try
+                {
+                    SubsystemExporter.RestoreVersion(subDir, h.Version);
+                    RefreshSubsystemInPalette(cwd, subsystemName);
+                    MessageBox.Show(dlg, $"Restored '{subsystemName}' to v{h.Version}.",
+                        I18n.T("Common.MsgTitleSuccess"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    dlg.DialogResult = DialogResult.OK;
+                    dlg.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dlg, ex.Message, I18n.T("Common.MsgTitleError"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
+            btnPanel.Controls.Add(btnRestore);
+            btnPanel.Controls.Add(btnClose);
+            dlg.Controls.Add(list);
+            dlg.Controls.Add(btnPanel);
+            dlg.CancelButton = btnClose;
+            dlg.ShowDialog(this);
+        }
+
+        private void ExportSubsystemPackage(string subsystemName)
+        {
+            if (string.IsNullOrWhiteSpace(subsystemName)) return;
+            var cwd = Directory.GetCurrentDirectory();
+            var ucDir = Path.Combine(cwd, "user_components");
+
+            using var sfd = new SaveFileDialog
+            {
+                Title = $"Export Subsystem Package ({subsystemName})",
+                Filter = "PowerSimBuilder Subsystem (*.psbsubsystem)|*.psbsubsystem",
+                DefaultExt = ".psbsubsystem",
+                FileName = subsystemName + ".psbsubsystem",
+            };
+            if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                var outPkg = SubsystemExporter.ExportPackage(subsystemName, sfd.FileName, ucDir);
+                MessageBox.Show(this,
+                    $"Exported subsystem package:\n{outPkg}",
+                    I18n.T("Common.MsgTitleSuccess"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, I18n.T("Common.MsgTitleError"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private bool ImportSubsystemPackage(Form owner = null)
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            var ucDir = Path.Combine(cwd, "user_components");
+
+            using var ofd = new OpenFileDialog
+            {
+                Title = "Import Subsystem Package (.psbsubsystem)",
+                Filter = "PowerSimBuilder Subsystem (*.psbsubsystem)|*.psbsubsystem",
+            };
+            if (ofd.ShowDialog(owner ?? this) != DialogResult.OK) return false;
+
+            try
+            {
+                try
+                {
+                    SubsystemExporter.ImportPackage(ofd.FileName, ucDir, overwrite: false);
+                }
+                catch (Exception ex) when (ex.Message.Contains("already exists"))
+                {
+                    var ans = MessageBox.Show(owner ?? this,
+                        $"A subsystem from '{Path.GetFileName(ofd.FileName)}' already exists. Overwrite?",
+                        I18n.T("Common.MsgTitleConfirm"),
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (ans != DialogResult.Yes) return false;
+                    SubsystemExporter.ImportPackage(ofd.FileName, ucDir, overwrite: true);
+                }
+
+                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                foreach (var d in descs)
+                {
+                    RefreshSubsystemInPalette(cwd, d.Name);
+                }
+                MessageBox.Show(owner ?? this,
+                    $"Imported '{Path.GetFileName(ofd.FileName)}' and refreshed palette.",
+                    I18n.T("Common.MsgTitleSuccess"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner ?? this, ex.Message, I18n.T("Common.MsgTitleError"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
+        private void ShowSubsystemLibraryDialog()
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            using var dlg = new Form
+            {
+                Text = T("Subsystem.LibraryTitle", "Subsystem Library"),
+                StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(780, 420),
+                MinimumSize = new Size(640, 320),
+                FormBorderStyle = FormBorderStyle.Sizable,
+            };
+
+            var list = new ListView
+            {
+                Dock = DockStyle.Fill,
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                MultiSelect = false,
+            };
+            list.Columns.Add("Name", 130);
+            list.Columns.Add("Version", 65);
+            list.Columns.Add("Ports (In/Out)", 95);
+            list.Columns.Add("Params", 55);
+            list.Columns.Add("Dependencies", 140);
+            list.Columns.Add("Description", 260);
+
+            void Populate()
+            {
+                list.Items.Clear();
+                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                foreach (var d in descs)
+                {
+                    var meta = !string.IsNullOrEmpty(d.SubsystemDir)
+                        ? SubsystemExporter.LoadSavedMetadata(d.SubsystemDir)
+                        : new SubsystemExporter.SavedSubsystemMetadata();
+                    var item = new ListViewItem(d.Name);
+                    item.SubItems.Add("v" + (string.IsNullOrWhiteSpace(d.Version) ? "1.0.0" : d.Version));
+                    item.SubItems.Add($"{d.InputPorts?.Length ?? 0} / {d.OutputPorts?.Length ?? 0}");
+                    item.SubItems.Add($"{d.Parameters?.Count ?? 0}");
+                    item.SubItems.Add(meta.Dependencies.Count > 0 ? string.Join(", ", meta.Dependencies) : "-");
+                    item.SubItems.Add(d.Description ?? "");
+                    item.Tag = d;
+                    list.Items.Add(item);
+                }
+            }
+            Populate();
+
+            var btnPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 46,
+                Padding = new Padding(8, 6, 8, 6),
+                FlowDirection = FlowDirection.LeftToRight,
+            };
+            var btnPlace = new Button { Text = "Place on Canvas", Width = 120, Height = 30, Enabled = false };
+            var btnEdit = new Button { Text = "Open Internal...", Width = 120, Height = 30, Enabled = false };
+            var btnExport = new Button { Text = "Export .psbsubsystem...", Width = 145, Height = 30, Enabled = false };
+            var btnImport = new Button { Text = "Import .psbsubsystem...", Width = 145, Height = 30 };
+            var btnClose = new Button { Text = "Close", Width = 80, Height = 30, DialogResult = DialogResult.Cancel };
+
+            list.SelectedIndexChanged += (_, __) =>
+            {
+                bool hasSel = list.SelectedItems.Count > 0;
+                btnPlace.Enabled = hasSel;
+                btnEdit.Enabled = hasSel;
+                btnExport.Enabled = hasSel;
+            };
+
+            btnPlace.Click += (_, __) =>
+            {
+                if (list.SelectedItems.Count == 0) return;
+                if (list.SelectedItems[0].Tag is ComponentDescriptor cd)
+                {
+                    designCanvas1.AddComponent(cd, new Point(220, 180));
+                    _canvasManager.IsModified = true;
+                    UpdateSaveStatus();
+                }
+            };
+            btnEdit.Click += (_, __) =>
+            {
+                if (list.SelectedItems.Count == 0) return;
+                if (list.SelectedItems[0].Tag is ComponentDescriptor cd)
+                {
+                    dlg.Close();
+                    OpenSubsystemForEditing(cd.Name);
+                }
+            };
+            btnExport.Click += (_, __) =>
+            {
+                if (list.SelectedItems.Count == 0) return;
+                if (list.SelectedItems[0].Tag is ComponentDescriptor cd)
+                    ExportSubsystemPackage(cd.Name);
+            };
+            btnImport.Click += (_, __) =>
+            {
+                if (ImportSubsystemPackage(dlg))
+                    Populate();
+            };
+
+            btnPanel.Controls.AddRange(new Control[] { btnPlace, btnEdit, btnExport, btnImport, btnClose });
+            dlg.Controls.Add(list);
+            dlg.Controls.Add(btnPanel);
+            dlg.CancelButton = btnClose;
+            dlg.ShowDialog(this);
+        }
+
+        private bool RefreshSubsystemInPalette(string cwd, string subsystemName)
+        {
+            var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+            var target = System.Linq.Enumerable.FirstOrDefault(descs, d => d.Name == subsystemName);
+            if (target == null) return false;
+            var existing = System.Linq.Enumerable.FirstOrDefault(
+                componentPalette1.AvailableComponents,
+                d => string.Equals(d.Name, target.Name, StringComparison.Ordinal));
+            if (existing != null)
+                componentPalette1.RemoveComponent(existing);
+            componentPalette1.AddComponent(target);
+            return true;
+        }
+
+        private static List<SubsystemExporter.SubsystemPortSpec> MergeSavedPortMappings(
+            List<SubsystemExporter.SubsystemPortSpec> currentPorts,
+            List<SubsystemExporter.SubsystemPortSpec> savedPorts)
+        {
+            if (savedPorts == null || savedPorts.Count == 0) return currentPorts;
+            var byKey = new Dictionary<string, SubsystemExporter.SubsystemPortSpec>(StringComparer.Ordinal);
+            foreach (var sp in savedPorts)
+            {
+                byKey[$"{sp.Direction}:{sp.InternalPort}"] = sp;
+            }
+            foreach (var cp in currentPorts)
+            {
+                if (byKey.TryGetValue($"{cp.Direction}:{cp.InternalPort}", out var prev))
+                {
+                    if (!string.IsNullOrWhiteSpace(prev.ExternalPort)) cp.ExternalPort = prev.ExternalPort;
+                    cp.Unit = prev.Unit ?? "";
+                    cp.Description = prev.Description ?? "";
+                }
+            }
+            return currentPorts;
         }
 
         private void registerSubsystemMenuItem_Click(object sender, EventArgs e)
         {
+            RegisterOrReregisterSubsystem(_editingSubsystemName);
+        }
+
+        private void RegisterOrReregisterSubsystem(string prefillName)
+        {
             var cwd = Directory.GetCurrentDirectory();
             var userComponentsRoot = Path.Combine(cwd, "user_components");
+            var boundaryPorts = CollectBoundaryPorts(_canvasManager);
 
-            using var dlg = new RegisterSubsystemDialog(userComponentsRoot);
+            RegisterSubsystemOptions options = null;
+            if (!string.IsNullOrWhiteSpace(prefillName))
+            {
+                var subDir = Path.Combine(userComponentsRoot, prefillName);
+                var saved = SubsystemExporter.LoadSavedMetadata(subDir);
+                boundaryPorts = MergeSavedPortMappings(boundaryPorts, saved.SavedPortMappings);
+                options = new RegisterSubsystemOptions
+                {
+                    InitialName = prefillName,
+                    InitialDescription = saved.Description,
+                    InitialVersion = Directory.Exists(subDir)
+                        ? SubsystemExporter.SuggestNextPatchVersion(saved.Version)
+                        : "1.0.0",
+                    IsReregister = Directory.Exists(subDir),
+                };
+            }
+
+            using var dlg = new RegisterSubsystemDialog(userComponentsRoot, boundaryPorts, options);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
             var tmpProj = Path.Combine(
@@ -947,27 +1394,25 @@ namespace PowerSimBuilder
 
             try
             {
-                SaveProjectToPath(tmpProj);
+                WriteProjectToPath(tmpProj);
 
                 var outDir = Path.Combine(userComponentsRoot, dlg.SubsystemName);
-                var result = SubsystemExporter.Export(tmpProj, dlg.SubsystemName, outDir);
+                var result = SubsystemExporter.Export(
+                    tmpProj,
+                    dlg.SubsystemName,
+                    outDir,
+                    description: dlg.Description,
+                    portMappings: dlg.PortMappings,
+                    version: dlg.Version,
+                    changelog: dlg.Changelog);
 
-                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
-                var target = System.Linq.Enumerable.FirstOrDefault(
-                    descs, d => d.Name == dlg.SubsystemName);
+                bool updatedPalette = RefreshSubsystemInPalette(cwd, dlg.SubsystemName);
+                string note = updatedPalette
+                    ? T("Dialog.RegisterSubsystem.PaletteUpdated", "パレットに追加しました。")
+                    : T("Dialog.RegisterSubsystem.PaletteDeferred", "エクスポート成功。パレット反映は次回起動時になります。");
 
-                string note;
-                if (target != null)
-                {
-                    componentPalette1.AddComponent(target);
-                    note = T("Dialog.RegisterSubsystem.PaletteUpdated",
-                        "パレットに追加しました。");
-                }
-                else
-                {
-                    note = T("Dialog.RegisterSubsystem.PaletteDeferred",
-                        "エクスポート成功。パレット反映は次回起動時になります。");
-                }
+                _editingSubsystemName = dlg.SubsystemName;
+                UpdateEditingTitle(_editingSubsystemName);
 
                 MessageBox.Show(this,
                     string.Format(
@@ -993,7 +1438,7 @@ namespace PowerSimBuilder
 
 
 
-        private void SaveProjectToPath(string filePath)
+        private void WriteProjectToPath(string filePath)
         {
             var model = _canvasManager.SaveModel();
             var projectName = Path.GetFileNameWithoutExtension(filePath);
@@ -1021,7 +1466,11 @@ namespace PowerSimBuilder
                 var json = JsonSerializer.Serialize(model, options);
                 File.WriteAllText(filePath, json);
             }
+        }
 
+        private void SaveProjectToPath(string filePath)
+        {
+            WriteProjectToPath(filePath);
             _canvasManager.IsModified = false;
             UpdateSaveStatus();
         }

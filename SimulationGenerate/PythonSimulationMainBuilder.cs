@@ -43,8 +43,8 @@ namespace PowerSimBuilder
         private static readonly List<string> ConnectionUpdateCodeTable = new List<string>
         {
             "        for conn in connections:",
-            "            src_id, src_sec, src_port = conn[\"from\"].split(\".\")",
-            "            dst_id, dst_sec, dst_port = conn[\"to\"].split(\".\")",
+            "            src_id, src_sec, src_port = conn[\"from\"].split(\".\", 2)",
+            "            dst_id, dst_sec, dst_port = conn[\"to\"].split(\".\", 2)",
             "            components[dst_id].inputs[dst_port] = components[src_id].outputs[src_port]"
         };
 
@@ -278,10 +278,19 @@ namespace PowerSimBuilder
             // v1.8.0 bug #2: when a component has a FMU-enhanced file
             // (generated/<Type>.py containing fmu_wrapper import), import from
             // that file so the FMU runs. Otherwise fall back to python_runtime.
+            var subsystemNames = Components
+                .Where(c => c.Type == "Subsystem" && !string.IsNullOrEmpty(c.Name))
+                .Select(c => c.Name)
+                .Distinct()
+                .OrderBy(n => n)
+                .ToList();
+
             var fmuTypes = new List<string>();
             var runtimeTypes = new List<string>();
             foreach (var type in types)
             {
+                if (type == "Subsystem")
+                    continue;
                 if (IsFmuEnhancedComponent(type))
                     fmuTypes.Add(type);
                 else
@@ -289,6 +298,8 @@ namespace PowerSimBuilder
             }
 
             var importLines = new List<string>();
+            foreach (var subName in subsystemNames)
+                importLines.Add($"from user_components.{subName}.subsystem import {subName}");
             foreach (var type in fmuTypes)
                 importLines.Add("from " + type + " import " + type);
             if (runtimeTypes.Count > 0)
@@ -680,6 +691,10 @@ namespace PowerSimBuilder
         /// </summary>
         private static string BuildComponentCtorArgs(ComponentDescriptor desc, string compName)
         {
+            if (desc != null && desc.Type == "Subsystem" && !string.IsNullOrEmpty(desc.Name))
+            {
+                return desc.Name + "(\"" + compName + "\")";
+            }
             if (desc != null && desc.Type == "ControllerBox")
             {
                 var inputs = desc.InputPorts ?? new string[0];

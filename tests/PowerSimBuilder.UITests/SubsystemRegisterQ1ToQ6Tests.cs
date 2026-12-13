@@ -34,11 +34,17 @@ namespace PowerSimBuilder.UITests
         }
 
         // =====================================================================
-        // Q1 — Recursive subsystem (known limitation, documented)
+        // Q1 — Nested subsystem uses user_components import (Phase 4)
         // =====================================================================
-        [Fact(DisplayName = "Q1: recursive subsystem emits python_runtime import (known limitation)")]
-        public void Q1_RecursiveSubsystem_KnownLimitation()
+        [Fact(DisplayName = "Q1: nested subsystem emits user_components import")]
+        public void Q1_NestedSubsystem_UsesUserComponentsImport()
         {
+            var ucDir = Path.Combine(_workDir, "q1_uc");
+            var childDir = Path.Combine(ucDir, "OvenController");
+            Directory.CreateDirectory(childDir);
+            File.WriteAllText(Path.Combine(childDir, "subsystem.py"),
+                "from python_runtime import Component\nclass OvenController(Component):\n    pass\n");
+
             var proj = Path.Combine(_workDir, "q1.psbproj");
             WritePsbproj(proj, BuildProject(
                 name: "Q1", tEnd: 5.0,
@@ -56,7 +62,7 @@ namespace PowerSimBuilder.UITests
                     Connection("OvenController1.OvenChamber.heater_power", "Gain1.in"),
                 }));
 
-            var outDir = Path.Combine(_workDir, "q1out");
+            var outDir = Path.Combine(ucDir, "Q1Sub");
             SubsystemExporter.Export(proj, "Q1Sub", outDir);
 
             var py = File.ReadAllText(Path.Combine(outDir, "subsystem.py"));
@@ -64,9 +70,8 @@ namespace PowerSimBuilder.UITests
                 .Where(l => l.Contains("import") && l.Contains("OvenController"))
                 .ToList();
 
-            // Document current (limitation) behavior:
-            Assert.Contains(importLines, l => l.Contains("python_runtime.components"));
-            Assert.DoesNotContain(importLines, l => l.Contains("user_components"));
+            Assert.Contains(importLines, l => l.Contains("user_components.OvenController.subsystem"));
+            Assert.DoesNotContain(importLines, l => l.Contains("python_runtime.components"));
         }
 
         // =====================================================================
@@ -107,10 +112,9 @@ namespace PowerSimBuilder.UITests
             Assert.Contains("self._pid_a.parameters[\"kp\"] = 0.01", py);
             Assert.Contains("self._pid_b.parameters[\"kp\"] = 0.99", py);
 
-            // yaml flattens to a single kp (dict-order-dependent)
-            var kpMatches = System.Text.RegularExpressions.Regex.Matches(
-                yaml, @"^  kp:\s*$", System.Text.RegularExpressions.RegexOptions.Multiline);
-            Assert.Single(kpMatches); // exactly one, information loss
+            // yaml disambiguates colliding kp keys per component
+            Assert.Contains("  PID_A.kp:", yaml);
+            Assert.Contains("  PID_B.kp:", yaml);
         }
 
         // =====================================================================
@@ -134,7 +138,7 @@ namespace PowerSimBuilder.UITests
                 connections: new JsonArray()));
 
             var outDir = Path.Combine(_workDir, tag + "out");
-            SubsystemExporter.Export(proj, "Q3Sub_" + tEnd.ToString("0.0"), outDir);
+            SubsystemExporter.Export(proj, "Q3Sub_" + tEnd.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace(".", "_"), outDir);
 
             var yaml = File.ReadAllText(Path.Combine(outDir, "subsystem.yaml"));
             var m = System.Text.RegularExpressions.Regex.Match(
@@ -263,6 +267,377 @@ namespace PowerSimBuilder.UITests
             Assert.Contains(inputKeys,  k => k.Contains("Solo.inC"));
             Assert.Contains(outputKeys, k => k.Contains("Solo.outX"));
             Assert.Contains(outputKeys, k => k.Contains("Solo.outY"));
+        }
+
+
+        // =====================================================================
+        // Q7 — Externalized parameters exposed in subsystem.py & subsystem.yaml
+        // =====================================================================
+        [Fact(DisplayName = "Q7: external parameters exposed and synced in update()")]
+        public void Q7_ExternalParameters_ExposedAndSynced()
+        {
+            var proj = Path.Combine(_workDir, "q7.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "Q7", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("Gain1", "Gain",
+                        inputs:  new[] { "input" },
+                        outputs: new[] { "output" },
+                        parameters: new Dictionary<string, object> { ["gain"] = 2.5 }),
+                },
+                connections: new JsonArray()));
+
+            var outDir = Path.Combine(_workDir, "q7out");
+            SubsystemExporter.Export(proj, "Q7Sub", outDir);
+
+            var py = File.ReadAllText(Path.Combine(outDir, "subsystem.py"));
+            var yaml = File.ReadAllText(Path.Combine(outDir, "subsystem.yaml"));
+            Assert.Contains("\"gain\": 2.5", py);
+            Assert.Contains("self.parameters.get(\"gain\"", py);
+            Assert.Contains("  gain:", yaml);
+        }
+
+        // =====================================================================
+        // Q8 — Description saved into subsystem.yaml
+        // =====================================================================
+        [Fact(DisplayName = "Q8: description parameter propagates to subsystem.yaml")]
+        public void Q8_Description_SavedToYaml()
+        {
+            var proj = Path.Combine(_workDir, "q8.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "Q8", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "input" }, new[] { "output" }),
+                },
+                connections: new JsonArray()));
+
+            var outDir = Path.Combine(_workDir, "q8out");
+            SubsystemExporter.Export(proj, "Q8Sub", outDir,
+                description: "Motor speed controller");
+
+            var yaml = File.ReadAllText(Path.Combine(outDir, "subsystem.yaml"));
+            Assert.Contains("Motor speed controller", yaml);
+        }
+
+        // =====================================================================
+        // Q9 — Cycle detection warning
+        // =====================================================================
+        [Fact(DisplayName = "Q9: cycle triggers warning and sets has_cycle in yaml")]
+        public void Q9_Cycle_DetectedAndWarned()
+        {
+            var proj = Path.Combine(_workDir, "q9.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "Q9", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("A", "Gain", new[] { "in" }, new[] { "out" }),
+                    Component("B", "Gain", new[] { "in" }, new[] { "out" }),
+                },
+                connections: new JsonArray
+                {
+                    Connection("A.out", "B.in"),
+                    Connection("B.out", "A.in"),
+                }));
+
+            var outDir = Path.Combine(_workDir, "q9out");
+            var res = SubsystemExporter.Export(proj, "Q9Sub", outDir);
+            var yaml = File.ReadAllText(Path.Combine(outDir, "subsystem.yaml"));
+            Assert.Contains("[WARN]", res.Stdout);
+            Assert.Contains("has_cycle: true", yaml);
+        }
+
+        // =====================================================================
+        // Q10 — Python reserved keyword rejection
+        // =====================================================================
+        [Theory(DisplayName = "Q10: Python keywords rejected by exporter")]
+        [InlineData("class")]
+        [InlineData("import")]
+        [InlineData("True")]
+        public void Q10_ReservedKeyword_Rejected(string badName)
+        {
+            var proj = Path.Combine(_workDir, $"q10_{badName}.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "Q10", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "in" }, new[] { "out" }),
+                },
+                connections: new JsonArray()));
+
+            var outDir = Path.Combine(_workDir, $"q10out_{badName}");
+            Assert.ThrowsAny<Exception>(() =>
+                SubsystemExporter.Export(proj, badName, outDir));
+        }
+
+        // =====================================================================
+        // Q11 — Safe atomic overwrite removes stale files
+        // =====================================================================
+        [Fact(DisplayName = "Q11: overwrite removes stale files from previous export")]
+        public void Q11_Overwrite_RemovesStaleFiles()
+        {
+            var proj = Path.Combine(_workDir, "q11.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "Q11", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "in" }, new[] { "out" }),
+                },
+                connections: new JsonArray()));
+
+            var outDir = Path.Combine(_workDir, "q11out");
+            Directory.CreateDirectory(outDir);
+            var staleFile = Path.Combine(outDir, "stale_old.txt");
+            File.WriteAllText(staleFile, "stale");
+
+            SubsystemExporter.Export(proj, "Q11Sub", outDir);
+            Assert.False(File.Exists(staleFile));
+            Assert.True(File.Exists(Path.Combine(outDir, "subsystem.py")));
+            Assert.True(File.Exists(Path.Combine(outDir, "subsystem.yaml")));
+        }
+
+
+        // =====================================================================
+        // Phase 2 — External port renaming, unit/description & scanner roundtrip
+        // =====================================================================
+        [Fact(DisplayName = "P2: external port rename + unit/desc roundtrips through scanner")]
+        public void P2_PortRenaming_GeneratesMappedPyAndYaml()
+        {
+            var proj = Path.Combine(_workDir, "p2_proj.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "P2", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("Gain1", "Gain",
+                        inputs:  new[] { "input" },
+                        outputs: new[] { "output" },
+                        parameters: new Dictionary<string, object> { ["gain"] = 2.5 }),
+                },
+                connections: new JsonArray()));
+
+            var subRoot = Path.Combine(_workDir, "user_components", "P2Motor");
+            var mappings = new List<SubsystemExporter.SubsystemPortSpec>
+            {
+                new SubsystemExporter.SubsystemPortSpec
+                {
+                    Direction = "input",
+                    InternalPort = "Gain1.input",
+                    ExternalPort = "Cmd",
+                    Unit = "V",
+                    Description = "Command signal",
+                },
+                new SubsystemExporter.SubsystemPortSpec
+                {
+                    Direction = "output",
+                    InternalPort = "Gain1.output",
+                    ExternalPort = "Out",
+                    Unit = "A",
+                    Description = "Output current",
+                },
+            };
+
+            SubsystemExporter.Export(proj, "P2Motor", subRoot,
+                description: "Renamed port subsystem", portMappings: mappings);
+
+            var py = File.ReadAllText(Path.Combine(subRoot, "subsystem.py"));
+            var yaml = File.ReadAllText(Path.Combine(subRoot, "subsystem.yaml"));
+            Assert.Contains("self.inputs[\"Cmd\"] = 0.0", py);
+            Assert.Contains("self.outputs[\"Out\"] = 0.0", py);
+            Assert.Contains("Cmd: Gain1.input", yaml);
+            Assert.Contains("port_metadata:", yaml);
+
+            var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(_workDir);
+            var loaded = Assert.Single(descs);
+            Assert.Equal("Renamed port subsystem", loaded.Description);
+            Assert.Equal(new[] { "Cmd" }, loaded.InputPorts);
+            Assert.Equal(new[] { "Out" }, loaded.OutputPorts);
+            Assert.Contains(loaded.Parameters, p => p.Name == "gain");
+            Assert.Contains(loaded.PortMetadataList,
+                m => m.Direction == "input" && m.Name == "Cmd" && m.Unit == "V" && m.Description == "Command signal");
+            Assert.Contains(loaded.PortMetadataList,
+                m => m.Direction == "output" && m.Name == "Out" && m.Unit == "A" && m.Description == "Output current");
+        }
+
+        [Fact(DisplayName = "P2: duplicate external port name is rejected")]
+        public void P2_DuplicateExternalPort_Rejected()
+        {
+            var proj = Path.Combine(_workDir, "p2_dup.psbproj");
+            WritePsbproj(proj, BuildProject(
+                name: "P2Dup", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "input" }, new[] { "output" }),
+                    Component("G2", "Gain", new[] { "input" }, new[] { "output" }),
+                },
+                connections: new JsonArray()));
+
+            var outDir = Path.Combine(_workDir, "p2_dup_out");
+            var dupMappings = new List<SubsystemExporter.SubsystemPortSpec>
+            {
+                new SubsystemExporter.SubsystemPortSpec { Direction = "input", InternalPort = "G1.input", ExternalPort = "Same" },
+                new SubsystemExporter.SubsystemPortSpec { Direction = "input", InternalPort = "G2.input", ExternalPort = "Same" },
+            };
+
+            Assert.ThrowsAny<Exception>(() =>
+                SubsystemExporter.Export(proj, "P2DupSub", outDir, portMappings: dupMappings));
+        }
+
+
+        // =====================================================================
+        // Phase 3 — Versioning, source_project.psbproj, metadata & restore
+        // =====================================================================
+        [Fact(DisplayName = "P3: versioning, saved metadata & rollback roundtrip")]
+        public void P3_VersioningAndSourceRoundtrip_Works()
+        {
+            var proj1 = Path.Combine(_workDir, "p3_v1.psbproj");
+            WritePsbproj(proj1, BuildProject(
+                name: "P3", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("Gain1", "Gain",
+                        inputs:  new[] { "input" },
+                        outputs: new[] { "output" },
+                        parameters: new Dictionary<string, object> { ["gain"] = 2.5 }),
+                },
+                connections: new JsonArray()));
+
+            var subRoot = Path.Combine(_workDir, "user_components", "P3Sub");
+            SubsystemExporter.Export(proj1, "P3Sub", subRoot,
+                description: "First version", changelog: "Initial");
+
+            Assert.True(File.Exists(Path.Combine(subRoot, "source_project.psbproj")));
+            Assert.True(File.Exists(Path.Combine(subRoot, "port_map.json")));
+
+            var descs1 = SubsystemComponentScanner.LoadSubsystemDescriptors(_workDir);
+            Assert.Equal("1.0.0", Assert.Single(descs1).Version);
+
+            var proj2 = Path.Combine(_workDir, "p3_v2.psbproj");
+            WritePsbproj(proj2, BuildProject(
+                name: "P3", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("Gain1", "Gain",
+                        inputs:  new[] { "input" },
+                        outputs: new[] { "output" },
+                        parameters: new Dictionary<string, object> { ["gain"] = 5.5 }),
+                },
+                connections: new JsonArray()));
+
+            SubsystemExporter.Export(proj2, "P3Sub", subRoot,
+                description: "Second version", changelog: "Tuned gain");
+
+            var meta2 = SubsystemExporter.LoadSavedMetadata(subRoot);
+            Assert.Equal("1.0.1", meta2.Version);
+            Assert.Equal(2, meta2.History.Count);
+            Assert.Contains(meta2.History, h => h.Version == "1.0.0" && h.HasSnapshot);
+
+            SubsystemExporter.RestoreVersion(subRoot, "1.0.0");
+            var descsRestored = SubsystemComponentScanner.LoadSubsystemDescriptors(_workDir);
+            Assert.Equal("1.0.0", Assert.Single(descsRestored).Version);
+        }
+
+
+        // =====================================================================
+        // Q13 — Nested hierarchical subsystem export & scanner load
+        // =====================================================================
+        [Fact(DisplayName = "Q13: hierarchical subsystem exports user_components import & dependencies")]
+        public void Q13_NestedSubsystem_ExportsAndLoads()
+        {
+            var ucDir = Path.Combine(_workDir, "user_components");
+            var childProj = Path.Combine(_workDir, "q13_child.psbproj");
+            WritePsbproj(childProj, BuildProject(
+                name: "Child", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "input" }, new[] { "output" },
+                        parameters: new Dictionary<string, object> { ["gain"] = 2.5 }),
+                },
+                connections: new JsonArray()));
+            SubsystemExporter.Export(childProj, "ChildUnit", Path.Combine(ucDir, "ChildUnit"));
+
+            var parentComp = new JsonObject
+            {
+                ["instanceName"] = "U1",
+                ["descriptor"] = new JsonObject
+                {
+                    ["Name"] = "ChildUnit",
+                    ["Type"] = "Subsystem",
+                    ["Category"] = "Subsystem",
+                    ["Parameters"] = new JsonArray(),
+                    ["InputPorts"] = new JsonArray { "G1.input" },
+                    ["OutputPorts"] = new JsonArray { "G1.output" },
+                },
+                ["parameters"] = new JsonObject(),
+                ["location"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+            };
+
+            var parentProj = Path.Combine(_workDir, "q13_parent.psbproj");
+            WritePsbproj(parentProj, BuildProject(
+                name: "Parent", tEnd: 5.0,
+                components: new JsonArray { parentComp },
+                connections: new JsonArray()));
+
+            var parentDir = Path.Combine(ucDir, "ParentSys");
+            SubsystemExporter.Export(parentProj, "ParentSys", parentDir);
+
+            var py = File.ReadAllText(Path.Combine(parentDir, "subsystem.py"));
+            Assert.Contains("from user_components.ChildUnit.subsystem import ChildUnit", py);
+
+            var meta = SubsystemExporter.LoadSavedMetadata(parentDir);
+            Assert.Contains("ChildUnit", meta.Dependencies);
+        }
+
+        // =====================================================================
+        // Q14 — Save/reload & .psbsubsystem distribution package roundtrip
+        // =====================================================================
+        [Fact(DisplayName = "Q14: .psbsubsystem package bundles dependencies & imports cleanly")]
+        public void Q14_SaveReloadAndPackageRoundtrip_Works()
+        {
+            var srcUc = Path.Combine(_workDir, "src_pkg", "user_components");
+            var childProj = Path.Combine(_workDir, "q14_child.psbproj");
+            WritePsbproj(childProj, BuildProject(
+                name: "C", tEnd: 5.0,
+                components: new JsonArray
+                {
+                    Component("G1", "Gain", new[] { "input" }, new[] { "output" }),
+                },
+                connections: new JsonArray()));
+            SubsystemExporter.Export(childProj, "SubLeaf", Path.Combine(srcUc, "SubLeaf"));
+
+            var parentComp = new JsonObject
+            {
+                ["instanceName"] = "Leaf1",
+                ["descriptor"] = new JsonObject
+                {
+                    ["Name"] = "SubLeaf",
+                    ["Type"] = "Subsystem",
+                    ["Category"] = "Subsystem",
+                    ["Parameters"] = new JsonArray(),
+                    ["InputPorts"] = new JsonArray { "G1.input" },
+                    ["OutputPorts"] = new JsonArray { "G1.output" },
+                },
+                ["parameters"] = new JsonObject(),
+                ["location"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+            };
+            var parentProj = Path.Combine(_workDir, "q14_parent.psbproj");
+            WritePsbproj(parentProj, BuildProject(
+                name: "P", tEnd: 5.0,
+                components: new JsonArray { parentComp },
+                connections: new JsonArray()));
+            SubsystemExporter.Export(parentProj, "SubTop", Path.Combine(srcUc, "SubTop"));
+
+            var pkgPath = Path.Combine(_workDir, "dist", "SubTop.psbsubsystem");
+            SubsystemExporter.ExportPackage("SubTop", pkgPath, srcUc);
+            Assert.True(File.Exists(pkgPath));
+
+            var dstRoot = Path.Combine(_workDir, "dst_pkg");
+            var dstUc = Path.Combine(dstRoot, "user_components");
+            SubsystemExporter.ImportPackage(pkgPath, dstUc);
+
+            var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(dstRoot);
+            Assert.Contains(descs, d => d.Name == "SubTop");
+            Assert.Contains(descs, d => d.Name == "SubLeaf");
         }
 
         // =====================================================================

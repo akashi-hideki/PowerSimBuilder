@@ -1,0 +1,121 @@
+# PowerSimBuilder Detailed Design Specification (v1.15.0)
+
+> **Target Version**: PowerSimBuilder v1.15.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
+> **Related Manuals**: [User Manual (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [Architecture Overview](ARCHITECTURE.md)
+
+---
+
+## 1. System Overview & Design Principles
+
+PowerSimBuilder is a closed-loop hardware/software co-simulation companion for [StaTable](https://github.com/akashi-hideki/StaTable). It bridges three domains:
+1. **Discrete Control Logic**: 7-layer state machine controllers imported from StaTable XML (`*_powersim.py`), augmented with user-editable Role Functions inside `# STABLE_USER_CODE_START..END`.
+2. **Physical Plant Dynamics**: Standard Python plant blocks (`python_runtime.components`), Co-Simulation FMUs (`PhysicsConnectionDialog`), and recorded MCU UART logs (`.psblog`).
+3. **Reusable Hierarchical Subsystems**: Canvas circuits compiled into parameterized Python components under `user_components/<Name>/` and distributed via `.psbsubsystem` packages.
+
+Design constraints enforced across the codebase:
+- **Single Source of Truth**: StaTable XML defines layer state tables, events, `SystemVariables`, and Role Function declarations; non-XML Role Function bodies stay cleanly fenced inside `# STABLE_USER_CODE_START:<Layer>.<Func>` .. `# STABLE_USER_CODE_END:<Layer>.<Func>`.
+- **Zero Destructive Overwrites**: Temporary conversions (C-to-Python or heuristic) default to reviewing in `RoleTempPreviewForm` (`apply_default=False` for `c_stub`, `missing_in_c`, and already-implemented `protected` Python functions).
+- **Atomic Staging & Validation**: Python code generators and exporters validate identifiers (excluding Python keywords) and syntax (`ast.parse`) in staging directories before touching target files.
+
+---
+
+## 2. Layered Software Architecture
+
+| Layer | Directory / Assembly | Key Types / Files | Responsibilities |
+|---|---|---|---|
+| **Desktop UI** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | Visual schematic editing, palette management, `.psbproj` persistence, dirty-state (`IsModified`) tracking |
+| **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm` | Scintilla5 Python editing, physics FMU binding, subsystem interface wizard, StaTable Role Function authoring & temp review UI |
+| **StaTable Bridge** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML ingestion, NCalc condition/action translation, I/O port selection, `*_powersim.py` synthesis |
+| **Parts & Packaging** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | C#–Python CLI bridges for subsystem export/import/scanning and `.psblog` ingestion |
+| **Simulation Engine** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | Builds `demo_main.py`, executes simulations (`MPLBACKEND=Agg`), parses UART signal logs |
+| **CLI Tools & AI** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | Standalone compilers, C scanner/converter, sandbox runner, Gemini API integrations, regression verification |
+
+---
+
+## 3. StaTable Integration & Non-XML Role Function Assistant (Phases 1–3)
+
+Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Role Function metadata (`name`, `namespace`, `title`, `description`) without storing C/Python function bodies, PowerSimBuilder provides a dedicated three-phase authoring and C-migration subsystem around `tools/role_function_assistant.py`, `RoleFunctionAssistantForm`, and `RoleTempPreviewForm`.
+
+### 3.1 Controller Contract & Preservation Boundaries
+- `StaTableCodeGenerator.GenerateToFile()` preserves existing implementations inside `# STABLE_USER_CODE_START:<Layer>.<Func>` .. `# STABLE_USER_CODE_END` when regenerating from an updated XML.
+- `PythonEditorForm` exposes **`Assist Role...`** (`btnRoleAssistant`), context menu **`Assist Role Function...`**, and left-panel **`+Import C`** (`EditPanel.ImportCRequested` -> `HandleImportCRequested()`) whenever `# STABLE_USER_CODE_START` markers exist.
+
+### 3.2 Phase 1 — Source Relocation Resolution & C Stub Detection
+1. **Multi-Stage Discovery (`discover_xml_path_info`, `discover_c_sources`)**:
+   - Handles moved/relocated project trees where docstring `Source file:` or cached C directories no longer exist at the original path.
+   - Search order for XML: `--xml` override -> recorded path (`status="found"`) -> `.psbrole_paths.json` cache -> bounded relative search (`code_file` parents, `tests/data/scenarios/`, `examples/`, sibling `StaTable*/samples/` -> `status="relocated"`).
+   - Search order for C/H sources: `--c-dir` / `--c-file` -> saved `c_dirs` -> `xml` sibling (`src/`, `role/`, `include/`, `common/`) -> `code_file` local C directories, skipping build/temp folders (`bin`, `obj`, `.git`, `tmp`, etc.).
+   - Explicit user re-selection via **[Locate XML...]** / **[Locate C Folder...]** passes `--save-paths` to persist paths in `.psbrole_paths.json` keyed per controller file stem.
+2. **C Function Extraction & Stub Classification (`extract_c_functions_from_file`, `classify_c_body`)**:
+   - Uses brace-balanced C scanning (`_extract_balanced_brace_block`) ignoring comments and string literals, supporting `/* STABLE_USER_CODE_START:Layer.Func */` blocks, C function definitions (`int F_xxx(...) { ... }`, `int Layer_xxx(...) { ... }`), and `.h` prototypes.
+   - Classifies every entry cleanly:
+     - `c_implemented`: non-trivial C statements found (eligible for conversion).
+     - `c_stub`: header prototype only (`is_prototype=True`), empty `{ }`, only `return 0;`/`return;`/`return true|false;`, or only `(void)ctx;` / `UNUSED(...)` / `TODO` comments.
+     - `missing_in_c`: declared in `*_powersim.py` / XML, not found in scanned C sources.
+   - Exposed via `--scan-c` JSON and visualized in `RoleFunctionAssistantForm`'s Source Status Bar and `C` column (`c_impl` / `c_stub` / `missing`).
+
+### 3.3 Phase 2 — Selectable Temporary Conversion Review Window
+- Controlled by checkbox **`Temp Window on Auto-Convert`** (`_chkUseTempWindow`, default `true`) in `RoleFunctionAssistantForm`, plus explicit **`Temp Window...`** (`btnOpenTempSingle`) for single-item inspection.
+- CLI command `--batch-convert-c` outputs staged `TempConversionItem` descriptors with strict protection flags:
+  - `c_convert` (`apply_default=true`): `c_status == "c_implemented"`, `syntax_ok == true`, and Python side is currently a stub.
+  - `c_protected` (`apply_default=false`): Python body already implemented (`protected=true`); never overwritten automatically unless `--include-protected` or manually checked by the user.
+  - `c_stub_skipped` / `missing_in_c` (`apply_default=false`): skipped by default (optional `--fallback-heuristic` supplies offline drafts still marked unchecked for review).
+- `RoleTempPreviewForm` presents:
+  - Left checkable `ListView` (`Apply | Function | Layer | Source | Py`) + **`Check Safe Defaults`** / **`Uncheck All`**.
+  - Top/bottom horizontal split showing **Original C / Existing Python** (read-only) vs **Temporary Converted Python** (editable with `ast.parse` validation via `--validate-batch`).
+  - **`Save Temp .py...`** (`BuildTempPyFileText` / `--write-temp`, escaping backslashes in headers cleanly) to export a syntax-valid standalone preview script without mutating the editor.
+  - **`Apply Checked (N)`** to commit only checked, syntax-valid bodies back into `PythonEditorForm`.
+
+### 3.4 Phase 3 — Enhanced C-to-Python, Context, Sandbox Test & `.psbrole.json` Packs
+- **Enhanced C Converter (`convert_c_snippet_to_python`)**:
+  - Strips C type casts (`(uint8_t)`, `(float)`, etc.) and integer literal suffixes (`100U`, `0UL`).
+  - Converts recursive/parenthesized C ternaries (`cond ? a : b` -> `(a if cond else b)`), `MIN`/`MAX`/`ABS`/`CLAMP`, `ctx->data.x++`/`--`, compound arithmetic/bitwise ops (`+=`, `-=`, `*=`, `/=`, `&=`, `|=`), and annotates unsupported control blocks (`for`, `switch`, preprocessor lines) with `# [C-REVIEW]`.
+- **Rich XML Context & Navigation**:
+  - `parse_xml_metadata()` indexes `<GlobalDefinitions><SystemVariables>` (`type`, `unit`, `default_value`, `description` in `var_meta`) and per-function caller transitions (`called_by`).
+  - `RoleFunctionAssistantForm` provides keyword search (`_txtSearchRole`), layer dropdown (`_cmbLayerFilter`), completion counter (`Py Impl` / `C Impl`), `Called by:` summary, and variable type/unit inspection on global selection.
+- **Single-Function Sandbox Test (`--test-func`, `Test Body`)**:
+  - `test_role_function_body()` executes an isolated `_SandboxController` initialized with `GLOBAL_VARIABLES` defaults + user `k=v` overrides (`_txtTestInputs`), reporting syntax/runtime status, `return_value`, `changed_globals` (`before -> after`), and AST-detected `undefined_globals` typos. Available in both `RoleFunctionAssistantForm` and `RoleTempPreviewForm`.
+- **Portable Role Packs (`.psbrole.json`)**:
+  - `--export-pack` saves all `implemented` Role Function bodies in `"psbrole/v1"` JSON; `--import-pack` stages them into `RoleTempPreviewForm` while protecting existing implementations.
+
+---
+
+## 4. Reusable & Hierarchical Subsystems (Phases 1–4)
+
+| Capability | Components Involved | Design Contract |
+|---|---|---|
+| **Parameter Externalization & Disambiguation** | `export_subsystem.py`, `PythonSimulationMainBuilder.cs` | Internal parameters are promoted to `self.parameters`; duplicate names across instances are disambiguated as `<Instance>.<Param>` and synchronized into internal components before every `update()` step. |
+| **Port Mapping & Metadata** | `RegisterSubsystemDialog.cs`, `SubsystemExporter.cs`, `export_subsystem.py` (`--inspect-ports`, `--port-map`), `SubsystemComponentScanner.cs` | Internal `Instance.Port` signals map to custom external port names (`External Port`), units, and descriptions serialized into `subsystem.yaml` (`port_metadata`) and displayed in palette/canvas tooltips. |
+| **Safety, Atomic Export & Dirty-State Protection** | `export_subsystem.py`, `RegisterSubsystemDialog.cs`, `MainForm.cs` | Rejects invalid identifiers and Python `keyword.kwlist` names; emits warnings on algebraic cycles in topological sort; validates output via `ast.parse` in a staging directory before replacing target folder; temporary `.psbproj` save during registration preserves `DesignCanvas.IsModified` and refreshes existing palette entries cleanly. |
+| **Internal Editing & Versioning** | `export_subsystem.py` (`--version`, `--bump`, `--changelog`, `--restore-version`), `ComponentPalette.cs`, `DesignCanvas.cs` | Persists `source_project.psbproj`, `port_map.json`, `versions/vX.Y.Z/`, and `version_history` in `subsystem.yaml`; supports `Open Internal...`, `Re-register Subsystem...`, and `Version History...`. |
+| **Hierarchical Nesting & `.psbsubsystem` Sharing** | `export_subsystem.py`, `package_subsystem.py`, `SubsystemLibraryForm`, `PythonSimulationMainBuilder.cs` | Child subsystems import via `from user_components.<Name>.subsystem import <Name>` with direct and transitive cycle rejection and recorded `dependencies` in `subsystem.yaml`. `tools/package_subsystem.py` exports `.psbsubsystem` ZIP packages bundling transitive `dependencies/` and imports them cleanly into target projects. |
+| **Optional AI Assist** | `tools/gemini_subsystem_assistant.py`, `tools/role_function_assistant.py` | Uses `google-genai` Interactions API (`model="gemini-4-hydrogen"`, structured JSON schema, `store=False`) when `GEMINI_API_KEY` is configured; gracefully falls back to offline heuristics when unavailable. |
+
+---
+
+## 5. Simulation Generation, Physics FMU & Signal Log Flows
+
+1. **Simulation Codegen (`PythonSimulationMainBuilder`)**:
+   - Generates `demo_main.py` instantiating components, subsystems (`user_components.<Name>.subsystem`), and StaTable `ControllerBox` (`input_globals` / `output_globals`).
+   - Resolves dotted subsystem port names safely without naive `.split('.')` corruption on external/internal port mappings.
+   - Auto-repairs relocated `generated_path` references on `.psbproj` load.
+2. **Process Execution (`PythonExecutor`)**:
+   - Forces `MPLBACKEND=Agg` so matplotlib renders `simulation_signals.png` non-interactively without blocking tests or UI threads.
+3. **Physics FMUs (`ComponentEdit/PhysicsConnectionDialog.cs`, `PythonEditorForm.Physics.cs`)**:
+   - Parses Co-Simulation FMUs (`model.yaml`, inputs/outputs/parameters), assists port/bus mapping with suffix-aware AutoSuggest, and inserts `# === physics: ... ===` blocks into `__init__` and `update()`.
+4. **Hardware Signal Logs (`SimulationGenerate/PsblogParser.cs`, `parts/PsblogImportForm.cs`)**:
+   - Reads `psblog/v1` UART logs, classifies signal shapes (`constant`, `ramp`, `step`, `exponential`, `pwm`, `digital`), and instantiates `RecordedSignal` blocks on canvas for side-by-side comparison.
+
+---
+
+## 6. Cross-Cutting Engineering & Testing Architecture
+
+- **Localization (`Resources/i18n/en.json`, `Resources/i18n/zh.json`)**: All UI strings resolve via `I18n.T(key)`; dialogs guard missing-key brackets (`[...]`) with English defaults.
+- **WinForms & Build Safeguards**:
+  - `tools/check_known_traps.py` guards **Trap #81** (duplicate non-partial test classes in `PowerSimBuilder.Tests/`) and **Trap #82** (nested `<ItemGroup>` in `.csproj`).
+  - Forms using `SplitContainer` assign an explicit initial `Size` before `SplitterDistance` and re-apply `SplitterDistance` on `Shown` to prevent WinForms from clamping `Panel1` to `125px`.
+  - `#nullable` is disabled at project level (`<Nullable>disable</Nullable>`); new WinForms classes avoid `#nullable` annotations (`CS8632`).
+- **Automated Test Layout**:
+  - `PowerSimBuilder.Tests/` (`.NET 10` xUnit unit tests, `parallelizeAssembly=false`)
+  - `tests/PowerSimBuilder.UITests/` (FlaUI UIA3 GUI E2E + `ManualScreenshotTests` capturing `01`–`19` using non-blocking Win32 `BM_CLICK` on modal triggers)
+  - `tests/test_subsystem_export_qa.py`, `tests/test_subsystem_quantitative_eval.py`, `tests/test_role_function_assistant.py`, and `tests/python/` (`pytest` suites with explicit `sys.modules['user_components*']` cache isolation across temp test directories).

@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-599%20C%23%20%2B%20457%20Py%20%2B%2016%20E2E%20%2B%2030%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-786%20C%23%20%2B%2065%20Sub%2FRole%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -24,6 +24,27 @@
   <sub>Main window · Python editor · Demo project canvas</sub>
 </p>
 <!-- SCREENSHOT GALLERY END -->
+
+## What's New in v1.15.0
+
+- **Hierarchical & Parameterized Subsystems (Phases 1–4)**:
+  Externalized `self.parameters`, boundary port renaming & units (`subsystem.yaml`), `Open Internal...` / `Re-register Subsystem...` / `Version History...`, nested `user_components.<Name>.subsystem` imports with cycle guards, `.psbsubsystem` sharing packages via **Subsystem Library**, optional Gemini AI descriptions, and a 10-pattern quantitative scorecard (`tests/test_subsystem_quantitative_eval.py`).
+- **StaTable Role Function Authoring Assistant (Phases 1–3)**:
+  Interactive `Assist Role...` / `+Import C` workflow with relocated/missing XML & C source recovery (`.psbrole_paths.json`), C stub vs implementation detection (`c_stub` / `c_implemented` / `missing_in_c`) preventing stub overwrites, selectable **Temporary Conversion Review Window** (`RoleTempPreviewForm`), enhanced C-to-Python conversion (casts, ternaries, `CLAMP`, `++/--`), XML caller & `<SystemVariables>` context, single-function sandbox `Test Body`, `.psbrole.json` packs, and an 8-pattern quantitative scorecard (`tests/test_role_function_quant_eval.py`).
+- **Full EN/ZH User Manuals & Detailed Design Docs**:
+  Illustrated 9-step StaTable evaluation tutorials ([English](docs/MANUAL_STATABLE_MCU_EVALUATION.en.md) · [中文](docs/MANUAL_STATABLE_MCU_EVALUATION.zh.md), 19 screenshots) and Detailed Design specifications ([English](docs/DETAILED_DESIGN.en.md) · [中文](docs/DETAILED_DESIGN.zh.md)).
+
+<p align="center">
+  <img src="docs/screenshots/manual/08_manual_subsystem_library.png"
+       alt="Subsystem Library" width="32%" />
+  <img src="docs/screenshots/manual/18_role_function_assistant.png"
+       alt="Role Function Assistant" width="32%" />
+  <img src="docs/screenshots/manual/19_role_temp_preview_window.png"
+       alt="Temporary Conversion Review Window" width="32%" />
+</p>
+<p align="center">
+  <sub>Subsystem Library · Role Function Assistant · Temporary Conversion Review Window</sub>
+</p>
 
 ## Try it (5 minutes)
 
@@ -48,7 +69,7 @@ File -> Open -> `examples\demos\oven_control_statable.psbproj` -> Create Simulat
 
 text
 
-Expected: all sections exit=0 OK (599 C# + 16 E2E + 29 RoleSnippet + 460 Python).
+Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `65 passed` across subsystem/role QA & quantitative scorecards.
 
 ## Demos
 
@@ -600,7 +621,9 @@ Both tools are intentionally separate so that:
 | Document | Description |
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | First-project walkthrough |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Internal design (Canvas, generators) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview (v1.15.0 layers & modules) |
+| [docs/DETAILED_DESIGN.en.md](docs/DETAILED_DESIGN.en.md) | Detailed design specification (English, v1.15.0) |
+| [docs/DETAILED_DESIGN.zh.md](docs/DETAILED_DESIGN.zh.md) | 详细设计说明书 (中文, v1.15.0) |
 | [docs/PUBLICATION_AUDIT.md](docs/PUBLICATION_AUDIT.md) | Release readiness + roadmap |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [HANDOFF_STATABLE.md](HANDOFF_STATABLE.md) | Session-by-session development log |
@@ -613,6 +636,8 @@ Both tools are intentionally separate so that:
 | [docs/TUTORIAL_STATABLE_DEMO.ja.md](docs/TUTORIAL_STATABLE_DEMO.ja.md) | StaTable XML → PSB demo tutorial (日本語) |
 | [docs/TUTORIAL_STATABLE_DEMO.en.md](docs/TUTORIAL_STATABLE_DEMO.en.md) | StaTable XML → PSB demo tutorial (English) |
 | [docs/TUTORIAL_STATABLE_DEMO.zh.md](docs/TUTORIAL_STATABLE_DEMO.zh.md) | StaTable XML → PSB demo tutorial (中文) |
+| [docs/MANUAL_STATABLE_MCU_EVALUATION.en.md](docs/MANUAL_STATABLE_MCU_EVALUATION.en.md) | Full user manual & StaTable MCU evaluation tutorial (English, 19 screenshots) |
+| [docs/MANUAL_STATABLE_MCU_EVALUATION.zh.md](docs/MANUAL_STATABLE_MCU_EVALUATION.zh.md) | 全功能手册与 StaTable 单片机软件评估教程 (中文, 19 张截图) |
 | [docs/FMU_CATALOG_GUIDE.md](docs/FMU_CATALOG_GUIDE.md) | FMU catalog + import workflow (v1.11.0) |
 | [docs/PHYSICS_MODEL_INTEGRATION.md](docs/PHYSICS_MODEL_INTEGRATION.md) | Physics model (FMU) integration guide |
 
@@ -643,7 +668,7 @@ dotnet build -c Debug
 dotnet test PowerSimBuilder.Tests\PowerSimBuilder.Tests.csproj --no-build
 ```
 
-Expected: **599 test cases pass** (2 skipped; `[Theory]+[InlineData]` expanded).
+Expected: **786 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
 
 ### CI
 
@@ -657,7 +682,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 
 ## Development Notes (Handoff)
 
-- **Current state**: v1.11.0 released (GitHub FMU catalog browsing, Plot improvements, ControllerBox Port Selection carried from v1.10.2).
+- **Current state**: **v1.15.0** (Hierarchical & Parameterized Subsystems Phases 1–4, StaTable Role Function Assistant Phases 1–3, EN/ZH Manuals & Detailed Design Docs, Quantitative Scorecards).
 - **Physics tests**: 66 (all green; see `PowerSimBuilder.Tests/Physics*` and `FmuInfoReaderTests` / `ModelYamlTests`).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.

@@ -59,7 +59,29 @@ namespace PowerSimBuilder.ComponentEdit
             var result = new List<ComponentInfo>();
             if (!Directory.Exists(dir)) return result;
 
-            foreach (var file in Directory.GetFiles(dir, "*.py"))
+            // v1.15.0: collect files
+            //   - top-level *.py (existing behavior: user_components/*.py)
+            //   - recursive "subsystem.py" (new: user_components/<Name>/subsystem.py)
+            //   Only files named exactly "subsystem.py" are added from subdirs,
+            //   so demo_main.py / temp_*.py / helpers.py in subdirs are NOT picked up.
+            var files = new List<string>(Directory.GetFiles(dir, "*.py"));
+            if (kind == ComponentSourceKind.Override)
+            {
+                try
+                {
+                    foreach (var subDir in Directory.GetDirectories(dir))
+                    {
+                        var dirName = Path.GetFileName(subDir);
+                        if (string.IsNullOrEmpty(dirName) || dirName.StartsWith(".")) continue;
+                        var sub = Path.Combine(subDir, "subsystem.py");
+                        if (File.Exists(sub) && !files.Contains(sub)) files.Add(sub);
+                    }
+                }
+                catch (IOException) { /* ignore: transient FS errors */ }
+                catch (UnauthorizedAccessException) { /* ignore */ }
+            }
+
+            foreach (var file in files)
             {
                 var fileName = Path.GetFileNameWithoutExtension(file);
                 if (fileName.StartsWith("_")) continue;

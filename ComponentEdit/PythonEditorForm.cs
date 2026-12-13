@@ -31,6 +31,8 @@ namespace PowerSimBuilder
         private ToolStripMenuItem menuItemComment;
         private ToolStripMenuItem menuItemRegisterSnippet;
         private ToolStripMenuItem menuItemRoleSnippets;
+        private ToolStripMenuItem menuItemRoleAssistant;
+        private Button btnRoleAssistant;
         private PythonExecutor _executor;
         private System.Windows.Forms.Timer _debounceTimer;
         
@@ -123,6 +125,7 @@ namespace PowerSimBuilder
             if (lblSimTime != null) lblSimTime.Visible = enableRunButtons;
             if (numSimTime != null) numSimTime.Visible = enableRunButtons;
             btnRegisterSnippet.Visible = false; // set by UpdateRegisterSnippetAvailability
+            EnsureRoleAssistantButton();
             
             // Re-apply button visibility after the form is fully shown.
             // Fixes first-launch layout race (buttons hidden until language switch).
@@ -181,8 +184,7 @@ namespace PowerSimBuilder
             editPanel.OverrideRequested += (s, info) => CreateOverride(info);
             editPanel.AdapterRequested += (s, e) =>
                 AppServices.MessageBox.ShowInfo(this, I18n.T("EditPanel.MsgAdapterNotReady"), I18n.T("Common.MsgTitleInfo"));
-            editPanel.ImportCRequested += (s, e) =>
-                AppServices.MessageBox.ShowInfo(this, I18n.T("EditPanel.MsgImportCNotReady"), I18n.T("Common.MsgTitleInfo"));
+            editPanel.ImportCRequested += (s, e) => HandleImportCRequested();
             
             // [PHYSICS_PATCH] 物理モデル削除イベントの購読
             editPanel.PhysicsModelRemoveRequested += OnPhysicsModelRemoveRequested;   
@@ -373,6 +375,9 @@ public void RefreshEditPanel()
             menuItemRegisterSnippet = new ToolStripMenuItem(I18n.T("PythonEditor.MenuRegisterSnippet")) { Name = "menuItemRegisterSnippet" };
             menuItemRegisterSnippet.Click += (s, e) => ShowRegisterSnippetDialog();
             contextMenu.Items.Add(menuItemRegisterSnippet);
+            menuItemRoleAssistant = new ToolStripMenuItem(I18n.T("PythonEditor.MenuRoleAssistant")) { Name = "menuItemRoleAssistant" };
+            menuItemRoleAssistant.Click += (s, e) => ShowRoleAssistantDialog();
+            contextMenu.Items.Add(menuItemRoleAssistant);
             textEditor.ContextMenuStrip = contextMenu;
         }
         
@@ -593,6 +598,52 @@ public void RefreshEditPanel()
         internal bool Test_BtnRegisterSnippetVisible => _registerSnippetAvailable;
         internal bool Test_MenuItemRegisterSnippetVisible => _registerSnippetAvailable;
         internal bool Test_MenuItemRoleSnippetsVisible => _registerSnippetAvailable;
+        internal bool Test_BtnRoleAssistantVisible => btnRoleAssistant != null && _registerSnippetAvailable;
+        internal void Test_ShowRoleAssistantDialog() => ShowRoleAssistantDialog();
+
+        private void HandleImportCRequested()
+        {
+            var parsed = RoleFunctionAssistantForm.ParseRoleFunctionsFromSource(textEditor?.Text ?? "");
+            if (parsed.functions.Count == 0)
+            {
+                AppServices.MessageBox.ShowInfo(
+                    this,
+                    I18n.T("EditPanel.MsgImportCRequiresStaTable"),
+                    I18n.T("Common.MsgTitleInfo"));
+                return;
+            }
+            ShowRoleAssistantDialog(promptImportC: true);
+        }
+
+        private void EnsureRoleAssistantButton()
+        {
+            if (panelTop == null || btnRoleAssistant != null) return;
+            btnRoleAssistant = new Button
+            {
+                Name = "btnRoleAssistant",
+                AccessibleName = "btnRoleAssistant",
+                Text = I18n.T("PythonEditor.BtnRoleAssistant"),
+                Size = new System.Drawing.Size(124, 24),
+                Location = new System.Drawing.Point(Math.Max(540, panelTop.ClientSize.Width - 134), 8),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                UseVisualStyleBackColor = true,
+                Visible = false,
+            };
+            btnRoleAssistant.Click += (s, e) => ShowRoleAssistantDialog();
+            panelTop.Controls.Add(btnRoleAssistant);
+        }
+
+        private void ShowRoleAssistantDialog(bool promptImportC = false)
+        {
+            var (layer, func) = DetectRoleFunctionAtCaret();
+            using var dlg = new RoleFunctionAssistantForm(() => textEditor?.Text ?? "", _filePath ?? "", layer ?? "", func ?? "", promptImportC);
+            dlg.ApplyBodyRequested += (targetLayer, targetFunc, body) =>
+            {
+                InsertRoleSnippet(targetLayer, targetFunc, body);
+                RefreshEditPanel();
+            };
+            dlg.ShowDialog(this);
+        }
         
         private void ShowRoleSnippetsDialog()
         {
@@ -657,6 +708,13 @@ public void RefreshEditPanel()
                 menuItemRegisterSnippet.Visible = hasMarkers;
             if (menuItemRoleSnippets != null)
                 menuItemRoleSnippets.Visible = hasMarkers;
+            if (btnRoleAssistant != null)
+            {
+                btnRoleAssistant.Visible = hasMarkers;
+                if (hasMarkers) btnRoleAssistant.BringToFront();
+            }
+            if (menuItemRoleAssistant != null)
+                menuItemRoleAssistant.Visible = hasMarkers;
         }
         
         private void ShowRegisterSnippetDialog()
