@@ -152,6 +152,8 @@ def F_SetTopHeaterDuty(self):
 ```
 
 4. For reusable logic (thermistor scaling, duty clamping, overheat cutoffs, etc.), place the caret inside a function, click **Register Snippet**, and insert it into target layers/functions in other projects via **Role Snippets...**.
+5. **Free-Plan AI Prompt Assistance (`AI Prompt...`)**: See [Quick Tutorial: Editing Python with Free-Plan AI](TUTORIAL_AI_PROMPT_FREEPLAN.en.md).
+   - Click **`AI Prompt...`** on the top-right toolbar (Prompt Lang auto-matches active UI language `en` or `zh`). Double-click **Goal** (or click **`Edit...`**) for multi-line specs, copy to ChatGPT / Gemini / Claude Free Plans, then click **`Paste Clipboard & Extract`** so left pane **`2a`** keeps the raw reply while right pane **`2b`** previews only clean AST-verified Python lines to apply via **`Insert at Cursor (Line N)`** or **`Apply Role Block(s)`**.
 
 ![Role Snippets Dialog](screenshots/manual/13_role_snippets_dialog.png)
 
@@ -260,6 +262,9 @@ python tools\verify_pid.py
 # 3. Subsystem quantitative scorecard (10 patterns)
 python tests\test_subsystem_quantitative_eval.py --json tmp\quant_scorecard.json
 python -m pytest tests\test_subsystem_quantitative_eval.py -v -s
+
+# 3b. AI Prompt Assistant Free-Plan verification
+python -m pytest tests\test_ai_prompt_assistant.py -v
 
 # 4. Recapture all 19 manual screenshots (01..19) via FlaUI E2E tests
 .\tools\capture_manual_screenshots.ps1

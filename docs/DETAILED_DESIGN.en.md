@@ -1,6 +1,6 @@
-# PowerSimBuilder Detailed Design Specification (v1.15.0)
+# PowerSimBuilder Detailed Design Specification (v1.16.0)
 
-> **Target Version**: PowerSimBuilder v1.15.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
+> **Target Version**: PowerSimBuilder v1.16.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
 > **Related Manuals**: [User Manual (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [Architecture Overview](ARCHITECTURE.md)
 
 ---
@@ -24,11 +24,11 @@ Design constraints enforced across the codebase:
 | Layer | Directory / Assembly | Key Types / Files | Responsibilities |
 |---|---|---|---|
 | **Desktop UI** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | Visual schematic editing, palette management, `.psbproj` persistence, dirty-state (`IsModified`) tracking |
-| **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm` | Scintilla5 Python editing, physics FMU binding, subsystem interface wizard, StaTable Role Function authoring & temp review UI |
+| **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python editing, physics FMU binding, subsystem interface wizard, StaTable Role Function authoring & temp review UI |
 | **StaTable Bridge** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML ingestion, NCalc condition/action translation, I/O port selection, `*_powersim.py` synthesis |
 | **Parts & Packaging** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | C#–Python CLI bridges for subsystem export/import/scanning and `.psblog` ingestion |
 | **Simulation Engine** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | Builds `demo_main.py`, executes simulations (`MPLBACKEND=Agg`), parses UART signal logs |
-| **CLI Tools & AI** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | Standalone compilers, C scanner/converter, sandbox runner, Gemini API integrations, regression verification |
+| **CLI Tools & AI** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `ai_prompt_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | Standalone compilers, C scanner/converter, sandbox runner, Gemini API integrations, regression verification |
 
 ---
 
@@ -78,6 +78,11 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
 - **Portable Role Packs (`.psbrole.json`)**:
   - `--export-pack` saves all `implemented` Role Function bodies in `"psbrole/v1"` JSON; `--import-pack` stages them into `RoleTempPreviewForm` while protecting existing implementations.
 
+### 3.5 AI Prompt Assistant (`AiPromptAssistantForm`, `tools/ai_prompt_assistant.py` — v1.16.0)
+- **Free-Plan Hybrid Workflow**: Supports zero-cost browser AI Free Plans (Gemini, ChatGPT, Claude) via clipboard copy/open helpers AND optional `GEMINI_API_KEY` direct execution with automatic rate-limit/missing-key fallback.
+- **Context Slimming & Auto Language**: Automatically selects `en` / `zh` from `I18n.CurrentLanguage`, slims files >120 lines to headers + ports/globals + caret window, attaches the last `PythonExecutor` `stderr` traceback (`debug_error`), and includes a 1-line Goal summary / double-click multi-line Goal modal (`Ctrl+Enter` confirm).
+- **Side-by-Side Extraction (`2a` -> `2b`)**: Left pane stores the raw chat reply; right pane (`_txtExtracted`) displays clean Python lines extracted from `# STABLE_USER_CODE_START..END`, `# === PSB_APPLY_START..END ===`, or fenced blocks with `ast.parse` syntax checking and explicit Step 3 destination labels (`Insert at Cursor (Line N)` / `Apply Role Block(s)` / `Temp Review Window...`).
+
 ---
 
 ## 4. Reusable & Hierarchical Subsystems (Phases 1–4)
@@ -118,4 +123,4 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
 - **Automated Test Layout**:
   - `PowerSimBuilder.Tests/` (`.NET 10` xUnit unit tests, `parallelizeAssembly=false`)
   - `tests/PowerSimBuilder.UITests/` (FlaUI UIA3 GUI E2E + `ManualScreenshotTests` capturing `01`–`19` using non-blocking Win32 `BM_CLICK` on modal triggers)
-  - `tests/test_subsystem_export_qa.py`, `tests/test_subsystem_quantitative_eval.py`, `tests/test_role_function_assistant.py`, and `tests/python/` (`pytest` suites with explicit `sys.modules['user_components*']` cache isolation across temp test directories).
+  - `tests/test_subsystem_export_qa.py`, `tests/test_subsystem_quantitative_eval.py`, `tests/test_role_function_assistant.py`, `tests/test_ai_prompt_assistant.py`, `tests/test_role_function_quant_eval.py`, and `tests/python/` (`pytest` suites with explicit `sys.modules['user_components*']` cache isolation across temp test directories).

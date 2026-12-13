@@ -152,6 +152,8 @@ def F_SetTopHeaterDuty(self):
 ```
 
 4. 对于常用算法（热敏电阻换算、占空比限幅、过温保护等），将光标置于函数内部后点击工具栏 **Register Snippet** 注册，即可在其他工程中通过 **Role Snippets...** 指定目标层级与函数名复用插入。
+5. **免费版 AI 提示词助手 (`AI Prompt...`)**：详见 [快速教程：使用免费版 AI 辅助编辑 Python](TUTORIAL_AI_PROMPT_FREEPLAN.zh.md)。
+   - 点击右上角 **`AI Prompt...`**（提示语言自动跟随软件当前的 `en` / `zh` 模式）。可**双击目标框 (`编辑...`)** 输入多行需求并复制给 ChatGPT / Gemini / Claude 免费版，粘贴回复后左侧 **`2a`** 显示原文，右侧 **`2b`** 仅提取可执行的纯净 Python 代码并通过 `ast.parse` 校验，最后点击 **`插入到光标处（第 N 行）`** 或 **`应用角色函数块`**。
 
 ![Role Snippets 插入对话框](screenshots/manual/13_role_snippets_dialog.png)
 
@@ -260,6 +262,9 @@ python tools\verify_pid.py
 # 3. 子系统生成代码定量评估记分卡（10 种场景）
 python tests\test_subsystem_quantitative_eval.py --json tmp\quant_scorecard.json
 python -m pytest tests\test_subsystem_quantitative_eval.py -v -s
+
+# 3b. AI 提示词助手单元测试
+python -m pytest tests\test_ai_prompt_assistant.py -v
 
 # 4. 通过 FlaUI E2E 自动重拍全部 19 张手册截图 (01..19)
 .\tools\capture_manual_screenshots.ps1

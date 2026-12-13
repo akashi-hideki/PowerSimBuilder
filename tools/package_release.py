@@ -50,11 +50,14 @@ DOCS = [
     "DETAILED_DESIGN.zh.md",
     "MANUAL_STATABLE_MCU_EVALUATION.en.md",
     "MANUAL_STATABLE_MCU_EVALUATION.zh.md",
+    "TUTORIAL_AI_PROMPT_FREEPLAN.en.md",
+    "TUTORIAL_AI_PROMPT_FREEPLAN.zh.md",
 ]
 RUNTIME_TOOLS = [
     "export_subsystem.py",
     "package_subsystem.py",
     "role_function_assistant.py",
+    "ai_prompt_assistant.py",
     "gemini_subsystem_assistant.py",
 ]
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Internal architecture of PowerSimBuilder (**v1.15.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
+Internal architecture of PowerSimBuilder (**v1.16.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
 
 For module-level schemas, state flows, and API contracts, see the Detailed Design Documents:
 - [Detailed Design Document (English)](DETAILED_DESIGN.en.md)
@@ -16,7 +16,8 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 │                    SubsystemLibraryForm, ProjectArchive                    │
 │    ComponentEdit/  PythonEditorForm (+Physics), EditPanel,                 │
 │                    RegisterSubsystemDialog, PhysicsConnectionDialog,       │
-│                    RoleFunctionAssistantForm, RoleTempPreviewForm          │
+│                    RoleFunctionAssistantForm, RoleTempPreviewForm,
+│                    AiPromptAssistantForm          │
 └────────────────────────────────────┬───────────────────────────────────────┘
                                      │
          ┌───────────────────────────┼───────────────────────────┐
@@ -41,6 +42,7 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 │    tools/export_subsystem.py  Parameter/port/versioning subsystem compiler │
 │    tools/package_subsystem.py .psbsubsystem ZIP packager w/ transitive deps│
 │    tools/role_function_assistant.py  C-to-Py, source locator, sandbox test │
+│    tools/ai_prompt_assistant.py  Free-Plan prompt slimming & AST reply check│
 │    tools/gemini_subsystem_assistant.py Optional Gemini Interactions helper   │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -55,11 +57,12 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 | `tools/package_subsystem.py` / `SubsystemLibraryForm` | Package `.psbsubsystem` archives (with transitive `dependencies/`), import/place/edit subsystems |
 | `StaTableCodeGenerator` / `ControllerBoxDescriptorBuilder` | StaTable XML -> `*_powersim.py` preserving `# STABLE_USER_CODE_START..END` blocks |
 | `RoleFunctionAssistantForm` / `tools/role_function_assistant.py` | Relocated/missing XML & C source resolution (`.psbrole_paths.json`), C stub detection (`c_stub` vs `c_implemented`), C-to-Py conversion, single-function sandbox `--test-func`, `.psbrole.json` packs |
+| `AiPromptAssistantForm` / `tools/ai_prompt_assistant.py` | Free-Plan Web Chat / Gemini API hybrid prompt builder (auto-tracks `I18n.CurrentLanguage`, multi-line Goal modal, 2-pane `2a Raw -> 2b Extracted Python` `ast.parse` preview, last `stderr` capture) |
 | `RoleTempPreviewForm` | Selectable Temporary Conversion Review Window (diff, inline edit, `ast.parse` validation, `.py` export, selective apply) |
 | `PythonSimulationMainBuilder` / `PythonExecutor` | Builds `demo_main.py` (`user_components.<Name>.subsystem` + `input_globals`/`output_globals`), executes with `MPLBACKEND=Agg` |
 | `PsblogParser` / `PsblogImportForm` | Parses `psblog/v1` UART hardware logs, classifies waveforms, places `RecordedSignal` blocks |
 
-## Verification Scope (v1.15.0)
+## Verification Scope (v1.16.0)
 
 - **`tools/verify_all.ps1`**: Known traps (`check_known_traps.py`), Debug build, `.psbproj`/PID/`psblog` verifiers, FlaUI `PowerSimBuilder.UITests` (`51 passed, 1 skipped` + targeted E2E suites)
 - **Python Feature & Quantitative Suites**: `tests/test_subsystem_export_qa.py` + `tests/test_subsystem_quantitative_eval.py` + `tests/test_role_function_assistant.py` (`57 passed`), plus `tests/python/`

@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-786%20C%23%20%2B%2065%20Sub%2FRole%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-793%20C%23%20%2B%2075%20Sub%2FRole%2FAI%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -24,6 +24,12 @@
   <sub>Main window · Python editor · Demo project canvas</sub>
 </p>
 <!-- SCREENSHOT GALLERY END -->
+
+## What's New in v1.16.0
+
+- **Free-Plan AI Prompt Assistant in `PythonEditorForm`** ([Tutorial EN](docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md) · [教程 ZH](docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md)):
+  - Click **`AI Prompt...`** in any Python editor to copy compact, PowerSimBuilder-contract-aware prompts directly into **Gemini / ChatGPT / Claude Web Free Plans** (or call `GEMINI_API_KEY` Free Tier with automatic fallback).
+  - Auto-follows app language (`en` / `zh`), attaches the last `PythonExecutor` `stderr` traceback, provides a double-click multi-line **Goal** modal, and extracts pasted chat answers into a **2-pane (`2a Raw Reply | 2b Clean Python`)** `ast.parse` preview before **`Insert at Cursor (Line N)`** / **`Apply Role Block(s)`**.
 
 ## What's New in v1.15.0
 
@@ -69,7 +75,7 @@ File -> Open -> `examples\demos\oven_control_statable.psbproj` -> Create Simulat
 
 text
 
-Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `65 passed` across subsystem/role QA & quantitative scorecards.
+Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `75 passed` across subsystem, role, and AI prompt Python test suites.
 
 ## Demos
 
@@ -621,9 +627,11 @@ Both tools are intentionally separate so that:
 | Document | Description |
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | First-project walkthrough |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview (v1.15.0 layers & modules) |
-| [docs/DETAILED_DESIGN.en.md](docs/DETAILED_DESIGN.en.md) | Detailed design specification (English, v1.15.0) |
-| [docs/DETAILED_DESIGN.zh.md](docs/DETAILED_DESIGN.zh.md) | 详细设计说明书 (中文, v1.15.0) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview (v1.16.0 layers & modules) |
+| [docs/DETAILED_DESIGN.en.md](docs/DETAILED_DESIGN.en.md) | Detailed design specification (English, v1.16.0) |
+| [docs/DETAILED_DESIGN.zh.md](docs/DETAILED_DESIGN.zh.md) | 详细设计说明书 (中文, v1.16.0) |
+| [docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md](docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md) | Quick tutorial: Free-Plan AI Python authoring (English) |
+| [docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md](docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md) | 快速教程：使用免费版 AI 辅助编写 Python (中文) |
 | [docs/PUBLICATION_AUDIT.md](docs/PUBLICATION_AUDIT.md) | Release readiness + roadmap |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [HANDOFF_STATABLE.md](HANDOFF_STATABLE.md) | Session-by-session development log |
@@ -668,7 +676,7 @@ dotnet build -c Debug
 dotnet test PowerSimBuilder.Tests\PowerSimBuilder.Tests.csproj --no-build
 ```
 
-Expected: **786 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
+Expected: **793 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
 
 ### CI
 
@@ -682,7 +690,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 
 ## Development Notes (Handoff)
 
-- **Current state**: **v1.15.0** (Hierarchical & Parameterized Subsystems Phases 1–4, StaTable Role Function Assistant Phases 1–3, EN/ZH Manuals & Detailed Design Docs, Quantitative Scorecards).
+- **Current state**: **v1.16.0** (AI Prompt Assistant for Free-Plan Web AI & Gemini API Hybrid + v1.15.0 Hierarchical Subsystems, StaTable Role Assistant, EN/ZH Docs & Quantitative Scorecards).
 - **Physics tests**: 66 (all green; see `PowerSimBuilder.Tests/Physics*` and `FmuInfoReaderTests` / `ModelYamlTests`).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.

@@ -1,6 +1,6 @@
-# PowerSimBuilder 详细设计说明书 (v1.15.0)
+# PowerSimBuilder 详细设计说明书 (v1.16.0)
 
-> **适用版本**：PowerSimBuilder v1.15.0（`.NET 10 WinForms x64` + `Python 3.10+`）
+> **适用版本**：PowerSimBuilder v1.16.0（`.NET 10 WinForms x64` + `Python 3.10+`）
 > **关联文档**：[用户手册 (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [架构概览](ARCHITECTURE.md)
 
 ---
@@ -24,11 +24,11 @@ PowerSimBuilder 是面向 [StaTable](https://github.com/akashi-hideki/StaTable) 
 | 层级 | 目录 / 程序集 | 核心类型 / 文件 | 主要职责 |
 |---|---|---|---|
 | **桌面 UI 层** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | 可视化原理图编辑、组件面板管理、`.psbproj` 读写、修改状态（`IsModified`）保护 |
-| **编辑器与向导** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm` | Scintilla5 Python 编辑、FMU 物理连线、子系统注册向导、角色函数助手与临时转换审查窗口 |
+| **编辑器与向导** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python 编辑、FMU 物理连线、子系统注册向导、角色函数助手与临时转换审查窗口 |
 | **StaTable 集成** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML 解析、NCalc 条件/动作转换、I/O 端口挑选、`*_powersim.py` 生成 |
 | **组件与打包** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | 子系统导出/导入/扫描与 `.psblog` 导入的 C#–Python 桥接 |
 | **仿真与解析** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | 生成 `demo_main.py`、执行仿真（`MPLBACKEND=Agg`）、解析 UART 波形日志 |
-| **CLI 与 AI 工具** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | 独立子系统编译器、C 扫描与转换器、单函沙盒运行器、Gemini 辅助与全量回归验证 |
+| **CLI 与 AI 工具** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `ai_prompt_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | 独立子系统编译器、C 扫描与转换器、单函沙盒运行器、Gemini 辅助与全量回归验证 |
 
 ---
 
@@ -76,6 +76,11 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
   - `test_role_function_body()` 在隔离 `_SandboxController` 中加载 `GLOBAL_VARIABLES` 默认值并叠加用户输入的参数（`k=v`），返回执行状态、`return_value`、`changed_globals`（前后差分）和 `undefined_globals`（未定义全局变量拼写告警）。
 - **可移植角色包（`.psbrole.json`）**：
   - `--export-pack` 导出所有已实现函数体（`psbrole/v1`）；`--import-pack` 导入并送入 `RoleTempPreviewForm` 进行保护性合并。
+
+### 3.5 AI 提示词助手（`AiPromptAssistantForm`, `tools/ai_prompt_assistant.py` — v1.16.0）
+- **免费版 Web AI + API 混合工作流**：无需付费 API 密钥即可通过一键复制/打开浏览器适配 Gemini / ChatGPT / Claude 免费版；若配置 `GEMINI_API_KEY` 也可直接调用并在限流/失败时自动降级回复制模式。
+- **上下文精简与语言自适应**：提示语言自动跟随 `I18n.CurrentLanguage`（`en` / `zh`）；长文件自动保留头部、端口/全局变量与光标窗口，失败运行自动附加 `PythonExecutor` `stderr`；Goal 支持单行摘要与双击打开多行详情编辑窗（`Ctrl+Enter` 保存）。
+- **双栏净码提取（`2a` -> `2b`）**：左侧粘贴原始回复，右侧仅展示剔除 Markdown 噪音后的可执行 Python 代码并通过 `ast.parse` 语法检查，Step 3 明确标注目标行号/角色块（`插入到光标处（第 N 行）` / `应用角色函数块` / `临时审查窗口...`）。
 
 ---
 

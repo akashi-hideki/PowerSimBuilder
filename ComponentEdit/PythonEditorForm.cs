@@ -32,7 +32,12 @@ namespace PowerSimBuilder
         private ToolStripMenuItem menuItemRegisterSnippet;
         private ToolStripMenuItem menuItemRoleSnippets;
         private ToolStripMenuItem menuItemRoleAssistant;
+        private ToolStripMenuItem menuItemAiPrompt;
         private Button btnRoleAssistant;
+        private Button btnAiPrompt;
+        private bool _aiPromptAvailable;
+        private string _lastStderr = "";
+        private int _lastExitCode;
         private PythonExecutor _executor;
         private System.Windows.Forms.Timer _debounceTimer;
         
@@ -126,6 +131,7 @@ namespace PowerSimBuilder
             if (numSimTime != null) numSimTime.Visible = enableRunButtons;
             btnRegisterSnippet.Visible = false; // set by UpdateRegisterSnippetAvailability
             EnsureRoleAssistantButton();
+            EnsureAiPromptButton();
             
             // Re-apply button visibility after the form is fully shown.
             // Fixes first-launch layout race (buttons hidden until language switch).
@@ -378,6 +384,9 @@ public void RefreshEditPanel()
             menuItemRoleAssistant = new ToolStripMenuItem(I18n.T("PythonEditor.MenuRoleAssistant")) { Name = "menuItemRoleAssistant" };
             menuItemRoleAssistant.Click += (s, e) => ShowRoleAssistantDialog();
             contextMenu.Items.Add(menuItemRoleAssistant);
+            menuItemAiPrompt = new ToolStripMenuItem(I18n.T("PythonEditor.MenuAiPrompt")) { Name = "menuItemAiPrompt" };
+            menuItemAiPrompt.Click += (s, e) => ShowAiPromptDialog();
+            contextMenu.Items.Add(menuItemAiPrompt);
             textEditor.ContextMenuStrip = contextMenu;
         }
         
@@ -509,6 +518,8 @@ public void RefreshEditPanel()
         
         private void BtnRun_Click(object sender, EventArgs e)
         {
+            _lastStderr = "";
+            _lastExitCode = 0;
             if (lblStatus != null) { lblStatus.Text = "Running..."; lblStatus.Refresh(); }
             var ok = ExecutePythonScript();
             if (!ok && lblStatus != null) { lblStatus.Text = "Failed to start"; }
@@ -516,6 +527,8 @@ public void RefreshEditPanel()
         
         private void OnExecutorCompleted(bool success, int exitCode, string stderr)
         {
+            _lastExitCode = exitCode;
+            _lastStderr = stderr ?? "";
             if (lblStatus == null || lblStatus.IsDisposed) return;
             Action update = () =>
             {
@@ -599,6 +612,16 @@ public void RefreshEditPanel()
         internal bool Test_MenuItemRegisterSnippetVisible => _registerSnippetAvailable;
         internal bool Test_MenuItemRoleSnippetsVisible => _registerSnippetAvailable;
         internal bool Test_BtnRoleAssistantVisible => btnRoleAssistant != null && _registerSnippetAvailable;
+        internal bool Test_BtnAiPromptVisible => btnAiPrompt != null && _aiPromptAvailable;
+        internal bool Test_MenuItemAiPromptVisible => menuItemAiPrompt != null;
+        internal string Test_LastStderr => _lastStderr;
+        internal int Test_LastExitCode => _lastExitCode;
+        internal void Test_SimulateExecutorCompleted(bool success, int exitCode, string stderr)
+        {
+            _lastExitCode = exitCode;
+            _lastStderr = stderr ?? "";
+        }
+        internal void Test_ApplyAiCode(string code, bool replaceAll) => ApplyAiCode(code, replaceAll);
         internal void Test_ShowRoleAssistantDialog() => ShowRoleAssistantDialog();
 
         private void HandleImportCRequested()
@@ -631,6 +654,68 @@ public void RefreshEditPanel()
             };
             btnRoleAssistant.Click += (s, e) => ShowRoleAssistantDialog();
             panelTop.Controls.Add(btnRoleAssistant);
+        }
+
+        private void EnsureAiPromptButton()
+        {
+            if (panelTop == null || btnAiPrompt != null) return;
+            btnAiPrompt = new Button
+            {
+                Name = "btnAiPrompt",
+                AccessibleName = "btnAiPrompt",
+                Text = TOrFallback("PythonEditor.BtnAiPrompt", "AI Prompt..."),
+                Size = new System.Drawing.Size(112, 24),
+                Location = new System.Drawing.Point(Math.Max(540, panelTop.ClientSize.Width - 252), 8),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                UseVisualStyleBackColor = true,
+                Visible = true,
+            };
+            btnAiPrompt.Click += (s, e) => ShowAiPromptDialog();
+            _aiPromptAvailable = true;
+            panelTop.Controls.Add(btnAiPrompt);
+        }
+
+        private static string TOrFallback(string key, string fallback)
+        {
+            var v = I18n.T(key);
+            if (string.IsNullOrEmpty(v) || v == key || (v.StartsWith("[") && v.EndsWith("]")))
+                return fallback;
+            return v;
+        }
+
+        private void ShowAiPromptDialog()
+        {
+            var (layer, func) = DetectRoleFunctionAtCaret();
+            Func<int> caretProvider = () =>
+            {
+                if (textEditor == null) return 1;
+                return textEditor.LineFromPosition(textEditor.SelectionStart) + 1;
+            };
+            using var dlg = new AiPromptAssistantForm(() => textEditor?.Text ?? "", caretProvider, _filePath ?? "", SimTime, _lastStderr, layer ?? "", func ?? "");
+            dlg.ApplyRoleBodyRequested += (targetLayer, targetFunc, body) =>
+            {
+                InsertRoleSnippet(targetLayer, targetFunc, body);
+                RefreshEditPanel();
+                UpdateRegisterSnippetAvailability();
+            };
+            dlg.ApplyCodeRequested += (code, replaceAll) => ApplyAiCode(code, replaceAll);
+            dlg.ShowDialog(this);
+        }
+
+        private void ApplyAiCode(string code, bool replaceAll)
+        {
+            if (textEditor == null || string.IsNullOrEmpty(code)) return;
+            if (replaceAll)
+            {
+                textEditor.Text = code;
+            }
+            else
+            {
+                InsertTextAtCursor(code + (code.EndsWith("\n") ? "" : "\n"));
+            }
+            RefreshEditPanel();
+            UpdateRegisterSnippetAvailability();
+            editPanel.RefreshPhysicsModelsList(textEditor.Text);
         }
 
         private void ShowRoleAssistantDialog(bool promptImportC = false)
@@ -715,6 +800,16 @@ public void RefreshEditPanel()
             }
             if (menuItemRoleAssistant != null)
                 menuItemRoleAssistant.Visible = hasMarkers;
+            if (btnAiPrompt != null && panelTop != null)
+            {
+                int rightReserve = hasMarkers ? 252 : 122;
+                btnAiPrompt.Left = Math.Max(540, panelTop.ClientSize.Width - rightReserve);
+                _aiPromptAvailable = true;
+                btnAiPrompt.Visible = true;
+                btnAiPrompt.BringToFront();
+                if (lblStatus != null)
+                    lblStatus.Width = Math.Max(60, btnAiPrompt.Left - lblStatus.Left - 8);
+            }
         }
         
         private void ShowRegisterSnippetDialog()

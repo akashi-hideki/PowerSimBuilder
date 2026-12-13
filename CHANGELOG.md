@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-12-13
+
+### Added
+
+- **AI Prompt Assistant for `PythonEditorForm` (Free Plan Web Chat & Gemini API Hybrid)**:
+  - Added `ComponentEdit/AiPromptAssistantForm.cs`, `tools/ai_prompt_assistant.py`, **`AI Prompt...`** toolbar button, and context menu **`AI Free Plan Prompt...`** across all Python editor sessions.
+  - Supports 5 prompt modes (`auto`, `component_logic`, `role_function`, `debug_error`, `tune_sim`, `custom`), automatic context slimming for >120-line files (`Compact`/`Medium`/`Large` token estimates), and automatic capture of the last `PythonExecutor` `stderr` traceback.
+  - **UI Language Auto-Sync**: Prompt language and preset goals automatically follow PowerSimBuilder's active `I18n.CurrentLanguage` (`en` or `zh`, with optional `ja` selection).
+  - **1-Line Summary + Multi-line Goal Editor**: Compact Goal bar shows the first line (`+N lines` badge when multi-line) and opens a multi-line modal dialog on double-click or **`Edit...`** (`Ctrl+Enter` to save).
+  - **2-Pane Raw -> Extracted Python Preview (`2a` | `2b`)**: Left pane takes full raw AI chat output; right pane displays only clean extracted executable Python verified by `ast.parse`, paired with an explicit Step 3 destination bar (`Insert at Cursor (Line N)`, `Apply Role Block(s)`, `Temp Review Window...`, or confirmed `Replace Whole File`) and a dedicated footer status bar.
+  - Added bilingual Free-Plan AI tutorials (`docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md`, `docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md`), updated manuals & Detailed Design docs, bundled `tools/ai_prompt_assistant.py` + tutorials in `tools/package_release.py`, and added unit tests (`tests/test_ai_prompt_assistant.py`, `PowerSimBuilder.Tests/AiPromptAssistantTests.cs`).
+
+---
+
 ## [1.15.0] - 2026-12-13
 
 ### Added

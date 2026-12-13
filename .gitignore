@@ -276,3 +276,4 @@ dist/
 # --- Local Japanese manual draft (kept locally for review, not tracked in Git) ---
 docs/MANUAL_STATABLE_MCU_EVALUATION.ja.md
 docs/DETAILED_DESIGN.ja.md
+docs/TUTORIAL_AI_PROMPT_FREEPLAN.ja.md
