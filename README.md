@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-793%20C%23%20%2B%2075%20Sub%2FRole%2FAI%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-C%23%20Unit%20%2B%2085%20Sub%2FRole%2FAI%2FLive%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -24,6 +24,13 @@
   <sub>Main window · Python editor · Demo project canvas</sub>
 </p>
 <!-- SCREENSHOT GALLERY END -->
+
+## What's New in v1.17.0
+
+- **Real-Time Live Simulation Plotting (C# Monitor + Python `plt.ion()`)**:
+  - Watch waveforms live as the simulation runs instead of waiting until `t_end`, combining **4 signals per graph with 4 independent color-coded scales** (or toggle **`Stacked (1/graph)`**).
+  - Supports mid-run **`Pause` / `Resume`**, graceful **`Stop Early`** (still saves `simulation_signals.png`), **`Restart`**, and **`Save PNG...`** (`2400 x 1000` export) in `LivePlotMonitorForm`, as well as **`Pause` / `Stop`** buttons (`Space` / `Esc`) in standalone Python `plt.ion()` runs without opening a duplicate completion figure popup.
+  - Fixed **`Open Folder`** in `PythonEditorForm` (`UseShellExecute = true` for .NET 10) and `SilentMode = true` live telemetry streaming from `MainForm`.
 
 ## What's New in v1.16.0
 
@@ -75,7 +82,7 @@ File -> Open -> `examples\demos\oven_control_statable.psbproj` -> Create Simulat
 
 text
 
-Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `75 passed` across subsystem, role, and AI prompt Python test suites.
+Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `85 passed` across subsystem, role, AI prompt, live plot, and installer Python test suites.
 
 ### Build Windows Installer EXE & Release ZIP
 
@@ -635,9 +642,9 @@ Both tools are intentionally separate so that:
 | Document | Description |
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | First-project walkthrough |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview (v1.16.0 layers & modules) |
-| [docs/DETAILED_DESIGN.en.md](docs/DETAILED_DESIGN.en.md) | Detailed design specification (English, v1.16.0) |
-| [docs/DETAILED_DESIGN.zh.md](docs/DETAILED_DESIGN.zh.md) | 详细设计说明书 (中文, v1.16.0) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview (v1.17.0 layers & modules) |
+| [docs/DETAILED_DESIGN.en.md](docs/DETAILED_DESIGN.en.md) | Detailed design specification (English, v1.17.0) |
+| [docs/DETAILED_DESIGN.zh.md](docs/DETAILED_DESIGN.zh.md) | 详细设计说明书 (中文, v1.17.0) |
 | [docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md](docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md) | Quick tutorial: Free-Plan AI Python authoring (English) |
 | [docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md](docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md) | 快速教程：使用免费版 AI 辅助编写 Python (中文) |
 | [docs/PUBLICATION_AUDIT.md](docs/PUBLICATION_AUDIT.md) | Release readiness + roadmap |
@@ -698,7 +705,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 
 ## Development Notes (Handoff)
 
-- **Current state**: **v1.16.0** (AI Prompt Assistant for Free-Plan Web AI & Gemini API Hybrid + v1.15.0 Hierarchical Subsystems, StaTable Role Assistant, EN/ZH Docs & Quantitative Scorecards).
+- **Current state**: **v1.17.0** (Real-Time 4-in-1 Live Simulation Plotting A+B with Pause/Resume/Stop/Restart & `Save PNG...`, Open Folder fix + v1.16.0 AI Prompt Assistant + v1.15.0 Hierarchical Subsystems & StaTable Role Assistant).
 - **Physics tests**: 66 (all green; see `PowerSimBuilder.Tests/Physics*` and `FmuInfoReaderTests` / `ModelYamlTests`).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.

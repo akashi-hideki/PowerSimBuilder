@@ -192,7 +192,8 @@ Drag `Controller Box` and physical plant blocks from the left palette onto the c
 1. Click **Create Simulation** on the toolbar.
    - `generated\demo_main.py` is generated and opens in a modeless **Python Code Editor**.
 2. Verify **`t_end (s):`** (e.g., `300` seconds to match the oven thermal time constant) and click **[Run]**.
-3. Once status becomes `Completed`, `generated\simulation_signals.png` is written.
+   - During execution, the **Live Simulation Monitor** (`1530 x 680`) opens immediately and streams waveforms every `0.15s` (combining up to 4 signals per graph with 4 independent color-coded scales). Use **`Pause` / `Resume`**, **`Stop Early`**, **`Restart`**, **`Stacked (1/graph)`**, or **`Save PNG...`** anytime; standalone `python demo_main.py` runs also show a `plt.ion()` window with `Pause` / `Stop` (`Space` / `Esc`) controls without popping up a duplicate completion figure.
+3. Once status becomes `Completed`, `generated\simulation_signals.png` is automatically saved (accessible via **[Open Folder]**).
 
 ![Create Simulation and Completed Run Editor](screenshots/manual/15_create_simulation_editor.png)
 

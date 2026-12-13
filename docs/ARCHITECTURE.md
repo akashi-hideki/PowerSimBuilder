@@ -1,6 +1,6 @@
 # Architecture
 
-Internal architecture of PowerSimBuilder (**v1.16.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
+Internal architecture of PowerSimBuilder (**v1.17.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
 
 For module-level schemas, state flows, and API contracts, see the Detailed Design Documents:
 - [Detailed Design Document (English)](DETAILED_DESIGN.en.md)
@@ -27,8 +27,8 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 │ StaTableProject     │   │ parts/Subsystem       │   │ PythonSimulation     │
 │   Reader            │   │   Exporter.cs         │   │   MainBuilder        │
 │ StaTableCode        │   │ parts/Subsystem       │   │ PythonExecutor       │
-│   Generator         │   │   ComponentScanner.cs │   │ PsblogParser         │
-│ NCalcToPython       │   │ parts/PsblogImport    │   │                      │
+│   Generator         │   │   ComponentScanner.cs │   │ LivePlotMonitorForm  │
+│ NCalcToPython       │   │ parts/PsblogImport    │   │ PsblogParser         │
 │   Converter         │   │   Form.cs             │   │                      │
 │ PortSelectorDialog  │   └───────────┬───────────┘   └──────────┬───────────┘
 └────────┬────────────┘               │                          │
@@ -39,6 +39,7 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 │    python_runtime.statable    7-layer state machine runtime                │
 │    python_runtime.components  Control/power/motor/thermal/RecordedSignal   │
 │    user_components/<Name>/    Hierarchical subsystems (subsystem.py/yaml)  │
+│    python_runtime.live_plot   4-in-1 plt.ion() & PSB_LIVE:/PSB_CONTROL_FILE │
 │    tools/export_subsystem.py  Parameter/port/versioning subsystem compiler │
 │    tools/package_subsystem.py .psbsubsystem ZIP packager w/ transitive deps│
 │    tools/role_function_assistant.py  C-to-Py, source locator, sandbox test │
@@ -59,11 +60,11 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 | `RoleFunctionAssistantForm` / `tools/role_function_assistant.py` | Relocated/missing XML & C source resolution (`.psbrole_paths.json`), C stub detection (`c_stub` vs `c_implemented`), C-to-Py conversion, single-function sandbox `--test-func`, `.psbrole.json` packs |
 | `AiPromptAssistantForm` / `tools/ai_prompt_assistant.py` | Free-Plan Web Chat / Gemini API hybrid prompt builder (auto-tracks `I18n.CurrentLanguage`, multi-line Goal modal, 2-pane `2a Raw -> 2b Extracted Python` `ast.parse` preview, last `stderr` capture) |
 | `RoleTempPreviewForm` | Selectable Temporary Conversion Review Window (diff, inline edit, `ast.parse` validation, `.py` export, selective apply) |
-| `PythonSimulationMainBuilder` / `PythonExecutor` | Builds `demo_main.py` (`user_components.<Name>.subsystem` + `input_globals`/`output_globals`), executes with `MPLBACKEND=Agg` |
+| `PythonSimulationMainBuilder` / `PythonExecutor` / `LivePlotMonitorForm` | Builds `demo_main.py`, streams throttled `PSB_LIVE:` telemetry to `LivePlotMonitorForm` (4-in-1 multiaxis, Pause/Resume/Stop/Restart, `Save PNG...`), supports `plt.ion()` (`live_plot.py`), and suppresses duplicate `plt.show()` while saving `simulation_signals.png` |
 | `PsblogParser` / `PsblogImportForm` | Parses `psblog/v1` UART hardware logs, classifies waveforms, places `RecordedSignal` blocks |
 
-## Verification Scope (v1.16.0)
+## Verification Scope (v1.17.0)
 
 - **`tools/verify_all.ps1`**: Known traps (`check_known_traps.py`), Debug build, `.psbproj`/PID/`psblog` verifiers, FlaUI `PowerSimBuilder.UITests` (`51 passed, 1 skipped` + targeted E2E suites)
-- **Python Feature & Quantitative Suites**: `tests/test_subsystem_export_qa.py` + `tests/test_subsystem_quantitative_eval.py` + `tests/test_role_function_assistant.py` (`57 passed`), plus `tests/python/`
-- **C# Unit Tests (`PowerSimBuilder.Tests`)**: `786 passed, 2 skipped` when excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`
+- **Python Feature & Quantitative Suites**: `tests/test_subsystem_export_qa.py` + `tests/test_subsystem_quantitative_eval.py` + `tests/test_role_function_assistant.py` + `tests/test_role_function_quant_eval.py` + `tests/test_ai_prompt_assistant.py` + `tests/test_live_plot.py`, plus `tests/python/`
+- **C# Unit Tests (`PowerSimBuilder.Tests`)**: `PowerSimBuilder.Tests` xUnit suites including `LivePlotMonitorTests` (9 tests)

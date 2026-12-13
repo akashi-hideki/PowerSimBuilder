@@ -138,6 +138,14 @@ namespace PowerSimBuilder
         /// <summary>
         /// Pythonシミュレーションファイルをビルドする
         /// </summary>
+        internal List<string> BuildPreviewLinesForTest()
+        {
+            ValidateProperties();
+            InitializeCodeSections();
+            GenerateAllSections();
+            return CombineAllSections();
+        }
+
         public void BuildPythonSimulationFile()
         {
             try
@@ -431,6 +439,17 @@ namespace PowerSimBuilder
             AddLineToSection("imports", "import matplotlib.pyplot as plt");
             AddLineToSection("imports", "");
             AddLineToSection("imports", "from python_runtime import SimulationData");
+            AddLineToSection("imports", "try:");
+            AddLineToSection("imports", "    from python_runtime.live_plot import LivePlotSession");
+            AddLineToSection("imports", "except ImportError:");
+            AddLineToSection("imports", "    class LivePlotSession:");
+            AddLineToSection("imports", "        aborted = False");
+            AddLineToSection("imports", "        stream_enabled = False");
+            AddLineToSection("imports", "        _fig = None");
+            AddLineToSection("imports", "        def __init__(self, *a, **kw): pass");
+            AddLineToSection("imports", "        def update(self, *a, **kw): return False");
+            AddLineToSection("imports", "        def finish(self, *a, **kw): pass");
+            AddLineToSection("imports", "        def wait(self): pass");
             // v1.8.0 bug #2: GenerateComponentsImportLine may return multiple lines
             foreach (var importLine in GenerateComponentsImportLine().Split('\n'))
                 AddLineToSection("imports", importLine);
@@ -490,8 +509,11 @@ namespace PowerSimBuilder
             AddLineToSection("function_def", "        _dump_csv(sim_data, _csv_path, hz=_hz or None, columns=_cols)");
             AddLineToSection("function_def", "        print(f\"[CSV] {_csv_path} (hz={_hz or 'all'}, cols={len(_cols) if _cols else 'all'})\")");
             AddLineToSection("function_def", "    # Plot after simulation run");
+            AddLineToSection("function_def", "    if _live.aborted or _live.stream_enabled or getattr(_live, '_fig', None) is not None:");
+            AddLineToSection("function_def", "        plot_config.get('global_settings', {})['_skip_final_show'] = True");
             AddLineToSection("function_def", "    plot_signals(sim_data, plot_config)");
             AddLineToSection("function_def", "    print(\"Simulation completed\")");
+            AddLineToSection("function_def", "    _live.wait()");
 
             AddLineToSection("function_def", "");
         }
@@ -805,7 +827,8 @@ namespace PowerSimBuilder
         /// </summary>
         private void AddSimulationLoopInFunction()
         {
-            // シミュレーションルoop開始
+            AddLineToSection("function_def", "    _live = LivePlotSession(plot_config, t_end)");
+            // シミュレーションループ開始
             foreach (var line in SimulationLoopStartCodeTable)
             {
                 AddLineToSection("function_def", line);
@@ -830,6 +853,11 @@ namespace PowerSimBuilder
             {
                 AddLineToSection("function_def", line);
             }
+            AddLineToSection("function_def", "        _live.update(t, components)");
+            AddLineToSection("function_def", "        if _live.aborted:");
+            AddLineToSection("function_def", "            print(f\"[LivePlot] Stopped early at t={t:.3f}s\")");
+            AddLineToSection("function_def", "            break");
+            AddLineToSection("function_def", "    _live.finish()");
         }
 
         /// <summary>
@@ -982,6 +1010,8 @@ namespace PowerSimBuilder
             AddLineToSection("plot_config", "        'grid': True,");
             AddLineToSection("plot_config", "        'legend_location': 'upper right',");
             AddLineToSection("plot_config", "        'save_format': 'png',");
+            AddLineToSection("plot_config", "        'live_plot': True,");
+            AddLineToSection("plot_config", "        'live_interval_s': 0.15,");
             AddLineToSection("plot_config", "        'dpi': 300");
             AddLineToSection("plot_config", "    }");
             AddLineToSection("plot_config", "}");
@@ -1157,6 +1187,13 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "def _show_figure(settings):");
             AddLineToSection("plotting_functions", "    \"\"\"Show the graph. F11 toggles fullscreen (matplotlib default f / ctrl+f also work).");
             AddLineToSection("plotting_functions", "    If start_maximized is True, open maximized.\"\"\"");
+            AddLineToSection("plotting_functions", "    import os as _os_show");
+            AddLineToSection("plotting_functions", "    if settings.get('_skip_final_show') or any(_os_show.environ.get(k, '').strip().lower() in ('1', 'true', 'yes', 'on') for k in ('PSB_SUPPRESS_FINAL_SHOW', 'PSB_LIVE_STREAM', 'PSB_LIVE_PLOT')):");
+            AddLineToSection("plotting_functions", "        try:");
+            AddLineToSection("plotting_functions", "            plt.close(plt.gcf())");
+            AddLineToSection("plotting_functions", "        except Exception:");
+            AddLineToSection("plotting_functions", "            pass");
+            AddLineToSection("plotting_functions", "        return");
             AddLineToSection("plotting_functions", "    keys = list(plt.rcParams['keymap.fullscreen'])");
             AddLineToSection("plotting_functions", "    if 'f11' not in keys:");
             AddLineToSection("plotting_functions", "        plt.rcParams['keymap.fullscreen'] = keys + ['f11']");

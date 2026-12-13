@@ -192,7 +192,8 @@ def F_SetTopHeaterDuty(self):
 1. 点击工具栏 **Create Simulation**。
    - 自动生成 `generated\demo_main.py` 并以非模态方式打开 **Python Code Editor**。
 2. 确认顶部 **`t_end (s):`**（配合烤箱热时间常数设为 `300` 秒），点击 **[Run]**。
-3. 状态变为 `Completed` 后，即生成 `generated\simulation_signals.png`。
+   - 运行期间会自动弹出宽屏 **实时仿真波形监视器**（`1530 x 680`），每 `0.15s` 刷新一次（每张图聚合显示最多 4 路信号与左右 4 色独立坐标轴）。可随时操作 **`Pause` / `Resume`（暂停/继续）**、**`Stop Early`（提前停止）**、**`Restart`（重新运行）**、**`Stacked (1/图)`** 或 **`Save PNG...`**；单独执行 `python demo_main.py` 也会自动开启带 `Pause` / `Stop` 按钮（`Space` / `Esc` 快捷键）的 `plt.ion()` 实时窗口，且不会重复弹出完成画像。
+3. 状态变为 `Completed` 后，`generated\simulation_signals.png` 会自动保存到脚本目录（可点击编辑器 **[Open Folder]** 直接打开）。
 
 ![Create Simulation 与运行完成后的编辑器](screenshots/manual/15_create_simulation_editor.png)
 

@@ -515,5 +515,20 @@
   "AiPrompt.ExtractedPlaceholder": "提取并校验后的纯净 Python 代码将显示在这里。",
   "AiPrompt.LblApplyTargetLine": "3. 将 2b 插入到第 {0} 行:",
   "AiPrompt.LblApplyRoleTarget": "3. 将 2b 应用到 {0}:",
-  "AiPrompt.BtnInsertLine": "插入到光标处（第 {0} 行）"
+  "AiPrompt.BtnInsertLine": "插入到光标处（第 {0} 行）",
+  "PythonEditor.MenuLiveMonitor": "实时波形: C# 在线示波器监视",
+  "PythonEditor.MenuLiveMpl": "实时波形: Python Matplotlib (plt.ion)",
+  "LivePlot.Title": "实时仿真波形监视器",
+  "LivePlot.Starting": "正在启动仿真...",
+  "LivePlot.Stopping": "正在中止仿真...",
+  "LivePlot.BtnStop": "提前停止",
+  "LivePlot.BtnClose": "关闭",
+  "LivePlot.ChkStacked": "单通道分栏 (1/图)",
+  "LivePlot.WaitingPackets": "正在等待实时遥测波形数据...",
+  "LivePlot.NoDataYet": "正在等待首个采样点...",
+  "LivePlot.BtnSavePng": "保存PNG...",
+  "LivePlot.Resuming": "正在恢复仿真...",
+  "LivePlot.BtnPause": "暂停",
+  "LivePlot.BtnResume": "继续",
+  "LivePlot.BtnRestart": "重新运行"
 }

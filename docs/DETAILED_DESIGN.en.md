@@ -1,6 +1,6 @@
-# PowerSimBuilder Detailed Design Specification (v1.16.0)
+# PowerSimBuilder Detailed Design Specification (v1.17.0)
 
-> **Target Version**: PowerSimBuilder v1.16.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
+> **Target Version**: PowerSimBuilder v1.17.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
 > **Related Manuals**: [User Manual (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [Architecture Overview](ARCHITECTURE.md)
 
 ---
@@ -27,7 +27,7 @@ Design constraints enforced across the codebase:
 | **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python editing, physics FMU binding, subsystem interface wizard, StaTable Role Function authoring & temp review UI |
 | **StaTable Bridge** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML ingestion, NCalc condition/action translation, I/O port selection, `*_powersim.py` synthesis |
 | **Parts & Packaging** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | C#–Python CLI bridges for subsystem export/import/scanning and `.psblog` ingestion |
-| **Simulation Engine** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | Builds `demo_main.py`, executes simulations (`MPLBACKEND=Agg`), parses UART signal logs |
+| **Simulation Engine** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `LivePlotMonitorForm`, `PsblogParser`, `PsblogTraceDto` | Builds `demo_main.py`, streams live waveforms (`PSB_LIVE:`) & `PSB_CONTROL_FILE` pause/stop control, parses UART signal logs |
 | **CLI Tools & AI** | `tools/` | `export_subsystem.py`, `package_subsystem.py`, `role_function_assistant.py`, `ai_prompt_assistant.py`, `gemini_subsystem_assistant.py`, `check_known_traps.py`, `verify_all.ps1` | Standalone compilers, C scanner/converter, sandbox runner, Gemini API integrations, regression verification |
 
 ---
@@ -104,8 +104,11 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
    - Generates `demo_main.py` instantiating components, subsystems (`user_components.<Name>.subsystem`), and StaTable `ControllerBox` (`input_globals` / `output_globals`).
    - Resolves dotted subsystem port names safely without naive `.split('.')` corruption on external/internal port mappings.
    - Auto-repairs relocated `generated_path` references on `.psbproj` load.
-2. **Process Execution (`PythonExecutor`)**:
-   - Forces `MPLBACKEND=Agg` so matplotlib renders `simulation_signals.png` non-interactively without blocking tests or UI threads.
+2. **Process Execution & Live Plotting (`PythonExecutor`, `LivePlotMonitorForm`, `python_runtime.live_plot` — v1.17.0)**:
+   - Supports **Method B (C# Real-Time Monitor, default ON)**: throttled `PSB_LIVE:` stdout telemetry (`0.15s`) feeds `LivePlotMonitorForm` (`1530 x 680`, 4 signals per graph with Left/Right independent color-coded Y-axes, toggleable `Stacked (1/graph)`), even when `SilentMode = true` (`!ForceHeadlessBackend`).
+   - Supports **Method A (Matplotlib `plt.ion()`, standalone or editor context-menu opt-in)**: renders a `17.2`-inch wide 4-in-1 multi-axis live window with interactive `Pause`/`Stop` buttons (`Space` / `q` / `Esc`) and instant `close_event` abort.
+   - Mid-run Pause/Resume & graceful Stop communicate via `PSB_CONTROL_FILE` (`pause` / `run` / `stop`), while `LivePlotSession.finish()` flushes the final step so short runs always render full curves and `_monitorDismissedThisRun` / `_isClosing` guards prevent closed windows from reopening.
+   - `PSB_SUPPRESS_FINAL_SHOW` / `_skip_final_show` suppresses redundant completion `plt.show()` popups while keeping automatic `simulation_signals.png` output (plus **`Save PNG...`** in `LivePlotMonitorForm`). `BtnOpenFolder_Click` uses `UseShellExecute = true` for .NET 10 compatibility.
 3. **Physics FMUs (`ComponentEdit/PhysicsConnectionDialog.cs`, `PythonEditorForm.Physics.cs`)**:
    - Parses Co-Simulation FMUs (`model.yaml`, inputs/outputs/parameters), assists port/bus mapping with suffix-aware AutoSuggest, and inserts `# === physics: ... ===` blocks into `__init__` and `update()`.
 4. **Hardware Signal Logs (`SimulationGenerate/PsblogParser.cs`, `parts/PsblogImportForm.cs`)**:

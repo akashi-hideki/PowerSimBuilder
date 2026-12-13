@@ -515,5 +515,20 @@
   "AiPrompt.ExtractedPlaceholder": "Clean Python lines extracted from the AI reply appear here before inserting.",
   "AiPrompt.LblApplyTargetLine": "3. Insert 2b -> Line {0}:",
   "AiPrompt.LblApplyRoleTarget": "3. Apply 2b -> {0}:",
-  "AiPrompt.BtnInsertLine": "Insert at Cursor (Line {0})"
+  "AiPrompt.BtnInsertLine": "Insert at Cursor (Line {0})",
+  "PythonEditor.MenuLiveMonitor": "Live Plot: C# Real-Time Monitor",
+  "PythonEditor.MenuLiveMpl": "Live Plot: Python Matplotlib (plt.ion)",
+  "LivePlot.Title": "Live Simulation Monitor",
+  "LivePlot.Starting": "Starting simulation...",
+  "LivePlot.Stopping": "Stopping simulation...",
+  "LivePlot.BtnStop": "Stop Early",
+  "LivePlot.BtnClose": "Close",
+  "LivePlot.ChkStacked": "Stacked (1/graph)",
+  "LivePlot.WaitingPackets": "Waiting for live telemetry packets...",
+  "LivePlot.NoDataYet": "Waiting for live simulation samples...",
+  "LivePlot.BtnSavePng": "Save PNG...",
+  "LivePlot.Resuming": "Resuming...",
+  "LivePlot.BtnPause": "Pause",
+  "LivePlot.BtnResume": "Resume",
+  "LivePlot.BtnRestart": "Restart"
 }

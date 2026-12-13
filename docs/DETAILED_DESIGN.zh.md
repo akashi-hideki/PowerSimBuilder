@@ -1,6 +1,6 @@
-# PowerSimBuilder 详细设计说明书 (v1.16.0)
+# PowerSimBuilder 详细设计说明书 (v1.17.0)
 
-> **适用版本**：PowerSimBuilder v1.16.0（`.NET 10 WinForms x64` + `Python 3.10+`）
+> **适用版本**：PowerSimBuilder v1.17.0（`.NET 10 WinForms x64` + `Python 3.10+`）
 > **关联文档**：[用户手册 (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [架构概览](ARCHITECTURE.md)
 
 ---
@@ -100,7 +100,10 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
 ## 5. 仿真代码生成、FMU 物理集成与 `.psblog` 日志链路
 
 1. **仿真代码生成（`PythonSimulationMainBuilder`）**：生成 `demo_main.py`，正确区分 `user_components.<Name>.subsystem` 与标准组件，支持带点号的子系统端口名映射、`input_globals` / `output_globals` 传递及加载时 `generated_path` 自动修复。
-2. **子进程执行（`PythonExecutor`）**：强制 `MPLBACKEND=Agg` 确保后台无交互生成 `simulation_signals.png`。
+2. **子进程执行与实时波形监视（`PythonExecutor`, `LivePlotMonitorForm`, `python_runtime.live_plot` — v1.17.0）**：
+   - **方法 B（C# 实时监视器，默认开启）**：即使画布/编辑器传入 `SilentMode = true`，只要 `!ForceHeadlessBackend` 即启用 `PSB_LIVE_STREAM=1`，通过 `0.15s` 节流 JSON 遥测驱动 `1530 x 680` 原生 GDI+ 示波器，每图聚合 **4 路信号与左右 4 色独立 Y 轴**（支持切换 `Stacked (1/图)`）。
+   - **方法 A（Python `plt.ion()`，独立脚本运行默认／编辑器右键可选）**：生成 `17.2` 英寸宽的 4 合 1 实时窗口，内置 `Pause` / `Stop` 按钮与 `Space` / `q` / `Esc` 快捷键及 `close_event` 即时中断。
+   - 通过 `PSB_CONTROL_FILE` 支持运行中 **暂停 / 继续 / 优雅停止 / 重新运行**，并提供 **`保存PNG...`**（`2400 x 1000`）；`PSB_SUPPRESS_FINAL_SHOW` 与 `_skip_final_show` 自动抑制重复完成弹窗并保留 `simulation_signals.png` 自动输出；`_monitorDismissedThisRun` / `_isClosing` 防止停止后关闭窗口引发残余重开；`BtnOpenFolder_Click` 使用 `UseShellExecute = true` 适配 .NET 10。
 3. **FMU 物理建模（`PhysicsConnectionDialog.cs`, `PythonEditorForm.Physics.cs`）**：解析 Co-Simulation FMU（`model.yaml`），提供带变量后缀匹配的端口/总线自动推荐，并注入 `# === physics: ... ===` 代码块。
 4. **实机 UART 日志比对（`PsblogParser.cs`, `PsblogImportForm.cs`）**：解析 `psblog/v1` 日志、自动分类信号波形（`constant` / `ramp` / `step` / `exponential` / `pwm` / `digital`）并生成 `RecordedSignal` 画布模块。
 

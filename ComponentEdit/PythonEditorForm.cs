@@ -39,6 +39,10 @@ namespace PowerSimBuilder
         private string _lastStderr = "";
         private int _lastExitCode;
         private PythonExecutor _executor;
+        private LivePlotMonitorForm _liveMonitorForm;
+        private ToolStripMenuItem menuItemLiveMonitor;
+        private ToolStripMenuItem menuItemLiveMpl;
+        private bool _monitorDismissedThisRun;
         private System.Windows.Forms.Timer _debounceTimer;
         
         public bool IsModified { get; private set; }
@@ -76,9 +80,19 @@ namespace PowerSimBuilder
             get { return _executor; }
             set
             {
-                if (_executor != null) _executor.Completed -= OnExecutorCompleted;
+                if (_executor != null)
+                {
+                    _executor.Completed -= OnExecutorCompleted;
+                    _executor.LivePacketReceived -= OnExecutorLivePacket;
+                }
                 _executor = value;
-                if (_executor != null) _executor.Completed += OnExecutorCompleted;
+                if (_executor != null)
+                {
+                    _executor.Completed += OnExecutorCompleted;
+                    _executor.LivePacketReceived += OnExecutorLivePacket;
+                    if (menuItemLiveMonitor != null) _executor.EnableLiveMonitor = menuItemLiveMonitor.Checked;
+                    if (menuItemLiveMpl != null) _executor.EnablePythonLivePlot = menuItemLiveMpl.Checked;
+                }
             }
         }
         
@@ -387,7 +401,14 @@ public void RefreshEditPanel()
             menuItemAiPrompt = new ToolStripMenuItem(I18n.T("PythonEditor.MenuAiPrompt")) { Name = "menuItemAiPrompt" };
             menuItemAiPrompt.Click += (s, e) => ShowAiPromptDialog();
             contextMenu.Items.Add(menuItemAiPrompt);
+            menuItemLiveMonitor = new ToolStripMenuItem(TOrFallback("PythonEditor.MenuLiveMonitor", "Live Plot: C# Real-Time Monitor")) { Name = "menuItemLiveMonitor", CheckOnClick = true, Checked = true };
+            menuItemLiveMonitor.CheckedChanged += (s, e) => { if (_executor != null) _executor.EnableLiveMonitor = menuItemLiveMonitor.Checked; };
+            contextMenu.Items.Add(menuItemLiveMonitor);
+            menuItemLiveMpl = new ToolStripMenuItem(TOrFallback("PythonEditor.MenuLiveMpl", "Live Plot: Python Matplotlib (plt.ion)")) { Name = "menuItemLiveMpl", CheckOnClick = true, Checked = false };
+            menuItemLiveMpl.CheckedChanged += (s, e) => { if (_executor != null) _executor.EnablePythonLivePlot = menuItemLiveMpl.Checked; };
+            contextMenu.Items.Add(menuItemLiveMpl);
             textEditor.ContextMenuStrip = contextMenu;
+            this.FormClosing += (_, __) => { _monitorDismissedThisRun = true; try { _executor?.StopCurrentProcess(); } catch { } };
         }
         
         private void LoadFile()
@@ -520,15 +541,61 @@ public void RefreshEditPanel()
         {
             _lastStderr = "";
             _lastExitCode = 0;
+            _monitorDismissedThisRun = false;
+            try { if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed) { _liveMonitorForm.ResetMonitor(); if (_liveMonitorForm.Visible) _liveMonitorForm.BringToFront(); } } catch { }
             if (lblStatus != null) { lblStatus.Text = "Running..."; lblStatus.Refresh(); }
             var ok = ExecutePythonScript();
             if (!ok && lblStatus != null) { lblStatus.Text = "Failed to start"; }
         }
         
+        private void RestartFromMonitor()
+        {
+            try
+            {
+                if (_executor != null && _executor.IsRunning)
+                    _executor.StopAndWaitForExit(2000);
+            }
+            catch { }
+            if (IsDisposed || _liveMonitorForm == null || _liveMonitorForm.IsDisposed) return;
+            BtnRun_Click(this, EventArgs.Empty);
+        }
+
+        private void OnExecutorLivePacket(string jsonPayload)
+        {
+            if (SuppressDialogs || IsDisposed || _monitorDismissedThisRun) return;
+            Action handle = () =>
+            {
+                if (IsDisposed || _monitorDismissedThisRun) return;
+                if (_liveMonitorForm == null || _liveMonitorForm.IsDisposed)
+                {
+                    _liveMonitorForm = new LivePlotMonitorForm(string.IsNullOrEmpty(_filePath) ? "" : Path.GetFileName(_filePath), ResolveRunDirectory());
+                    _liveMonitorForm.PauseRequested += () => _executor?.PauseCurrentProcess();
+                    _liveMonitorForm.ResumeRequested += () => _executor?.ResumeCurrentProcess();
+                    _liveMonitorForm.StopRequested += () => _executor?.StopCurrentProcess();
+                    _liveMonitorForm.RestartRequested += RestartFromMonitor;
+                    _liveMonitorForm.FormClosing += (_, __) =>
+                    {
+                        _monitorDismissedThisRun = true;
+                        try { if (_executor != null && _executor.IsRunning) _executor.StopCurrentProcess(); } catch { }
+                    };
+                    _liveMonitorForm.FormClosed += (_, __) => { _liveMonitorForm = null; };
+                    _liveMonitorForm.Show(this);
+                }
+                _liveMonitorForm.PushLiveJson(jsonPayload, refreshUi: true);
+            };
+            try
+            {
+                if (InvokeRequired) BeginInvoke(handle);
+                else handle();
+            }
+            catch { }
+        }
+
         private void OnExecutorCompleted(bool success, int exitCode, string stderr)
         {
             _lastExitCode = exitCode;
             _lastStderr = stderr ?? "";
+            try { if (!_monitorDismissedThisRun && _liveMonitorForm != null && !_liveMonitorForm.IsDisposed) _liveMonitorForm.MarkCompleted(success, exitCode); } catch { }
             if (lblStatus == null || lblStatus.IsDisposed) return;
             Action update = () =>
             {
@@ -964,10 +1031,14 @@ public void RefreshEditPanel()
         {
             try
             {
-                string folder = Path.GetDirectoryName(_filePath);
-                if (Directory.Exists(folder))
+                string folder = !string.IsNullOrEmpty(_filePath) ? Path.GetDirectoryName(_filePath) : ResolveRunDirectory();
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
                 {
-                    System.Diagnostics.Process.Start(folder);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = folder,
+                        UseShellExecute = true,
+                    });
                 }
                 else
                 {

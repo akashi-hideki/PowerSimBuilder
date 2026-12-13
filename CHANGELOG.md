@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.0] - 2026-12-13
+
+### Added
+
+- **Real-Time Live Simulation Plotting (Method A `plt.ion()` & Method B C# Monitor)**:
+  - Added `SimulationGenerate/LivePlotMonitorForm.cs`: native WinForms GDI+ real-time oscilloscope (`1530 x 680` default width) driven by throttled `PSB_LIVE:` stdout telemetry (`0.15s` interval) without waiting for `t_end` completion.
+  - Combines up to **4 signals per graph** (`MaxSignalsPerGraph = 4`) with independent Left/Right color-coded Y-axis scales, wrapped top `[value]` legends, and an optional **`Stacked (1/graph)`** toggle matching `_plot_multiaxis`.
+  - Added mid-run controls in both C# (`Pause` / `Resume`, graceful `Stop Early`, `Restart`, **`Save PNG...`** exporting `2400 x 1000` PNG) and standalone Python `src/python_runtime/live_plot.py` (`Pause`/`Stop` Matplotlib buttons, `Space` / `q` / `Esc` shortcuts, `close_event` instant abort, and `17.2`-inch wide `plt.ion()` layout).
+  - Added context menu toggles **`Live Plot: C# Real-Time Monitor`** (default ON) and **`Live Plot: Python Matplotlib (plt.ion)`** in `PythonEditorForm.cs`, plus automatic suppression of redundant end-of-run `plt.show()` popups (`PSB_SUPPRESS_FINAL_SHOW`, `_skip_final_show`) while continuing to auto-save `simulation_signals.png`.
+  - Added `tests/test_live_plot.py` (7 tests) and `PowerSimBuilder.Tests/LivePlotMonitorTests.cs` (9 tests).
+
+### Fixed
+
+- Enabled `PSB_LIVE_STREAM` and `PSB_SUPPRESS_FINAL_SHOW` when `PythonExecutor.SilentMode = true` and `ForceHeadlessBackend = false`, fixing missing live/final graphs when launched from `MainForm -> Create Simulation`.
+- Flushed the final pending step inside `LivePlotSession.finish()` so short simulations (`< 0.15s`) render full curves up to `t_end`.
+- Switched `LivePlotMonitorForm` top bar to a 3-column `TableLayoutPanel` (`AutoSize` / `100%` / `AutoSize`) to eliminate `ProgressBar` / `CheckBox` overlap, and added `_monitorDismissedThisRun` / `_isClosing` guards to prevent closed monitor windows from reopening on buffered trailing packets.
+- Fixed `BtnOpenFolder_Click` (`PythonEditorForm.cs`) to pass `UseShellExecute = true` on `ProcessStartInfo` under .NET 10, eliminating `Access is denied` when clicking **Open Folder**.
+- Added `try / except ImportError` fallback for `LivePlotSession` in generated simulation scripts so standalone execution stays resilient on older runtime installs.
+
+---
+
 ## [1.16.0] - 2026-12-13
 
 ### Added
