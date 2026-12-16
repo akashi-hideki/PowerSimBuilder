@@ -1,18 +1,18 @@
 # Git コミット統計
 
 ## 総コミット数（全ブランチ・全タグ）
-574
+620
 
 ## 開発期間
 - 最初のコミット: 2025-08-07
-- 最新のコミット: 2026-11-28
+- 最新のコミット: 2026-12-16
 
 ## 開発者
-- HIdeki.Akashi: 432 commits
+- HIdeki.Akashi: 478 commits
 - akashi-hideki: 142 commits
 
 ## タグ数
-39
+48
 
 ## 生成方法
 git rev-list --all --count

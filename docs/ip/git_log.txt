@@ -1,3 +1,49 @@
+3e695b5 | 2026-12-16 22:51:03 +0900 | HIdeki.Akashi | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
+5774edd | 2026-12-13 20:26:11 +0900 | HIdeki.Akashi | feat(v1.17.0): real-time 4-in-1 live plotting (C# monitor + plt.ion), pause/resume/restart & Open Folder fix
+20c0548 | 2026-12-13 18:05:13 +0900 | HIdeki.Akashi | build(v1.16.0): add Windows standalone Setup EXE installer builder
+dbcba9c | 2026-12-13 12:53:36 +0900 | HIdeki.Akashi | feat(v1.16.0): AI prompt assistant for free-plan web chat, tutorials & docs
+722b6ed | 2026-12-13 12:00:31 +0900 | HIdeki.Akashi | feat(v1.15.0): parameterized subsystems, StaTable role assistant, EN/ZH docs & quant evals
+4f1eefa | 2026-12-12 15:21:04 +0900 | HIdeki.Akashi | feat(subsystem): register canvas as reusable subsystem + 12 green tests
+ec77014 | 2026-12-12 12:02:04 +0900 | HIdeki.Akashi | fix(MainForm): subsystem palette loading end-to-end fix
+52cad81 | 2026-12-12 10:01:16 +0900 | HIdeki.Akashi | feat(subsystem): add package_subsystem.py for .psbsubsystem export/import
+f1fa10c | 2026-12-06 13:27:33 +0900 | HIdeki.Akashi | chore(release): prepare v1.14.1
+59b8c00 | 2026-12-06 13:10:19 +0900 | HIdeki.Akashi | fix(release): clean package dependencies and palette
+19cec41 | 2026-12-06 11:12:04 +0900 | HIdeki.Akashi | docs: add application screenshot gallery
+7e0ac43 | 2026-12-06 09:53:32 +0900 | HIdeki.Akashi | docs(handoff): record v1.14.0 release (Phase 1c-3/4 + English codegen)
+7da8d3a | 2026-12-06 09:44:23 +0900 | HIdeki.Akashi | test(ci): exclude Diag12_HighlightSurvivesFocusChange from headless CI (Focus hangs)
+d2ed77b | 2026-12-06 09:32:34 +0900 | HIdeki.Akashi | ci: trigger stability check after hang-timeout patch
+8aa6b45 | 2026-12-06 09:02:46 +0900 | HIdeki.Akashi | docs(release): prepare v1.14.0 (Connection Detail pane + Bus AutoSuggest + English i18n)
+e2923c3 | 2026-12-06 08:49:20 +0900 | HIdeki.Akashi | feat+i18n(physics): Phase 1c-3/4 + English i18n for all generated code
+c8d197a | 2026-12-06 08:45:57 +0900 | HIdeki.Akashi | i18n(runtime): translate docstrings/comments in python_runtime to English
+833c86b | 2026-12-06 01:24:19 +0900 | HIdeki.Akashi | docs(release): prepare v1.13.1 (interactive 3-pane Connect Physics UI)
+8689a4b | 2026-12-06 01:21:29 +0900 | HIdeki.Akashi | feat(physics): Phase 1c-2b - interactive left ListView + OwnerDraw highlight
+d8b179a | 2026-12-06 00:12:52 +0900 | HIdeki.Akashi | fix(physics): Phase 1c-2a - minimum 500px height + '(none)' placeholder for empty FMU sections
+d9fe9cc | 2026-12-05 23:43:28 +0900 | HIdeki.Akashi | chore(version): bump to 1.13.0
+be4b7ba | 2026-12-05 23:27:23 +0900 | HIdeki.Akashi | docs(release): prepare v1.13.0 (physics bus + ComboBox bus options)
+ec961cd | 2026-12-05 23:18:38 +0900 | HIdeki.Akashi | docs(handoff): record Trap #127 (C# named args case sensitivity)
+8f5cf1a | 2026-12-05 23:17:08 +0900 | HIdeki.Akashi | feat(physics): Phase 1c-1 - ComboBox bus options in PhysicsConnectionDialog
+c1d270a | 2026-12-05 22:54:59 +0900 | HIdeki.Akashi | feat(physics): Phase 1b - bus code generation + merge on insert
+b568431 | 2026-12-05 22:39:05 +0900 | HIdeki.Akashi | feat(physics): Phase 1a - extend PhysicsPortMapping with bus variables
+af8f159 | 2026-12-05 21:41:06 +0900 | HIdeki.Akashi | On main: pre-v1.12.0 preserve release helper scripts
+61fdef8 | 2026-12-05 21:41:06 +0900 | HIdeki.Akashi | index on main: 1f78fe3 release: prepare v1.12.0
+36e3e94 | 2026-12-05 21:41:06 +0900 | HIdeki.Akashi | untracked files on main: 1f78fe3 release: prepare v1.12.0
+1f78fe3 | 2026-12-05 21:38:58 +0900 | HIdeki.Akashi | release: prepare v1.12.0
+0a8301f | 2026-12-05 19:51:49 +0900 | HIdeki.Akashi | fix(release): verify Scintilla native DLL hashes
+635ee82 | 2026-12-05 19:28:20 +0900 | HIdeki.Akashi | fix(release): enforce package validation checks
+65107cb | 2026-12-05 19:12:51 +0900 | HIdeki.Akashi | test: preserve register snippet diagnostics on failure
+cb55688 | 2026-12-05 19:11:40 +0900 | HIdeki.Akashi | docs: document physics port mapping and diagnostics
+923a9aa | 2026-12-05 16:38:13 +0900 | HIdeki.Akashi | test: stabilize UI automation and edit log reading
+3b9233e | 2026-12-05 16:37:03 +0900 | HIdeki.Akashi | feat: add physics port mapping and connection diagnostics
+f477838 | 2026-12-02 19:57:57 +0900 | HIdeki.Akashi | feat(plot): multi-axis graphs split by count, 24x10.4 in, full screen; fix stdout encoding and smoke test cwd
+6f6b645 | 2026-11-29 16:30:03 +0900 | HIdeki.Akashi | test: stabilize physics picker UI tests
+81aaf23 | 2026-11-29 10:23:51 +0900 | HIdeki.Akashi | Fix Python UTF-8 output in UI tests
+a3923cc | 2026-11-29 10:13:02 +0900 | HIdeki.Akashi | fix(test): select Dahlquist FMU specifically in AddPhysics UI tests
+7f12b73 | 2026-11-29 09:21:32 +0900 | HIdeki.Akashi | test(ci): track Dahlquist test FMU for UI physics tests
+dbc3312 | 2026-11-29 09:02:46 +0900 | HIdeki.Akashi | ci: add --blame-hang-timeout 5m and step timeout to Run Tests
+d65ffe9 | 2026-11-29 08:17:01 +0900 | HIdeki.Akashi | Install Python dependencies in UI test workflow
+fb485c4 | 2026-11-29 07:41:24 +0900 | HIdeki.Akashi | Add Python execution diagnostics for UI tests
+462ad29 | 2026-11-29 02:08:17 +0900 | HIdeki.Akashi | fix(python-editor): line operations on the last line (ScintillaNET clamps Lines[Count] to the last line)
+29e8712 | 2026-11-28 22:05:11 +0900 | HIdeki.Akashi | Update IP documentation and dependency inventory
 56725b3 | 2026-11-28 21:51:31 +0900 | HIdeki.Akashi | Release v1.11.1: fix ScintillaNET packaging
 25deec2 | 2026-11-28 17:47:30 +0900 | HIdeki.Akashi | docs(release): prepare v1.11.1 (fold fix + line ops + physics UI + Trap #126)
 115866d | 2026-11-28 17:41:38 +0900 | HIdeki.Akashi | chore(license): refresh third-party notices + IP compliance for v1.11.0

@@ -1,4 +1,4 @@
-main | 56725b3 | 2026-11-28 | Release v1.11.1: fix ScintillaNET packaging
-origin | 56725b3 | 2026-11-28 | Release v1.11.1: fix ScintillaNET packaging
-origin/main | 56725b3 | 2026-11-28 | Release v1.11.1: fix ScintillaNET packaging
+main | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
+origin | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
+origin/main | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
 origin/feat/dotnet10-migration | 1bfcde9 | 2026-10-18 | fix(gui): HasExited-based double-launch guard + remove redundant MessageBox
