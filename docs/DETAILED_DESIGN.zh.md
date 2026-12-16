@@ -100,10 +100,16 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
 ## 5. 仿真代码生成、FMU 物理集成与 `.psblog` 日志链路
 
 1. **仿真代码生成（`PythonSimulationMainBuilder`）**：生成 `demo_main.py`，正确区分 `user_components.<Name>.subsystem` 与标准组件，支持带点号的子系统端口名映射、`input_globals` / `output_globals` 传递及加载时 `generated_path` 自动修复。
-2. **子进程执行与实时波形监视（`PythonExecutor`, `LivePlotMonitorForm`, `python_runtime.live_plot` — v1.17.0）**：
-   - **方法 B（C# 实时监视器，默认开启）**：即使画布/编辑器传入 `SilentMode = true`，只要 `!ForceHeadlessBackend` 即启用 `PSB_LIVE_STREAM=1`，通过 `0.15s` 节流 JSON 遥测驱动 `1530 x 680` 原生 GDI+ 示波器，每图聚合 **4 路信号与左右 4 色独立 Y 轴**（支持切换 `Stacked (1/图)`）。
+2. **子进程执行与实时波形监视（`PythonExecutor`, `LivePlotMonitorForm`, `python_runtime.live_plot` — v1.17.0 / v1.18.0）**：
+   - **方法 B（C# 实时监视器，默认开启）**：即使画布/编辑器传入 `SilentMode = true`，只要 `!ForceHeadlessBackend` 且脚本包含 `LivePlotSession` / `PSB_LIVE:`，即启用 `PSB_LIVE_STREAM=1`，通过 `0.15s` 节流 JSON 遥测驱动 `1530 x 680` 原生 GDI+ 示波器，每图聚合 **4 路信号与左右 4 色独立 Y 轴**（支持切换 `Stacked (1/图)`）。
    - **方法 A（Python `plt.ion()`，独立脚本运行默认／编辑器右键可选）**：生成 `17.2` 英寸宽的 4 合 1 实时窗口，内置 `Pause` / `Stop` 按钮与 `Space` / `q` / `Esc` 快捷键及 `close_event` 即时中断。
-   - 通过 `PSB_CONTROL_FILE` 支持运行中 **暂停 / 继续 / 优雅停止 / 重新运行**，并提供 **`保存PNG...`**（`2400 x 1000`）；`PSB_SUPPRESS_FINAL_SHOW` 与 `_skip_final_show` 自动抑制重复完成弹窗并保留 `simulation_signals.png` 自动输出；`_monitorDismissedThisRun` / `_isClosing` 防止停止后关闭窗口引发残余重开；`BtnOpenFolder_Click` 使用 `UseShellExecute = true` 适配 .NET 10。
+   - **旧脚本与非 LivePlot 脚本兼容**：`PythonExecutor.ResolvePlotEnvironment` 仅在目标脚本集成了 `LivePlotSession` / `PSB_LIVE:`（或 `ForceHeadlessBackend = true`）时启用 `MPLBACKEND=Agg` 与 `PSB_SUPPRESS_FINAL_SHOW=1`，确保传统 `plt.show()` 脚本正常弹出 Matplotlib 图形窗口。
+   - 通过 `PSB_CONTROL_FILE` 支持运行中 **暂停 / 继续 / 优雅停止 / 重新运行**，并提供 **`保存PNG...`**（`2400 x 1000`）；`_monitorDismissedThisRun` / `_isClosing` 防止停止后关闭窗口引发重开；`BtnOpenFolder_Click` 使用 `UseShellExecute = true` 适配 .NET 10。
+3. **按项目文件夹管理、历史复现与便携式 ZIP 导出（`ProjectSimulationWorkspace`, `SimulationHistoryForm`, `SimulationZipExporter`, `ProjectArchive` — v1.18.0）**：
+   - 将仿真脚本与运行产物按项目隔离到 `<dir>/<ProjectName>/generated/`、`components/`、`user_components/` 与不可变快照目录 `runs/<yyyyMMdd_HHmmss_fff>/`（`examples/` 只读示例自动映射至 `workspace/projects/_samples/<ProjectName>/`，未保存工程暂存于 `_unsaved_<session>/` 并在保存时通过 `MigrateFrom` 自动迁移）。
+   - `RunManifest`（`generated/run_manifest.json`）记录 `CanvasHash` 与脚本 SHA-256：画布未变时 **Create Simulation** 保留 `demo_main.py` 本地编辑；画布变更且存在本地修改时先备份至 `runs/pre_regen_backup_*`；未含 `LivePlotSession` 的历史 `.psbproj` 先备份至 `runs/legacy_pre_liveplot_*` 后再升级生成。
+   - `PythonEditorForm` 运行结束后自动调用 `Workspace.RecordRunCompletion` 归档快照并清理临时 `temp_*.py`；`SimulationHistoryForm` 支持波形 PNG 预览、一键恢复历史快照（`RestoreRunSnapshot`）或从画布重建。
+   - `SimulationZipExporter.Export` 可导出完全独立的便携 `.zip`：内含注入 `__future__` 后置 `sys.path` 引导与 `_psb_here` 相对 `generated_path` 重写的 `demo_main.py`、本地化 `*_powersim.py`、`user_components/`、`user_physics_models/`、`src/python_runtime/`、`run_manifest.json`、`requirements.txt`、`run_simulation.bat`/`.sh` 与 `README_SIMULATION.txt`。
 3. **FMU 物理建模（`PhysicsConnectionDialog.cs`, `PythonEditorForm.Physics.cs`）**：解析 Co-Simulation FMU（`model.yaml`），提供带变量后缀匹配的端口/总线自动推荐，并注入 `# === physics: ... ===` 代码块。
 4. **实机 UART 日志比对（`PsblogParser.cs`, `PsblogImportForm.cs`）**：解析 `psblog/v1` 日志、自动分类信号波形（`constant` / `ramp` / `step` / `exponential` / `pwm` / `digital`）并生成 `RecordedSignal` 画布模块。
 

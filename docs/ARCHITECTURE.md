@@ -1,6 +1,6 @@
 # Architecture
 
-Internal architecture of PowerSimBuilder (**v1.17.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
+Internal architecture of PowerSimBuilder (**v1.18.0**, `.NET 10 WinForms x64` + `Python 3.10+`).
 
 For module-level schemas, state flows, and API contracts, see the Detailed Design Documents:
 - [Detailed Design Document (English)](DETAILED_DESIGN.en.md)
@@ -13,7 +13,8 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 │  UI Layer (C# / WinForms, .NET 10)                                         │
 │    CanvasForm/     MainForm, DesignCanvas, ComponentControl,               │
 │                    ComponentPalette, ParametersEditorForm,                 │
-│                    SubsystemLibraryForm, ProjectArchive                    │
+│                    SubsystemLibraryForm, SimulationHistoryForm,            │
+│                    ProjectArchive                                          │
 │    ComponentEdit/  PythonEditorForm (+Physics), EditPanel,                 │
 │                    RegisterSubsystemDialog, PhysicsConnectionDialog,       │
 │                    RoleFunctionAssistantForm, RoleTempPreviewForm,
@@ -60,11 +61,12 @@ For module-level schemas, state flows, and API contracts, see the Detailed Desig
 | `RoleFunctionAssistantForm` / `tools/role_function_assistant.py` | Relocated/missing XML & C source resolution (`.psbrole_paths.json`), C stub detection (`c_stub` vs `c_implemented`), C-to-Py conversion, single-function sandbox `--test-func`, `.psbrole.json` packs |
 | `AiPromptAssistantForm` / `tools/ai_prompt_assistant.py` | Free-Plan Web Chat / Gemini API hybrid prompt builder (auto-tracks `I18n.CurrentLanguage`, multi-line Goal modal, 2-pane `2a Raw -> 2b Extracted Python` `ast.parse` preview, last `stderr` capture) |
 | `RoleTempPreviewForm` | Selectable Temporary Conversion Review Window (diff, inline edit, `ast.parse` validation, `.py` export, selective apply) |
-| `PythonSimulationMainBuilder` / `PythonExecutor` / `LivePlotMonitorForm` | Builds `demo_main.py`, streams throttled `PSB_LIVE:` telemetry to `LivePlotMonitorForm` (4-in-1 multiaxis, Pause/Resume/Stop/Restart, `Save PNG...`), supports `plt.ion()` (`live_plot.py`), and suppresses duplicate `plt.show()` while saving `simulation_signals.png` |
+| `PythonSimulationMainBuilder` / `PythonExecutor` / `LivePlotMonitorForm` | Builds `demo_main.py`, streams throttled `PSB_LIVE:` telemetry to `LivePlotMonitorForm` (4-in-1 multiaxis, Pause/Resume/Stop/Restart, `Save PNG...`), supports `plt.ion()` (`live_plot.py`), suppresses duplicate `plt.show()` while keeping interactive Matplotlib support for legacy `plt.show()` scripts |
+| `ProjectSimulationWorkspace` / `SimulationZipExporter` / `SimulationHistoryForm` | Manages per-project `generated/`, `components/`, `user_components/`, and immutable `runs/` snapshot folders, tracks `CanvasHash` and SHA-256 edit state via `run_manifest.json`, restores past runs, and exports standalone executable simulation `.zip` bundles |
 | `PsblogParser` / `PsblogImportForm` | Parses `psblog/v1` UART hardware logs, classifies waveforms, places `RecordedSignal` blocks |
 
-## Verification Scope (v1.17.0)
+## Verification Scope (v1.18.0)
 
-- **`tools/verify_all.ps1`**: Known traps (`check_known_traps.py`), Debug build, `.psbproj`/PID/`psblog` verifiers, FlaUI `PowerSimBuilder.UITests` (`51 passed, 1 skipped` + targeted E2E suites)
+- **`tools/verify_all.ps1`**: Known traps (`check_known_traps.py`), Debug build, `.psbproj`/PID/`psblog` verifiers, FlaUI `PowerSimBuilder.UITests` (`51 passed, 1 skipped` + targeted E2E suites including `ProjectRoundTripTests` & `Capture_14_15_16`)
 - **Python Feature & Quantitative Suites**: `tests/test_subsystem_export_qa.py` + `tests/test_subsystem_quantitative_eval.py` + `tests/test_role_function_assistant.py` + `tests/test_role_function_quant_eval.py` + `tests/test_ai_prompt_assistant.py` + `tests/test_live_plot.py`, plus `tests/python/`
-- **C# Unit Tests (`PowerSimBuilder.Tests`)**: `PowerSimBuilder.Tests` xUnit suites including `LivePlotMonitorTests` (9 tests)
+- **C# Unit Tests (`PowerSimBuilder.Tests`)**: `809 passed, 2 skipped` (`FullyQualifiedName!~PythonEditorFormPhysicsTests`), including `ProjectSimulationWorkspaceTests`, `SimulationZipExporterTests`, and `LivePlotMonitorTests`

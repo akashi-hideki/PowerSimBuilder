@@ -25,6 +25,17 @@
 </p>
 <!-- SCREENSHOT GALLERY END -->
 
+## What's New in v1.18.0
+
+- **Per-Project Simulation Folders & Reproducible Run History**:
+  - Each project now maintains isolated `generated/`, `components/`, `user_components/`, and immutable `runs/` snapshot folders instead of overwriting a single shared `generated/demo_main.py`.
+  - `RunManifest` (`run_manifest.json`) tracks canvas hashes and script SHA-256 checksums so **Create Simulation** preserves local `demo_main.py` edits and upgrades legacy pre-LivePlot archives safely (backing them up to `runs/`).
+  - Open **Simulation Archive -> Run History & Reproduce...** (`SimulationHistoryForm`) to preview stored `simulation_signals.png` waveforms, inspect parameters/checksums, and restore or re-run any past snapshot.
+- **Portable Standalone Simulation ZIP Export (`Export Simulation ZIP...`)**:
+  - Export any simulation (from **MainForm -> Simulation Archive** or **PythonEditorForm** bottom bar) into a self-contained `.zip` bundling `demo_main.py`, localized `*_powersim.py`, subsystems, FMUs, `python_runtime`, `run_manifest.json`, `requirements.txt`, and `run_simulation.bat` / `.sh` with automatic relative-path rewriting.
+- **Legacy `plt.show()` Graph Compatibility Fix**:
+  - `PythonExecutor.ResolvePlotEnvironment` preserves the interactive Matplotlib backend whenever executing scripts without `LivePlotSession`, while enabling the C# LivePlot monitor for telemetry-enabled runs.
+
 ## What's New in v1.17.0
 
 - **Real-Time Live Simulation Plotting (C# Monitor + Python `plt.ion()`)**:
@@ -691,7 +702,7 @@ dotnet build -c Debug
 dotnet test PowerSimBuilder.Tests\PowerSimBuilder.Tests.csproj --no-build
 ```
 
-Expected: **793 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
+Expected: **808 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
 
 ### CI
 
@@ -705,7 +716,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 
 ## Development Notes (Handoff)
 
-- **Current state**: **v1.17.0** (Real-Time 4-in-1 Live Simulation Plotting A+B with Pause/Resume/Stop/Restart & `Save PNG...`, Open Folder fix + v1.16.0 AI Prompt Assistant + v1.15.0 Hierarchical Subsystems & StaTable Role Assistant).
+- **Current state**: **v1.18.0** (Per-Project Simulation Folders, Run History Reproduction & Portable Simulation ZIP Export + v1.17.0 Live Simulation Plotting + v1.16.0 AI Prompt Assistant + v1.15.0 Hierarchical Subsystems & StaTable Role Assistant).
 - **Physics tests**: 66 (all green; see `PowerSimBuilder.Tests/Physics*` and `FmuInfoReaderTests` / `ModelYamlTests`).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.

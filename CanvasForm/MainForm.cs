@@ -20,6 +20,19 @@ namespace PowerSimBuilder
         private List<ComponentDescriptor> _components;
         private DesignCanvas designCanvas1;
         private ComponentPalette componentPalette1;
+        private string _currentProjectPath = "";
+        private ProjectSimulationWorkspace _projectWorkspace;
+        private string _lastExternalGeneratedDir = "";
+
+        private ProjectSimulationWorkspace ActiveWorkspace
+        {
+            get
+            {
+                if (_projectWorkspace == null)
+                    _projectWorkspace = ProjectSimulationWorkspace.CreateDraft();
+                return _projectWorkspace;
+            }
+        }
 
         /// <summary>
         /// メインフォームのコンストラクタ
@@ -458,7 +471,13 @@ namespace PowerSimBuilder
                 if (result != DialogResult.Yes) return;
             }
 
+            _currentProjectPath = "";
+            _projectWorkspace = ProjectSimulationWorkspace.CreateDraft();
+            _lastExternalGeneratedDir = "";
+            _currentTEnd = 5.0;
             _canvasManager.Clear();  // clears _components, _connections, Canvas, IsModified=false
+            _editingSubsystemName = "";
+            UpdateEditingTitle("");
             UpdateSaveStatus();
         }
 
@@ -949,6 +968,57 @@ namespace PowerSimBuilder
             };
             libBtn.Click += (_, __) => ShowSubsystemLibraryDialog();
             ts.Items.Add(libBtn);
+
+            EnsureSimulationMenu(ts);
+        }
+
+        private void EnsureSimulationMenu(ToolStrip ts)
+        {
+            if (ts == null) return;
+            var existing = System.Linq.Enumerable.FirstOrDefault(
+                ts.Items.OfType<ToolStripDropDownButton>(),
+                b => b.Name == "simArchiveButton");
+            if (existing != null) return;
+
+            var drop = new ToolStripDropDownButton
+            {
+                Name = "simArchiveButton",
+                AccessibleName = "simArchiveButton",
+                Text = T("SimArchive.ToolbarButton", "Simulation Archive"),
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                ToolTipText = T("SimArchive.ToolbarTooltip",
+                    "Manage per-project simulation scripts, run history, and export ZIP"),
+            };
+
+            var itemHistory = new ToolStripMenuItem(
+                T("SimArchive.MenuHistory", "Run History & Reproduce..."))
+            { Name = "menuSimHistory" };
+            itemHistory.Click += (_, __) => ShowSimulationHistoryDialog();
+
+            var itemRebuild = new ToolStripMenuItem(
+                T("SimArchive.MenuRebuild", "Rebuild Simulation Script from Canvas"))
+            { Name = "menuSimRebuild" };
+            itemRebuild.Click += (_, __) => RebuildSimulationFromCanvas();
+
+            var itemExportZip = new ToolStripMenuItem(
+                T("SimArchive.MenuExportZip", "Export Simulation ZIP..."))
+            { Name = "menuSimExportZip" };
+            itemExportZip.Click += (_, __) => ExportCurrentSimulationZip();
+
+            var itemOpenFolder = new ToolStripMenuItem(
+                T("SimArchive.MenuOpenFolder", "Open Project Simulation Folder"))
+            { Name = "menuSimOpenFolder" };
+            itemOpenFolder.Click += (_, __) => OpenProjectSimulationFolder();
+
+            drop.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                itemHistory,
+                itemRebuild,
+                new ToolStripSeparator(),
+                itemExportZip,
+                itemOpenFolder,
+            });
+            ts.Items.Add(drop);
         }
 
         private static List<SubsystemExporter.SubsystemPortSpec> CollectBoundaryPorts(CanvasManager manager)
@@ -1447,11 +1517,41 @@ namespace PowerSimBuilder
             {
                 var v2 = model.FromCanvasModel(projectName);
                 v2.Metadata.TEnd = _currentTEnd;
+
+                var ws = ActiveWorkspace;
+                string genDir = Path.Combine(Directory.GetCurrentDirectory(), "generated");
+                if (File.Exists(ws.MainScriptPath) || Directory.Exists(ws.GeneratedDir))
+                {
+                    // Prefer project-specific generated/ if it holds scripts or plots
+                    if (Directory.Exists(ws.GeneratedDir) &&
+                        Directory.GetFiles(ws.GeneratedDir).Length > 0)
+                    {
+                        genDir = ws.GeneratedDir;
+                    }
+                }
+                if (!string.IsNullOrEmpty(_lastExternalGeneratedDir) &&
+                    File.Exists(Path.Combine(_lastExternalGeneratedDir, "demo_main.py")) &&
+                    !File.Exists(ws.MainScriptPath))
+                {
+                    genDir = _lastExternalGeneratedDir;
+                }
+
                 var archiveOptions = new ProjectArchive.ArchiveOptions
                 {
                     IncludeComponents = true,
                     IncludeGenerated = true,
                     IncludeFmu = false,
+                    IncludeRunHistory = true,
+                    GeneratedSourceDir = genDir,
+                    ComponentsSourceDir = Directory.Exists(ws.ComponentsDir) && Directory.GetFiles(ws.ComponentsDir).Length > 0
+                        ? ws.ComponentsDir
+                        : null,
+                    UserComponentsSourceDir = Directory.Exists(ws.UserComponentsDir)
+                        ? ws.UserComponentsDir
+                        : null,
+                    RunsSourceDir = Directory.Exists(ws.RunsDir)
+                        ? ws.RunsDir
+                        : null,
                 };
                 ProjectArchive.SaveAndExpand(filePath, v2, archiveOptions);
             }
@@ -1470,6 +1570,24 @@ namespace PowerSimBuilder
 
         private void SaveProjectToPath(string filePath)
         {
+            var prevWs = ActiveWorkspace;
+            var targetWs = ProjectSimulationWorkspace.ForProjectFile(filePath);
+            targetWs.MigrateFrom(prevWs, overwriteExisting: false);
+            _projectWorkspace = targetWs;
+            _currentProjectPath = Path.GetFullPath(filePath);
+
+            if (!string.IsNullOrEmpty(_lastExternalGeneratedDir))
+            {
+                _projectWorkspace.SyncGeneratedArtifactsFrom(_lastExternalGeneratedDir, overwriteExisting: true);
+            }
+            else if (!File.Exists(_projectWorkspace.MainScriptPath))
+            {
+                var cwdGen = Path.Combine(Directory.GetCurrentDirectory(), "generated");
+                if (File.Exists(Path.Combine(cwdGen, "demo_main.py")))
+                    _projectWorkspace.SyncGeneratedArtifactsFrom(cwdGen, overwriteExisting: false);
+            }
+            _projectWorkspace.LocalizeProjectDependencies(_canvasManager);
+
             WriteProjectToPath(filePath);
             _canvasManager.IsModified = false;
             UpdateSaveStatus();
@@ -1605,11 +1723,19 @@ namespace PowerSimBuilder
             try
             {
                 Test_Log("Test_LoadProjectFromPath START: " + path);
+                _currentProjectPath = Path.GetFullPath(path);
+                _projectWorkspace = ProjectSimulationWorkspace.ForProjectFile(path);
+                _projectWorkspace.EnsureDirectories();
+                _lastExternalGeneratedDir = "";
+
                 CanvasModel model;
                 if (path.EndsWith(ProjectArchive.Extension, StringComparison.OrdinalIgnoreCase))
                 {
-                    // New: ZIP archive + manifest
-                    var (v2, extractDir, manifest) = ProjectArchive.LoadWithManifest(path, extractArtifacts: true);
+                    // New: ZIP archive + manifest extracted into per-project workspace
+                    var (v2, extractDir, manifest) = ProjectArchive.LoadWithManifest(
+                        path,
+                        extractArtifacts: true,
+                        extractTarget: _projectWorkspace.RootDir);
                     Test_Log($"ProjectArchive.LoadWithManifest OK: {v2.Components.Count} components, extract={extractDir}");
                     _currentTEnd = v2.Metadata.TEnd;
                     model = v2.ToCanvasModel();
@@ -1621,21 +1747,6 @@ namespace PowerSimBuilder
                     Test_Log($"Missing external FMUs: {Test_LastMissingExternalFmus.Count}");
                     foreach (var ext in Test_LastMissingExternalFmus)
                         Test_Log($"  - {ext.RelativePath} ({ext.Reason}, license={ext.LicenseId})");
-
-                    // Extract generated/demo_main.py so that Create Simulation / Run can reuse it
-                    if (!string.IsNullOrEmpty(extractDir))
-                    {
-                        var extractedDemo = Path.Combine(extractDir, "generated", "demo_main.py");
-                        if (File.Exists(extractedDemo))
-                        {
-                            var localGenerated = Path.Combine(
-                                AppContext.BaseDirectory,
-                                "generated");
-                            Directory.CreateDirectory(localGenerated);
-                            File.Copy(extractedDemo, Path.Combine(localGenerated, "demo_main.py"), overwrite: true);
-                            Test_Log("Extracted demo_main.py to generated/");
-                        }
-                    }
                 }
                 else
                 {
@@ -1656,7 +1767,8 @@ namespace PowerSimBuilder
                 _canvasManager.LoadModel(model);
                 Test_Log("LoadModel OK");
 
-                RepairGeneratedPaths(_canvasManager);
+                RepairGeneratedPaths(_canvasManager, _projectWorkspace);
+                _projectWorkspace.LocalizeProjectDependencies(_canvasManager);
                 if (!Test_DisableArrangeOnLoad)
                     designCanvas1.ArrangeComponents();
                 UpdateSaveStatus();
@@ -1930,6 +2042,9 @@ namespace PowerSimBuilder
                 builder.ErrorHandler = (category, message) =>
                     Test_Log($"  GEN_ERR[{category}]: {message}");
                 builder.BuildPythonSimulationFile();
+                _lastExternalGeneratedDir = Path.GetDirectoryName(Path.GetFullPath(outputFilePath)) ?? "";
+                ActiveWorkspace.SyncGeneratedArtifactsFrom(_lastExternalGeneratedDir, overwriteExisting: true);
+                ActiveWorkspace.UpdateGenerationManifest(_canvasManager, _currentTEnd, ActiveWorkspace.MainScriptPath);
                 Test_Log("Test_GenerateSimulation OK: " + outputFilePath);
             }
             catch (Exception ex)
@@ -2191,7 +2306,7 @@ namespace PowerSimBuilder
         /// 無効なら Descriptor.DefaultValue にフォールバックする。
         /// 過去バージョンで誤って保存された汚染データを自動修復する。
         /// </summary>
-        private static void RepairGeneratedPaths(CanvasManager manager)
+        private static void RepairGeneratedPaths(CanvasManager manager, ProjectSimulationWorkspace workspace = null)
         {
             if (manager == null) return;
             var components = manager.GetAllComponents();
@@ -2208,11 +2323,23 @@ namespace PowerSimBuilder
                 var path = AsStringOrNull(raw);
                 if (IsValidControllerModule(path)) continue;
 
-                var defRaw = comp.Descriptor.Parameters?
-                    .FirstOrDefault(p => p.Name == "generated_path")?
-                    .DefaultValue;
-                var defVal = AsStringOrNull(defRaw);
-                var fallback = IsValidControllerModule(defVal) ? defVal : "";
+                // Prefer project-local generated/<filename> if present
+                string fallback = "";
+                if (workspace != null && !string.IsNullOrEmpty(path))
+                {
+                    var localCandidate = Path.Combine(workspace.GeneratedDir, Path.GetFileName(path));
+                    if (IsValidControllerModule(localCandidate))
+                        fallback = localCandidate;
+                }
+
+                if (string.IsNullOrEmpty(fallback))
+                {
+                    var defRaw = comp.Descriptor.Parameters?
+                        .FirstOrDefault(p => p.Name == "generated_path")?
+                        .DefaultValue;
+                    var defVal = AsStringOrNull(defRaw);
+                    fallback = IsValidControllerModule(defVal) ? defVal : "";
+                }
                 comp.Parameters["generated_path"] = fallback;
                 try
                 {
@@ -2353,6 +2480,8 @@ namespace PowerSimBuilder
         {
             using (var form = new StaTableImportForm())
             {
+                ActiveWorkspace.EnsureDirectories();
+                form.InitialGeneratedDirectory = ActiveWorkspace.GeneratedDir;
                 if (form.ShowDialog(this) != DialogResult.OK) return;
 
                 // Task 3-C-6: 生成された .py からプロジェクト固有の Descriptor を構築
@@ -2428,18 +2557,174 @@ namespace PowerSimBuilder
 
         private void createSimButton_Click(object sender, EventArgs e)
         {
-            // Auto-save to generated/demo_main.py (no SaveFileDialog).
-            string file_path = BuildPythonSimulationAutoSave(_canvasManager);
+            var ws = ActiveWorkspace;
+            ws.EnsureDirectories();
+            ws.LocalizeProjectDependencies(_canvasManager);
+
+            string file_path = "";
+            bool reuseExisting = false;
+            if (File.Exists(ws.MainScriptPath))
+            {
+                ws.ShouldReuseSavedScript(_canvasManager, _currentTEnd, out bool canvasChanged, out bool hasLocalEdits);
+                if (!canvasChanged)
+                {
+                    // Reproduce previously saved project simulation script (including any manual edits)
+                    reuseExisting = true;
+                    file_path = ws.MainScriptPath;
+                }
+                else if (hasLocalEdits && !Test_IsTestMode())
+                {
+                    var ans = MessageBox.Show(
+                        this,
+                        T("SimArchive.MsgRegenerateEdited",
+                            "This project already has a customized simulation script (demo_main.py), and the canvas has changed.\n\n" +
+                            "Yes: Back up the saved script to runs/ and regenerate from the canvas.\n" +
+                            "No: Open the existing saved script as-is."),
+                        T("SimArchive.Title", "Project Simulation"),
+                        MessageBoxButtons.YesNoCancel,
+                        MessageBoxIcon.Question);
+                    if (ans == DialogResult.Cancel) return;
+                    if (ans == DialogResult.No)
+                    {
+                        reuseExisting = true;
+                        file_path = ws.MainScriptPath;
+                    }
+                    else
+                    {
+                        ws.ArchiveRunSnapshot("pre_regen_backup", true, 0, _currentTEnd, ws.MainScriptPath);
+                    }
+                }
+                else if (!ProjectSimulationWorkspace.ScriptSupportsLivePlot(ws.MainScriptPath))
+                {
+                    // Legacy pre-LivePlot script: back up cleanly to runs/ before upgrading
+                    ws.ArchiveRunSnapshot("legacy_pre_liveplot", true, 0, _currentTEnd, ws.MainScriptPath);
+                }
+            }
+
+            if (!reuseExisting)
+            {
+                file_path = BuildPythonSimulationAutoSave(_canvasManager);
+            }
             if (string.IsNullOrEmpty(file_path) || !File.Exists(file_path))
                 return;
 
+            double openTEnd = reuseExisting
+                ? (ws.LoadManifest()?.TEnd ?? _currentTEnd)
+                : _currentTEnd;
+            OpenSimulationInEditor(file_path, ws, openTEnd);
+        }
+
+        private void OpenSimulationInEditor(string filePath, ProjectSimulationWorkspace ws, double initialTEnd)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
             // Non-modal editor: MainForm stays interactive (Save always clickable).
-            var editorForm = new PythonEditorForm(file_path, true, initialTEnd: _currentTEnd);
+            var editorForm = new PythonEditorForm(filePath, true, initialTEnd: initialTEnd);
+            editorForm.ProjectDir = ws.RootDir;
+            editorForm.Workspace = ws;
+            editorForm.SuggestedInitialDirectory = ws.GeneratedDir;
             editorForm.SimTimeChanged += (s, v) => _currentTEnd = v;
-            editorForm.Executor = new PythonExecutor { SilentMode = true };
+            editorForm.Executor = new PythonExecutor
+            {
+                SilentMode = true,
+                ProjectDirectory = ws.RootDir,
+            };
             if (Test_IsTestMode()) editorForm.SuppressDialogs = true;
             editorForm.FormClosed += (s, e) => this.Activate();
             editorForm.Show(this);
+        }
+
+        private void RebuildSimulationFromCanvas()
+        {
+            var ws = ActiveWorkspace;
+            ws.EnsureDirectories();
+            if (File.Exists(ws.MainScriptPath) && ws.HasScriptLocalEdits(ws.MainScriptPath))
+            {
+                ws.ArchiveRunSnapshot("pre_rebuild_backup", true, 0, _currentTEnd, ws.MainScriptPath);
+            }
+            string filePath = BuildPythonSimulationAutoSave(_canvasManager);
+            if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
+            {
+                OpenSimulationInEditor(filePath, ws, _currentTEnd);
+            }
+        }
+
+        private void ShowSimulationHistoryDialog()
+        {
+            var ws = ActiveWorkspace;
+            ws.EnsureDirectories();
+            using var dlg = new SimulationHistoryForm(ws, _canvasManager, _currentTEnd);
+            dlg.OpenScriptRequested += (scriptPath, tEnd) =>
+            {
+                OpenSimulationInEditor(scriptPath, ws, tEnd);
+            };
+            dlg.RebuildRequested += () => RebuildSimulationFromCanvas();
+            dlg.ShowDialog(this);
+        }
+
+        private void ExportCurrentSimulationZip()
+        {
+            var ws = ActiveWorkspace;
+            if (!File.Exists(ws.MainScriptPath))
+            {
+                var built = BuildPythonSimulationAutoSave(_canvasManager);
+                if (string.IsNullOrEmpty(built) || !File.Exists(built)) return;
+            }
+
+            using var dlg = new SaveFileDialog
+            {
+                Title = T("SimArchive.ExportZipTitle", "Export Portable Simulation ZIP"),
+                Filter = "ZIP Archive (*.zip)|*.zip",
+                DefaultExt = ".zip",
+                AddExtension = true,
+                FileName = $"{ws.ProjectName}_simulation_{DateTime.Now:yyyyMMdd}.zip",
+                InitialDirectory = !string.IsNullOrEmpty(_currentProjectPath)
+                    ? Path.GetDirectoryName(_currentProjectPath)
+                    : Path.Combine(AppSettings.WorkspaceRoot, "projects"),
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                var res = SimulationZipExporter.Export(dlg.FileName, ws, _canvasManager, new SimulationZipOptions
+                {
+                    IncludePythonRuntime = true,
+                    IncludeRunHistory = true,
+                    IncludePlots = true,
+                    IncludeProjectArchive = true,
+                });
+                MessageBox.Show(
+                    this,
+                    string.Format(
+                        T("SimArchive.MsgExportSuccess", "Exported simulation ZIP ({0} files):\n{1}"),
+                        res.FileCount, res.ZipPath),
+                    T("Common.MsgTitleSuccess", "Success"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, T("Common.MsgTitleError", "Error"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OpenProjectSimulationFolder()
+        {
+            var ws = ActiveWorkspace;
+            ws.EnsureDirectories();
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = ws.RootDir,
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, T("Common.MsgTitleError", "Error"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
         /// <summary>
         /// Pythonシミュレーションコードの出力ディレクトリパスを取得します
@@ -2558,9 +2843,11 @@ namespace PowerSimBuilder
         /// </summary>
         public string BuildPythonSimulationAutoSave(CanvasManager manager)
         {
-            string outputPath = Path.Combine(
-                Directory.GetCurrentDirectory(), "generated", "demo_main.py");
-            string? outputDir = Path.GetDirectoryName(outputPath);
+            var ws = ActiveWorkspace;
+            ws.EnsureDirectories();
+            ws.LocalizeProjectDependencies(manager);
+            string outputPath = ws.MainScriptPath;
+            string outputDir = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrEmpty(outputDir))
                 Directory.CreateDirectory(outputDir);
 
@@ -2582,6 +2869,7 @@ namespace PowerSimBuilder
                         I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 };
                 builder.BuildPythonSimulationFile();
+                ws.UpdateGenerationManifest(manager, _currentTEnd, outputPath);
                 return outputPath;
             }
             catch (Exception ex)

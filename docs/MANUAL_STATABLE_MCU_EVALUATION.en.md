@@ -249,6 +249,14 @@ Validated control loops (PID speed loops, protected heater drivers, filter + com
 
 ---
 
+### Step 10 (v1.18.0): Per-Project Simulation History Reproduction & Portable ZIP Export
+
+1. **Per-Project Folders**: Each project stores its own `generated/demo_main.py`, localized `*_powersim.py`, `user_components/`, `simulation_signals.png`, `run_manifest.json`, and `runs/` history snapshots under `<ProjectDir>/<ProjectName>/` (sample projects under `examples/` shadow into `%USERPROFILE%\Documents\PowerSimBuilder\workspace\projects\_samples\<ProjectName>\`), preventing cross-project overwrites.
+2. **Preserve Edits & Browse History**: Clicking **Create Simulation** reuses your saved `demo_main.py` when the canvas is unchanged. Open toolbar **Simulation Archive -> Run History & Reproduce...** to inspect past runs, preview `simulation_signals.png`, and click **Reproduce / Open Selected** to restore and re-run any prior snapshot.
+3. **Export Standalone ZIP**: Click **Export Simulation ZIP...** in the bottom-left bar of `PythonEditorForm` (or via **Simulation Archive**) to bundle `demo_main.py`, localized controllers, `python_runtime`, plots, and `run_simulation.bat` into a portable `.zip` runnable anywhere with `python generated/demo_main.py`.
+
+---
+
 ## Part 4: CLI Quantitative Evaluation & Troubleshooting
 
 ### 4.1 CLI Evaluation & Screenshot Regeneration Commands

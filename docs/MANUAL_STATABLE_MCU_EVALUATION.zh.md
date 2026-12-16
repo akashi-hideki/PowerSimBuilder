@@ -249,6 +249,14 @@ def F_SetTopHeaterDuty(self):
 
 ---
 
+### Step 10（v1.18.0）：按项目保存仿真代码、历史复现与便携式 ZIP 导出
+
+1. **按项目目录隔离管理**：每个工程都会将各自生成的 `generated/demo_main.py`、本地化的 `*_powersim.py`、`user_components/`、`simulation_signals.png`、`run_manifest.json` 及 `runs/` 快照保存在 `<工程目录>\<ProjectName>\`（`examples\` 只读示例映射至 `%USERPROFILE%\Documents\PowerSimBuilder\workspace\projects\_samples\<ProjectName>\`），不同项目互不覆盖。
+2. **保留自定义修改与历史复现**：当画布未变化时，点击 **Create Simulation** 将直接打开本项目已保存的 `demo_main.py`；通过工具栏 **Simulation Archive → Run History & Reproduce...** 可查看每次运行记录与波形 PNG 预览，并点击 **Reproduce / Open Selected** 恢复并重新运行任意历史版本。
+3. **导出便携式仿真 ZIP**：在编辑器左下角点击 **Export Simulation ZIP...**（或主界面 **Simulation Archive** 菜单），可将 `demo_main.py`、控制脚本、`python_runtime`、波形图与 `run_simulation.bat` 打包为独立 `.zip`，解压后直接运行 `python generated/demo_main.py` 即可完整复现。
+
+---
+
 ## 第 4 部分：CLI 定量评估与常见问题排查
 
 ### 4.1 CLI 自动定量评估与截图重生成命令

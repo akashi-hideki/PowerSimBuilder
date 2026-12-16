@@ -25,6 +25,8 @@ namespace PowerSimBuilder
         public const string ProjectJsonEntry = "project.json";
         public const string ComponentsDir = "components/";
         public const string GeneratedDir = "generated/";
+        public const string UserComponentsDir = "user_components/";
+        public const string RunsDir = "runs/";
         public const string FmuDir = "user_physics_models/";
         public const string ManifestEntry = "manifest.json";
 
@@ -34,12 +36,16 @@ namespace PowerSimBuilder
             public bool IncludeGenerated { get; set; } = true;
             // v1.8.1: bundle StaTable-generated *_powersim.py inside components/.
             public bool IncludePowersim { get; set; } = true;
+            // v1.18.0: bundle per-project runs/ snapshots and user_components/
+            public bool IncludeRunHistory { get; set; } = true;
             // Legacy blunt copy (all FMUs). Overrides IncludeFmusByLicense if true.
             public bool IncludeFmu { get; set; } = false;
             // v1.8.0: license-gated selective bundling (default).
             public bool IncludeFmusByLicense { get; set; } = true;
             public string? ComponentsSourceDir { get; set; }
             public string? GeneratedSourceDir { get; set; }
+            public string? UserComponentsSourceDir { get; set; }
+            public string? RunsSourceDir { get; set; }
             public string? FmuSourceDir { get; set; }
             // Overrides for testing
             public string? UserPhysicsModelsRoot { get; set; }
@@ -75,18 +81,57 @@ namespace PowerSimBuilder
                     ?? Path.Combine(Directory.GetCurrentDirectory(), "generated");
                 // v1.8.0: filter out simulation artifacts (demo_*, _*, *_dbg.py, *_powersim.py)
                 AddComponentFilesToZip(zip, src, ComponentsDir, options.IncludePowersim);
+
+                if (!string.IsNullOrEmpty(options.UserComponentsSourceDir)
+                    && Directory.Exists(options.UserComponentsSourceDir))
+                {
+                    AddDirectoryToZip(zip, options.UserComponentsSourceDir, UserComponentsDir, "*.*", recurse: true);
+                }
             }
 
             if (options.IncludeGenerated)
             {
                 var src = options.GeneratedSourceDir
                     ?? Path.Combine(Directory.GetCurrentDirectory(), "generated");
-                var demo = Path.Combine(src, "demo_main.py");
-                if (File.Exists(demo))
-                    zip.CreateEntryFromFile(demo, GeneratedDir + "demo_main.py", CompressionLevel.Optimal);
-                var png = Path.Combine(src, "simulation_signals.png");
-                if (File.Exists(png))
-                    zip.CreateEntryFromFile(png, GeneratedDir + "simulation_signals.png", CompressionLevel.Optimal);
+                var bundledGen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                void TryAddGenerated(string filePath, string entryName)
+                {
+                    if (!File.Exists(filePath)) return;
+                    if (!bundledGen.Add(entryName)) return;
+                    zip.CreateEntryFromFile(filePath, entryName, CompressionLevel.Optimal);
+                }
+
+                TryAddGenerated(Path.Combine(src, "demo_main.py"), GeneratedDir + "demo_main.py");
+                TryAddGenerated(Path.Combine(src, "simulation_signals.png"), GeneratedDir + "simulation_signals.png");
+                TryAddGenerated(Path.Combine(src, "run_manifest.json"), GeneratedDir + "run_manifest.json");
+
+                if (Directory.Exists(src))
+                {
+                    foreach (var file in Directory.GetFiles(src))
+                    {
+                        var name = Path.GetFileName(file);
+                        if (name.StartsWith("temp_", StringComparison.OrdinalIgnoreCase)
+                            || name.Equals("simulation_signals_live.png", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (name.EndsWith("_powersim.py", StringComparison.OrdinalIgnoreCase)
+                            || name.EndsWith(".py", StringComparison.OrdinalIgnoreCase)
+                            || name.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                        {
+                            TryAddGenerated(file, GeneratedDir + name);
+                        }
+                    }
+                }
+            }
+
+            if (options.IncludeRunHistory && !string.IsNullOrEmpty(options.RunsSourceDir)
+                && Directory.Exists(options.RunsSourceDir))
+            {
+                foreach (var snapDir in Directory.GetDirectories(options.RunsSourceDir))
+                {
+                    var snapName = Path.GetFileName(snapDir);
+                    if (snapName.StartsWith("_tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                    AddDirectoryToZip(zip, snapDir, RunsDir + snapName + "/", "*.*", recurse: true);
+                }
             }
 
             if (options.IncludeFmu)

@@ -40,6 +40,9 @@ namespace PowerSimBuilder
         /// <summary>P2: ユーザーが選択した Output ポート (null = 旧挙動 auto extract)</summary>
         public IReadOnlyList<string> SelectedOutputPorts { get; private set; }
 
+        /// <summary>Optional per-project generated/ directory preferred as SaveFileDialog initial dir.</summary>
+        public string InitialGeneratedDirectory { get; set; } = "";
+
         // ==============================================================
         // Browse
         // ==============================================================
@@ -260,8 +263,18 @@ namespace PowerSimBuilder
         /// プロジェクトルートの generated/ を返す。
         /// 見つからなければ EXE フォルダ配下の generated/ を返す。
         /// </summary>
-        private static string GetGeneratedDirectory()
+        private string GetGeneratedDirectory()
         {
+            if (!string.IsNullOrWhiteSpace(InitialGeneratedDirectory))
+            {
+                try
+                {
+                    if (!Directory.Exists(InitialGeneratedDirectory))
+                        Directory.CreateDirectory(InitialGeneratedDirectory);
+                    return InitialGeneratedDirectory;
+                }
+                catch { }
+            }
             try
             {
                 var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);

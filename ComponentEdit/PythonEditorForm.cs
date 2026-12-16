@@ -35,9 +35,14 @@ namespace PowerSimBuilder
         private ToolStripMenuItem menuItemAiPrompt;
         private Button btnRoleAssistant;
         private Button btnAiPrompt;
+        private Button btnExportZip;
         private bool _aiPromptAvailable;
+        private bool _exportZipVisible;
+        internal bool Test_BtnExportZipVisible => _exportZipVisible;
         private string _lastStderr = "";
         private int _lastExitCode;
+        private string _lastExecutedScriptPath = "";
+        private bool _lastExecutedTempScript;
         private PythonExecutor _executor;
         private LivePlotMonitorForm _liveMonitorForm;
         private ToolStripMenuItem menuItemLiveMonitor;
@@ -45,6 +50,7 @@ namespace PowerSimBuilder
         private bool _monitorDismissedThisRun;
         private System.Windows.Forms.Timer _debounceTimer;
         
+        public ProjectSimulationWorkspace Workspace { get; set; }
         public bool IsModified { get; private set; }
         
         /// <summary>
@@ -146,6 +152,7 @@ namespace PowerSimBuilder
             btnRegisterSnippet.Visible = false; // set by UpdateRegisterSnippetAvailability
             EnsureRoleAssistantButton();
             EnsureAiPromptButton();
+            EnsureExportZipButton(enableRunButtons);
             
             // Re-apply button visibility after the form is fully shown.
             // Fixes first-launch layout race (buttons hidden until language switch).
@@ -486,6 +493,18 @@ public void RefreshEditPanel()
                 File.WriteAllText(_filePath, textEditor.Text);
                 _originalCode = textEditor.Text;
                 IsModified = false;
+                if (Workspace != null &&
+                    !string.IsNullOrEmpty(_filePath) &&
+                    string.Equals(Path.GetFullPath(_filePath), Path.GetFullPath(Workspace.MainScriptPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    var mf = Workspace.LoadManifest();
+                    if (mf != null)
+                    {
+                        mf.CurrentScriptSha256 = ProjectSimulationWorkspace.ComputeFileSha256(_filePath);
+                        mf.TEnd = SimTime;
+                        Workspace.SaveManifest(mf);
+                    }
+                }
                 UpdateTitle();
                 UpdateStatus();
                 DialogResult = DialogResult.OK;
@@ -595,6 +614,25 @@ public void RefreshEditPanel()
         {
             _lastExitCode = exitCode;
             _lastStderr = stderr ?? "";
+            try
+            {
+                if (Workspace != null)
+                {
+                    Workspace.RecordRunCompletion(success, exitCode, SimTime, _lastExecutedScriptPath);
+                }
+            }
+            catch { }
+            try
+            {
+                if (_lastExecutedTempScript &&
+                    !string.IsNullOrEmpty(_lastExecutedScriptPath) &&
+                    File.Exists(_lastExecutedScriptPath))
+                {
+                    File.Delete(_lastExecutedScriptPath);
+                }
+            }
+            catch { }
+            _lastExecutedTempScript = false;
             try { if (!_monitorDismissedThisRun && _liveMonitorForm != null && !_liveMonitorForm.IsDisposed) _liveMonitorForm.MarkCompleted(success, exitCode); } catch { }
             if (lblStatus == null || lblStatus.IsDisposed) return;
             Action update = () =>
@@ -740,6 +778,70 @@ public void RefreshEditPanel()
             btnAiPrompt.Click += (s, e) => ShowAiPromptDialog();
             _aiPromptAvailable = true;
             panelTop.Controls.Add(btnAiPrompt);
+        }
+
+        private void EnsureExportZipButton(bool enableRunButtons)
+        {
+            _exportZipVisible = enableRunButtons;
+            if (panel1 == null || btnExportZip != null) return;
+            btnExportZip = new Button
+            {
+                Name = "btnExportZip",
+                AccessibleName = "btnExportZip",
+                Text = TOrFallback("PythonEditor.BtnExportZip", "Export Simulation ZIP..."),
+                Size = new System.Drawing.Size(172, 24),
+                Location = new System.Drawing.Point(12, 14),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                UseVisualStyleBackColor = true,
+                Visible = enableRunButtons,
+            };
+            btnExportZip.Click += (_, __) => ExportEditorSimulationZip();
+            panel1.Controls.Add(btnExportZip);
+        }
+
+        private void ExportEditorSimulationZip()
+        {
+            var runDir = ResolveRunDirectory();
+            var rootDir = !string.IsNullOrEmpty(ProjectDir)
+                ? ProjectDir
+                : (string.Equals(Path.GetFileName(runDir), "generated", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetDirectoryName(runDir) ?? runDir
+                    : runDir);
+            var ws = Workspace ?? new ProjectSimulationWorkspace(rootDir, "", Path.GetFileName(rootDir));
+
+            using var dlg = new SaveFileDialog
+            {
+                Title = TOrFallback("SimArchive.ExportZipTitle", "Export Portable Simulation ZIP"),
+                Filter = "ZIP Archive (*.zip)|*.zip",
+                DefaultExt = ".zip",
+                AddExtension = true,
+                FileName = $"{ws.ProjectName}_simulation_{DateTime.Now:yyyyMMdd}.zip",
+                InitialDirectory = ws.RootDir,
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                var content = ApplySimTimeOverride(textEditor?.Text ?? "");
+                var res = SimulationZipExporter.Export(dlg.FileName, ws, null, new SimulationZipOptions
+                {
+                    IncludePythonRuntime = true,
+                    IncludeRunHistory = true,
+                    IncludePlots = true,
+                    IncludeProjectArchive = true,
+                    CustomScriptContent = content,
+                });
+                AppServices.MessageBox.ShowInfo(
+                    this,
+                    string.Format(
+                        TOrFallback("SimArchive.MsgExportSuccess", "Exported simulation ZIP ({0} files):\n{1}"),
+                        res.FileCount, res.ZipPath),
+                    I18n.T("Common.MsgTitleSuccess"));
+            }
+            catch (Exception ex)
+            {
+                AppServices.MessageBox.ShowError(this, ex.Message, I18n.T("Common.MsgTitleError"));
+            }
         }
 
         private static string TOrFallback(string key, string fallback)
@@ -1075,6 +1177,8 @@ public void RefreshEditPanel()
                 try
                 {
                     File.WriteAllText(tempFile, ApplySimTimeOverride(textEditor.Text));
+                    _lastExecutedScriptPath = tempFile;
+                    _lastExecutedTempScript = true;
                     return _executor.Run(tempFile);
                 }
                 catch (Exception ex)
@@ -1090,6 +1194,8 @@ public void RefreshEditPanel()
                 string overrideCode = ApplySimTimeOverride(originalCode);
                 string tmp = Path.Combine(ResolveRunDirectory(), $"temp_{DateTime.Now:yyyyMMdd_HHmmss}.py");
                 File.WriteAllText(tmp, overrideCode);
+                _lastExecutedScriptPath = tmp;
+                _lastExecutedTempScript = true;
                 return _executor.Run(tmp);
             }
         }

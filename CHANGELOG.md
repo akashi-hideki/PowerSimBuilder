@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-16
+
+### Added
+
+- **Per-Project Simulation Folder Isolation & Reproducibility (`SimulationGenerate/ProjectSimulationWorkspace.cs`)**:
+  - Replaced shared global `generated/demo_main.py` overwriting with dedicated per-project folders: saved `.psbproj` archives maintain `<dir>/<ProjectName>/generated/`, `components/`, `user_components/`, and `runs/` (while sample projects under `examples/` or read-only locations shadow safely to `%USERPROFILE%/Documents/PowerSimBuilder/workspace/projects/_samples/<ProjectName>/`, and unsaved drafts stage in `_unsaved_<session>/` and migrate automatically upon Save).
+  - `LocalizeProjectDependencies()` copies referenced `*_powersim.py` controller files, subsystems (`user_components/<Name>/`), and FMU wrapper scripts locally into the active project folder so cross-project edits and missing-path reloads never collide (`RepairGeneratedPaths` prioritizes `<ProjectDir>/generated/`).
+  - Added canonical `RunManifest` (`generated/run_manifest.json`) tracking `CanvasHash`, `GeneratedScriptSha256`, `CurrentScriptSha256`, `t_end`, `dt`, exit code, and controller file names; **Create Simulation** preserves manual `demo_main.py` edits when the canvas is unchanged and backs up modified scripts to `runs/pre_regen_backup_*` when regenerating.
+- **Run Snapshot History & Restore UI (`CanvasForm/SimulationHistoryForm.cs`, `MainForm.cs`)**:
+  - `PythonEditorForm` automatically archives each completed run into an immutable `runs/<yyyyMMdd_HHmmss_fff>/` snapshot (storing `demo_main.py`, `*_powersim.py`, `simulation_signals.png`, and `run_manifest.json`) while cleaning up transient `temp_*.py` files.
+  - Added toolbar **Simulation Archive** dropdown (`Run History & Reproduce...`, `Rebuild Simulation Script from Canvas`, `Export Simulation ZIP...`, `Open Project Simulation Folder`) and `SimulationHistoryForm` with waveform PNG preview, manifest metadata inspection, and one-click snapshot restoration (with automatic pre-restore backup).
+- **Portable Standalone Simulation ZIP Exporter (`SimulationGenerate/SimulationZipExporter.cs`)**:
+  - Export any active project simulation or historical snapshot via **MainForm -> Simulation Archive -> Export Simulation ZIP...** or **PythonEditorForm -> Export Simulation ZIP...** (`btnExportZip`).
+  - Bundles `generated/demo_main.py`, localized `*_powersim.py`, `user_components/`, `user_physics_models/` FMUs, `src/python_runtime/`, `simulation_signals.png`, `run_manifest.json`, optional `runs/` history, `requirements.txt`, `run_simulation.bat` / `run_simulation.sh`, and `README_SIMULATION.txt`.
+  - Automatically injects a post-`__future__` `sys.path` bootstrap and rewrites absolute `generated_path` values to `_psb_os.path.join(_psb_here, ...)` so unzipped bundles execute cleanly standalone even with empty `PYTHONPATH`.
+- **Archive & Executor Enhancements & Tests**:
+  - Extended `ProjectArchive.Save` / `LoadWithManifest` (`IncludeRunHistory`, `RunsSourceDir`, `UserComponentsSourceDir`, `extractTarget`) to round-trip project-local scripts, `run_manifest.json`, and `runs/` snapshots inside `.psbproj`.
+  - Updated `PythonExecutor` `PYTHONPATH` resolution (`ProjectDirectory`, `generated/`, `components/`, fallback `repoRoot`), `StaTableImportForm.InitialGeneratedDirectory`, EN/ZH translations, and added `ProjectSimulationWorkspaceTests` + `SimulationZipExporterTests`.
+
+### Fixed
+
+- Fixed missing plot windows when running legacy pre-`LivePlotSession` `.psbproj` scripts (`plt.show()`): `PythonExecutor.ResolvePlotEnvironment` now sets `MPLBACKEND=Agg` / `PSB_LIVE_STREAM=1` / `PSB_SUPPRESS_FINAL_SHOW=1` only when the target script integrates `LivePlotSession` (or `ForceHeadlessBackend = true`), and `MainForm` automatically archives legacy `plt.show()` scripts under `runs/legacy_pre_liveplot_*` before upgrading to the latest LivePlot template.
+
+---
+
 ## [1.17.0] - 2026-12-13
 
 ### Added

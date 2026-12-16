@@ -771,7 +771,7 @@ public sealed class ManualScreenshotTests
         var demoPath = Path.Combine(TestPaths.ProjectRoot, "examples", "demos", "oven_control_statable.psbproj");
         Assert.True(File.Exists(demoPath), $"Demo project not found: {demoPath}");
 
-        var signalPlotPath = Path.Combine(TestPaths.ProjectRoot, "generated", "simulation_signals.png");
+        var signalPlotPath = ProjectSimulationWorkspace.ForProjectFile(demoPath).LatestPlotPath;
         using var app = FlaUI.Core.Application.Launch(new ProcessStartInfo(
             TestPaths.AppExePath,
             $"--test-project \"{demoPath}\"")

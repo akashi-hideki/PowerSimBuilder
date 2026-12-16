@@ -90,30 +90,72 @@ namespace PowerSimBuilder
                     process.StartInfo.WorkingDirectory = scriptDir;
 
                 // Task 3-C-11: PYTHONPATH に src/ を追加
-                // Force matplotlib Agg backend (headless-safe, avoids plt.show() blocking)
-                if (ForceHeadlessBackend || (EnableLiveMonitor && !EnablePythonLivePlot))
+                var (useAgg, useLiveStream, usePyLivePlot, suppressFinalShow) = ResolvePlotEnvironment(
+                    scriptPath, EnableLiveMonitor, EnablePythonLivePlot, ForceHeadlessBackend);
+
+                if (useAgg)
                 {
                     process.StartInfo.EnvironmentVariables["MPLBACKEND"] = "Agg";
                 }
-                if (EnableLiveMonitor && !ForceHeadlessBackend)
+                if (useLiveStream)
                 {
                     process.StartInfo.EnvironmentVariables["PSB_LIVE_STREAM"] = "1";
                 }
-                if (EnablePythonLivePlot && !ForceHeadlessBackend)
+                if (usePyLivePlot)
                 {
                     process.StartInfo.EnvironmentVariables["PSB_LIVE_PLOT"] = "1";
                 }
-                if ((EnableLiveMonitor || EnablePythonLivePlot) && !ForceHeadlessBackend)
+                if (suppressFinalShow)
                 {
                     process.StartInfo.EnvironmentVariables["PSB_SUPPRESS_FINAL_SHOW"] = "1";
                 }
 
+                var pathEntries = new System.Collections.Generic.List<string>();
+                void AddPyPath(string dirPath)
+                {
+                    if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) return;
+                    var full = Path.GetFullPath(dirPath);
+                    foreach (var p in pathEntries)
+                        if (string.Equals(p, full, StringComparison.OrdinalIgnoreCase)) return;
+                    pathEntries.Add(full);
+                }
+
+                AddPyPath(scriptDir);
+                var projRoot = !string.IsNullOrWhiteSpace(ProjectDirectory)
+                    ? ProjectDirectory
+                    : (!string.IsNullOrEmpty(scriptDir) &&
+                       string.Equals(Path.GetFileName(scriptDir), "generated", StringComparison.OrdinalIgnoreCase)
+                        ? Path.GetDirectoryName(scriptDir)
+                        : null);
+                if (!string.IsNullOrEmpty(projRoot))
+                {
+                    AddPyPath(projRoot);
+                    AddPyPath(Path.Combine(projRoot, "components"));
+                }
+
                 var srcDir = FindSrcDirectory();
+                AddPyPath(srcDir);
                 if (!string.IsNullOrEmpty(srcDir))
                 {
-                    var existing = Environment.GetEnvironmentVariable("PYTHONPATH") ?? "";
+                    var repoRoot = Path.GetDirectoryName(srcDir);
+                    AddPyPath(repoRoot);
+                    if (!string.IsNullOrEmpty(repoRoot))
+                        AddPyPath(Path.Combine(repoRoot, "generated"));
+                }
+
+                var existing = Environment.GetEnvironmentVariable("PYTHONPATH") ?? "";
+                if (!string.IsNullOrEmpty(existing))
+                {
+                    foreach (var part in existing.Split(Path.PathSeparator))
+                    {
+                        if (!string.IsNullOrWhiteSpace(part))
+                            pathEntries.Add(part);
+                    }
+                }
+                if (pathEntries.Count > 0)
+                {
                     process.StartInfo.EnvironmentVariables["PYTHONPATH"] =
-                        string.IsNullOrEmpty(existing) ? srcDir : srcDir + Path.PathSeparator + existing;
+                        string.Join(Path.PathSeparator.ToString(), pathEntries);
                 }
                 try
                 {
@@ -215,6 +257,12 @@ namespace PowerSimBuilder
         /// GUI Run keeps this false so plt.show() opens a window.
         /// </summary>
         public bool ForceHeadlessBackend { get; set; } = false;
+
+        /// <summary>
+        /// Per-project root directory (parent of generated/, components/, user_components/).
+        /// Added to PYTHONPATH before global fallbacks so per-project modules win.
+        /// </summary>
+        public string ProjectDirectory { get; set; } = "";
 
         /// <summary>
         /// Raised when a Python run completes (success, exitCode, stderrTail).
@@ -387,6 +435,28 @@ namespace PowerSimBuilder
         /// exe から上方探索して "src/python_runtime" を含む "src" ディレクトリを返す。
         /// 見つからなければ null。
         /// </summary>
+        internal static (bool UseAgg, bool UseLiveStream, bool UsePythonLivePlot, bool SuppressFinalShow)
+            ResolvePlotEnvironment(string scriptPath, bool enableLiveMonitor, bool enablePythonLivePlot, bool forceHeadlessBackend)
+        {
+            bool scriptHasLivePlot = false;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(scriptPath) && File.Exists(scriptPath))
+                {
+                    var scriptText = File.ReadAllText(scriptPath, Encoding.UTF8);
+                    scriptHasLivePlot = scriptText.Contains("LivePlotSession", StringComparison.Ordinal)
+                                     || scriptText.Contains("PSB_LIVE:", StringComparison.Ordinal);
+                }
+            }
+            catch { }
+
+            bool useLiveMonitorEnv = enableLiveMonitor && scriptHasLivePlot && !forceHeadlessBackend;
+            bool usePythonLivePlotEnv = enablePythonLivePlot && scriptHasLivePlot && !forceHeadlessBackend;
+            bool useAgg = forceHeadlessBackend || (useLiveMonitorEnv && !usePythonLivePlotEnv);
+            bool suppressFinalShow = (useLiveMonitorEnv || usePythonLivePlotEnv) && !forceHeadlessBackend;
+            return (useAgg, useLiveMonitorEnv, usePythonLivePlotEnv, suppressFinalShow);
+        }
+
         private static string FindSrcDirectory()
         {
             try
