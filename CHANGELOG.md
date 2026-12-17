@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-17
+
+### Added
+
+- **Interactive Plot Signal Selector (`CanvasForm/PlotSignalsForm.cs`)**:
+  - Added **Plot Signals...** inside `PythonEditorForm` (`btnPlotSignals`) and **MainForm -> Simulation Archive -> Plot Signals...** (`menuPlotSignals`), enabling per-signal inclusion checkboxes, `Move Up` / `Move Down` graph slot ordering (`Graph #`), custom signal labels, `Color` picker, `LineStyle` (`-`, `--`, `-.`, `:`), optional input-port plotting (`section`), search filtering, and bulk actions (`Wired Only`, `All Outputs`, `Clear All`, `Reset to Auto`).
+  - Automatically deduplicates branching output wires (`PlotSignalCatalog.BuildAutoSignals`) so multi-fanout ports never plot redundant duplicate traces.
+- **Graph Layout Settings, Axis Controls & User Presets (`CanvasForm/PlotPresetStore.cs`, `PlotSignalsForm.cs`)**:
+  - Added UI controls & script synchronization (`ReplacePlotConfigInScript` / `ParsePlotSettingsFromScript`) for `layout` (`multiaxis`, `stacked`, `overlay`), `max_per_graph` (`1..8`), `balance_graphs`, `title`, `xlabel`, `ylabel`, `grid`, `start_maximized`, and per-signal `Y Min` / `Y Max` (`ylim`), dynamically previewing `Graph #` grouping (`PlotSignalCatalog.ComputeSplitSizes`).
+  - Added built-in display presets (5 presets) and JSON-backed custom user presets (`%APPDATA%\PowerSimBuilder\plot_presets.json` via `PlotPresetStore`).
+  - Synchronized `LivePlotMonitorForm.ApplyPlotConfig` with `multiaxis` (respecting `MaxPerGraph` / `BalanceGraphs`), `stacked`, and `overlay` modes, conditional grid, custom signal colors, and fixed `YMin`/`YMax` bounds.
+- **Canvas Visual Signal Identification (A + B + C across `DesignCanvas.cs`, `ComponentControl.cs`, `MainForm.cs`)**:
+  - **A (Persistent Badges & Colors)**: Draws `G1#1` / `R1` / `#1` badges along active wires/ports with waveform-matching color halos and port rings.
+  - **B (Live Dialog Focus & Auto-Scroll)**: Selecting or editing a row inside `PlotSignalsForm` immediately highlights the target component, port ring, and wire on the underlying `DesignCanvas` and scrolls it into view.
+  - **C (Canvas Context Menu Toggle)**: Right-clicking a connection wire, port circle, or component body exposes `Plot Signal: <comp>.<port>` / `Plot Signals` to toggle plotted signals directly from the canvas and sync open editors + `demo_main.py`.
+- **Persistence, CLI & Documentation**:
+  - Added optional `plotSignals` and `plotSettings` schema fields in `ProjectFileV2` (`CanvasModel`, `ProjectFileV2Extensions`, `ProjectSimulationWorkspace.ComputeCanvasHash`, omitted by default for legacy `.psbproj` compatibility) and `--open-project` / positional `.psbproj` startup loading in `MainForm`.
+  - Expanded automated FlaUI manual screenshots (`01`–`23`, adding `20_plot_signals_canvas_badges.png`, `21_plot_signals_dialog.png`, `22_live_plot_monitor.png`, `23_simulation_history_dialog.png`) and updated EN/ZH/JA manuals, architecture, detailed design docs, and tests (`PlotSignalSelectionTests`, `PlotSignalsE2ETests`).
+
 ## [1.18.0] - 2026-12-16
 
 ### Added

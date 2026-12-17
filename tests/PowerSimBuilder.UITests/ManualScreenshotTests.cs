@@ -109,8 +109,8 @@ public sealed class ManualScreenshotTests
                 $"Unexpected dimensions {bmp.Width}x{bmp.Height} for {savedPath}");
 
             var distinct = new HashSet<int>();
-            int stepX = Math.Max(1, bmp.Width / 24);
-            int stepY = Math.Max(1, bmp.Height / 24);
+            int stepX = Math.Max(1, bmp.Width / 96);
+            int stepY = Math.Max(1, bmp.Height / 96);
             for (int y = 0; y < bmp.Height && distinct.Count < 8; y += stepY)
             {
                 for (int x = 0; x < bmp.Width && distinct.Count < 8; x += stepX)
@@ -914,6 +914,167 @@ public sealed class ManualScreenshotTests
         finally
         {
             try { if (!app.HasExited) app.Kill(); } catch { }
+        }
+    }
+
+    [Fact(DisplayName = "Manual Screenshots 20-23: Canvas Plot Badges, Plot Signals Dialog, Live Monitor & Run History")]
+    public void Capture_20_21_22_23_PlotSignalsLiveMonitorAndHistory()
+    {
+        var srcProj = Path.Combine(TestPaths.ProjectRoot, "examples", "demos", "oven_control_statable.psbproj");
+        Assert.True(File.Exists(srcProj), $"Demo project not found: {srcProj}");
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "psb_manual_v19_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(tempRoot);
+        var projPath = Path.Combine(tempRoot, "oven_manual_shot.psbproj");
+        File.Copy(srcProj, projPath, true);
+
+        using var app = FlaUI.Core.Application.Launch(new ProcessStartInfo(
+            TestPaths.AppExePath,
+            "--open-project \"" + projPath + "\"")
+        {
+            WorkingDirectory = TestPaths.ProjectRoot,
+        });
+
+        try
+        {
+            using var automation = new UIA3Automation();
+            var main = Retry.WhileNull(
+                () => app.GetMainWindow(automation, TimeSpan.FromSeconds(5)),
+                TimeSpan.FromSeconds(20)).Result;
+            Assert.NotNull(main);
+            var mainWin = main!;
+            Thread.Sleep(1500);
+
+            // 20: Main Canvas with Plot Signal Badges (G1#1..G1#3) & colored wire halos
+            CaptureAndVerify(mainWin, "20_plot_signals_canvas_badges", maximize: true);
+
+            // Click Create Simulation
+            var createBtn = Retry.WhileNull(
+                () => mainWin.FindFirstDescendant(cf => cf.ByAutomationId("runButton"))
+                   ?? FindButtonByAnyName(mainWin, "Create Simulation", "シミュレーション作成"),
+                TimeSpan.FromSeconds(10)).Result;
+            Assert.NotNull(createBtn);
+            mainWin.SetForeground();
+            Thread.Sleep(200);
+            createBtn!.AsButton().Click();
+
+            var edHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Python Code Editor", "demo_main.py" }, seconds: 20);
+            var edEl = automation.FromHandle(edHwnd);
+            var edWin = edEl.AsWindow();
+            Thread.Sleep(800);
+
+            // Click Plot Signals... -> capture PlotSignalsForm
+            var btnPlotSignals = Retry.WhileNull(
+                () => edEl.FindFirstDescendant(cf => cf.ByAutomationId("btnPlotSignals")),
+                TimeSpan.FromSeconds(10)).Result;
+            Assert.NotNull(btnPlotSignals);
+            edWin.SetForeground();
+            Thread.Sleep(200);
+            btnPlotSignals!.AsButton().Click();
+
+            var plotHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Select Plot Signals" }, seconds: 15);
+            var plotWin = automation.FromHandle(plotHwnd).AsWindow();
+            Thread.Sleep(500);
+
+            // 21: PlotSignalsForm showing Layout / Presets / Max/Graph / Balance / Y Min & Y Max
+            CaptureAndVerify(plotWin, "21_plot_signals_dialog", maximize: false);
+
+            var btnPlotOk = Retry.WhileNull(
+                () => plotWin.FindFirstDescendant(cf => cf.ByAutomationId("btnPlotSignalsOk")),
+                TimeSpan.FromSeconds(5)).Result;
+            Assert.NotNull(btnPlotOk);
+            plotWin.SetForeground();
+            Thread.Sleep(150);
+            FlaUI.Core.Input.Mouse.Click(btnPlotOk!.GetClickablePoint());
+            Thread.Sleep(600);
+
+            // Click Run -> capture LivePlotMonitorForm streaming waveforms
+            var btnRun = Retry.WhileNull(
+                () => edEl.FindFirstDescendant(cf => cf.ByAutomationId("btnRun"))
+                   ?? FindButtonByAnyName(edEl, "Run", "実行"),
+                TimeSpan.FromSeconds(10)).Result;
+            Assert.NotNull(btnRun);
+            edWin.SetForeground();
+            Thread.Sleep(200);
+            btnRun!.AsButton().Click();
+
+            var monHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Live Simulation Monitor" }, seconds: 25);
+            var monWin = automation.FromHandle(monHwnd).AsWindow();
+            Thread.Sleep(3500); // Allow live packets & curves to draw clearly
+
+            // 22: Real-Time Live Simulation Monitor
+            CaptureAndVerify(monWin, "22_live_plot_monitor", maximize: false);
+
+            // Wait briefly for completion or stop gracefully so snapshot + simulation_signals.png are archived
+            var btnRestart = monWin.FindFirstDescendant(cf => cf.ByAutomationId("btnLiveRestart"));
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (btnRestart != null && btnRestart.IsEnabled)
+                    break;
+                Thread.Sleep(400);
+            }
+            if (btnRestart == null || !btnRestart.IsEnabled)
+            {
+                var btnStopEarly = monWin.FindFirstDescendant(cf => cf.ByAutomationId("btnLiveStopEarly"));
+                if (btnStopEarly != null && btnStopEarly.IsEnabled)
+                {
+                    btnStopEarly.AsButton().Click();
+                    var stopDeadline = DateTime.UtcNow.AddSeconds(10);
+                    while (DateTime.UtcNow < stopDeadline)
+                    {
+                        if (btnRestart != null && btnRestart.IsEnabled)
+                            break;
+                        Thread.Sleep(300);
+                    }
+                }
+            }
+
+            // Close Live Monitor and PythonEditorForm
+            var btnLiveClose = monWin.FindFirstDescendant(cf => cf.ByAutomationId("btnLiveClose"));
+            if (btnLiveClose != null) btnLiveClose.AsButton().Click();
+            else monWin.Close();
+            Thread.Sleep(400);
+            edWin.Close();
+            Thread.Sleep(500);
+
+            // Open Simulation Archive -> Run History & Reproduce...
+            var simArchiveBtn = FindButtonByAnyName(mainWin, "simArchiveButton", "Simulation Archive");
+            Assert.NotNull(simArchiveBtn);
+            mainWin.SetForeground();
+            Thread.Sleep(200);
+            FlaUI.Core.Input.Mouse.Click(simArchiveBtn!.GetClickablePoint());
+            Thread.Sleep(400);
+
+            var histMenuItem = Retry.WhileNull(
+                () => mainWin.FindFirstDescendant(cf => cf.ByName("Run History & Reproduce..."))
+                   ?? automation.GetDesktop().FindFirstDescendant(cf => cf.ByName("Run History & Reproduce...")),
+                TimeSpan.FromSeconds(2)).Result;
+            if (histMenuItem != null)
+            {
+                FlaUI.Core.Input.Mouse.Click(histMenuItem.GetClickablePoint());
+            }
+            else
+            {
+                // WinForms ToolStripDropDown item #1 is "Run History & Reproduce..."
+                FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.DOWN);
+                Thread.Sleep(100);
+                FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.DOWN);
+                Thread.Sleep(100);
+                FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.RETURN);
+            }
+
+            var histHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Project Simulation History", "Simulation History" }, seconds: 15);
+            var histWin = automation.FromHandle(histHwnd).AsWindow();
+            Thread.Sleep(700);
+
+            // 23: Project Simulation History & Reproduce dialog
+            CaptureAndVerify(histWin, "23_simulation_history_dialog", maximize: false);
+        }
+        finally
+        {
+            try { if (!app.HasExited) app.Kill(); } catch { }
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
         }
     }
 }

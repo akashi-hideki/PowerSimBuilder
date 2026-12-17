@@ -1,7 +1,7 @@
 # OSS License Compliance Statement
 
-**Product**: PowerSimBuilder v1.18.0
-**Date**: 2026-12-16
+**Product**: PowerSimBuilder v1.19.0
+**Date**: 2026-12-17
 **Author**: Hideki Akashi
 
 ## Summary
@@ -67,7 +67,7 @@ No third-party binaries are bundled with PowerSimBuilder itself.
 
 ## Conclusion
 
-PowerSimBuilder v1.18.0 can be commercially distributed and sold without
+PowerSimBuilder v1.19.0 can be commercially distributed and sold without
 any OSS license restrictions on its own source code.
 
 

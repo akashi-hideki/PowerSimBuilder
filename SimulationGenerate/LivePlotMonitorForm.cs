@@ -80,6 +80,14 @@ namespace PowerSimBuilder
         private readonly Label _lblFooterValues;
         private readonly string _outputDirectory;
 
+        private int _maxPerGraph = MaxSignalsPerGraph;
+        private bool _balanceGraphs;
+        private bool _showGrid = true;
+        private string _layoutMode = "multiaxis";
+        private string _nonStackedLayout = "multiaxis";
+        private bool _suppressStackedEvent;
+        private readonly Dictionary<string, PlotSignalConfig> _signalMeta = new Dictionary<string, PlotSignalConfig>(StringComparer.OrdinalIgnoreCase);
+
         public event Action StopRequested;
         public event Action PauseRequested;
         public event Action ResumeRequested;
@@ -88,25 +96,64 @@ namespace PowerSimBuilder
         public int SeriesCount { get { lock (_dataLock) return _signalOrder.Count; } }
         public int PointCount { get { lock (_dataLock) return _times.Count; } }
         public double LastPercent { get { lock (_dataLock) return _lastPct; } }
+        internal string CurrentLayoutMode => _layoutMode;
+        internal int CurrentMaxPerGraph => _maxPerGraph;
+        internal bool CurrentBalanceGraphs => _balanceGraphs;
         public bool StackedAxes
         {
             get => _chkStacked.Checked;
             set => _chkStacked.Checked = value;
         }
 
-        public static List<List<int>> SplitGroups(int count, int maxPerGraph = MaxSignalsPerGraph)
+        public static List<List<int>> SplitGroups(int count, int maxPerGraph = MaxSignalsPerGraph, bool balance = false)
         {
             var groups = new List<List<int>>();
             if (count <= 0) return groups;
-            int per = Math.Max(1, maxPerGraph);
-            for (int start = 0; start < count; start += per)
+            var sizes = PlotSignalCatalog.ComputeSplitSizes(count, maxPerGraph, balance);
+            int pos = 0;
+            foreach (int len in sizes)
             {
-                int len = Math.Min(per, count - start);
                 var g = new List<int>(len);
-                for (int j = 0; j < len; j++) g.Add(start + j);
+                for (int j = 0; j < len && pos < count; j++, pos++)
+                    g.Add(pos);
                 groups.Add(g);
             }
             return groups;
+        }
+
+        public void ApplyPlotConfig(PlotSettingsConfig settings, List<PlotSignalConfig> signals)
+        {
+            lock (_dataLock)
+            {
+                _signalMeta.Clear();
+                if (signals != null)
+                {
+                    foreach (var sig in signals)
+                    {
+                        if (sig == null || string.IsNullOrWhiteSpace(sig.Name)) continue;
+                        _signalMeta[sig.Name.Trim()] = sig.Clone();
+                    }
+                }
+            }
+
+            var cfg = (settings ?? new PlotSettingsConfig()).Clone();
+            _layoutMode = cfg.Layout;
+            if (cfg.Layout != "stacked")
+                _nonStackedLayout = cfg.Layout;
+            _maxPerGraph = cfg.MaxPerGraph;
+            _balanceGraphs = cfg.BalanceGraphs;
+            _showGrid = cfg.ShowGrid;
+
+            _suppressStackedEvent = true;
+            try
+            {
+                _chkStacked.Checked = cfg.Layout == "stacked";
+            }
+            finally
+            {
+                _suppressStackedEvent = false;
+            }
+            _plotPanel?.Invalidate();
         }
 
         public LivePlotMonitorForm(string titleSuffix = "", string outputDirectory = "")
@@ -261,7 +308,16 @@ namespace PowerSimBuilder
                 Checked = false,
                 Margin = new Padding(6, 7, 8, 2),
             };
-            _chkStacked.CheckedChanged += (_, __) => _plotPanel?.Invalidate();
+            _chkStacked.CheckedChanged += (_, __) =>
+            {
+                if (!_suppressStackedEvent)
+                {
+                    _layoutMode = _chkStacked.Checked
+                        ? "stacked"
+                        : (string.IsNullOrEmpty(_nonStackedLayout) || _nonStackedLayout == "stacked" ? "multiaxis" : _nonStackedLayout);
+                }
+                _plotPanel?.Invalidate();
+            };
 
             rightControls.Controls.Add(_btnClose);
             rightControls.Controls.Add(_btnSaveImage);
@@ -587,21 +643,26 @@ namespace PowerSimBuilder
             using var borderPen = new Pen(Color.FromArgb(195, 205, 218), 1f);
             using var axisBrush = new SolidBrush(Color.FromArgb(70, 80, 95));
 
-            if (_chkStacked.Checked)
+            if (_layoutMode == "stacked" || _chkStacked.Checked)
             {
                 int n = seriesCopy.Count;
                 float slotH = Math.Max(48f, (float)h / n);
                 for (int idx = 0; idx < n; idx++)
                 {
                     var (name, ys) = seriesCopy[idx];
-                    Color col = Palette[idx % Palette.Length];
+                    Color col = ResolveSignalColor(name, idx);
                     RectangleF plotRect = new RectangleF(64f, 10f + idx * slotH + 18f, Math.Max(40f, w - 74f), Math.Max(20f, slotH - 28f));
                     DrawSingleSubplot(g, plotRect, name, timesCopy, ys, 0.0, xMax, col, gridPen, borderPen, axisBrush);
                 }
             }
+            else if (_layoutMode == "overlay")
+            {
+                RectangleF groupRect = new RectangleF(10f, 10f, area.Width - 20f, Math.Max(120f, h - 6f));
+                DrawOverlayGroup(g, groupRect, seriesCopy, timesCopy, 0.0, xMax, gridPen, borderPen, axisBrush);
+            }
             else
             {
-                var groups = SplitGroups(seriesCopy.Count, MaxSignalsPerGraph);
+                var groups = SplitGroups(seriesCopy.Count, _maxPerGraph, _balanceGraphs);
                 float slotH = Math.Max(120f, (float)h / Math.Max(1, groups.Count));
                 for (int gi = 0; gi < groups.Count; gi++)
                 {
@@ -609,6 +670,119 @@ namespace PowerSimBuilder
                     DrawMultiAxisGroup(g, groupRect, groups[gi], seriesCopy, timesCopy, 0.0, xMax, gridPen, borderPen, axisBrush);
                 }
             }
+        }
+
+        private Color ResolveSignalColor(string name, int fallbackIdx)
+        {
+            PlotSignalConfig meta = null;
+            lock (_dataLock)
+            {
+                if (!string.IsNullOrEmpty(name))
+                    _signalMeta.TryGetValue(name, out meta);
+            }
+            if (meta != null && !string.IsNullOrWhiteSpace(meta.Color))
+            {
+                try
+                {
+                    return ColorTranslator.FromHtml(meta.Color.Trim());
+                }
+                catch { }
+            }
+            return Palette[fallbackIdx % Palette.Length];
+        }
+
+        private void ResolveYBounds(string name, List<double> ys, out double yMin, out double yMax)
+        {
+            PlotSignalConfig meta = null;
+            lock (_dataLock)
+            {
+                if (!string.IsNullOrEmpty(name))
+                    _signalMeta.TryGetValue(name, out meta);
+            }
+            if (meta != null && meta.YMin.HasValue && meta.YMax.HasValue && meta.YMin.Value < meta.YMax.Value)
+            {
+                yMin = meta.YMin.Value;
+                yMax = meta.YMax.Value;
+                return;
+            }
+            yMin = ys.Min();
+            yMax = ys.Max();
+            double span = yMax - yMin;
+            if (span < 1e-9) { yMin -= 0.5; yMax += 0.5; }
+            else { yMin -= span * 0.08; yMax += span * 0.08; }
+        }
+
+        private void DrawOverlayGroup(
+            Graphics g,
+            RectangleF bounds,
+            List<(string name, List<double> ys)> allSeries,
+            List<double> xs,
+            double xMin,
+            double xMax,
+            Pen gridPen,
+            Pen borderPen,
+            Brush axisBrush)
+        {
+            int count = allSeries.Count;
+            if (count == 0) return;
+
+            float leftMargin = 62f;
+            float usableWidth = Math.Max(60f, bounds.Width - leftMargin - 16f);
+            float bottomMargin = 18f;
+            float legendH = 22f;
+
+            RectangleF plotRect = new RectangleF(
+                bounds.Left + leftMargin,
+                bounds.Top + legendH,
+                usableWidth,
+                Math.Max(40f, bounds.Height - legendH - bottomMargin));
+
+            double yMin = double.MaxValue;
+            double yMax = double.MinValue;
+            foreach (var (_, ys) in allSeries)
+            {
+                if (ys.Count == 0) continue;
+                yMin = Math.Min(yMin, ys.Min());
+                yMax = Math.Max(yMax, ys.Max());
+            }
+            if (yMin > yMax) { yMin = -0.5; yMax = 0.5; }
+            double span = yMax - yMin;
+            if (span < 1e-9) { yMin -= 0.5; yMax += 0.5; }
+            else { yMin -= span * 0.08; yMax += span * 0.08; }
+
+            g.DrawRectangle(borderPen, plotRect.X, plotRect.Y, plotRect.Width, plotRect.Height);
+            if (_showGrid)
+            {
+                DrawGridLines(g, plotRect, yMin, yMax, gridPen, axisBrush);
+            }
+            else
+            {
+                g.DrawString(yMax.ToString("G3", CultureInfo.InvariantCulture), Font, axisBrush, 4f, plotRect.Top - 2f);
+                g.DrawString(yMin.ToString("G3", CultureInfo.InvariantCulture), Font, axisBrush, 4f, plotRect.Bottom - 14f);
+            }
+
+            float legX = plotRect.Left;
+            float legY = bounds.Top + 2f;
+            for (int i = 0; i < count; i++)
+            {
+                var (name, ys) = allSeries[i];
+                Color col = ResolveSignalColor(name, i);
+                DrawPolyline(g, plotRect, xs, ys, xMin, xMax, yMin, yMax, col);
+                double lastVal = ys.Count > 0 ? ys[ys.Count - 1] : 0.0;
+                var lbl = $"{name} [{lastVal:G4}]";
+                float lw = g.MeasureString(lbl, Font).Width;
+                if (legX + lw + 20f <= plotRect.Right)
+                {
+                    using (var legPen = new Pen(col, 2.5f))
+                        g.DrawLine(legPen, legX, legY + 7f, legX + 12f, legY + 7f);
+                    using (var colBrush = new SolidBrush(col))
+                        g.DrawString(lbl, Font, colBrush, legX + 14f, legY);
+                    legX += lw + 24f;
+                }
+            }
+
+            g.DrawString("0 s", Font, axisBrush, plotRect.Left, plotRect.Bottom + 2f);
+            g.DrawString($"{xMax:G4} s", Font, axisBrush, Math.Max(plotRect.Left + 40f, plotRect.Right - 48f), plotRect.Bottom + 2f);
         }
 
         private void DrawMultiAxisGroup(
@@ -661,15 +835,18 @@ namespace PowerSimBuilder
                 Math.Max(40f, bounds.Height - legendH - bottomMargin));
 
             g.DrawRectangle(borderPen, plotRect.X, plotRect.Y, plotRect.Width, plotRect.Height);
-            for (int k = 1; k <= 3; k++)
+            if (_showGrid)
             {
-                float py = plotRect.Top + plotRect.Height * k / 4f;
-                g.DrawLine(gridPen, plotRect.Left, py, plotRect.Right, py);
-            }
-            for (int k = 1; k <= 4; k++)
-            {
-                float px = plotRect.Left + plotRect.Width * k / 5f;
-                g.DrawLine(gridPen, px, plotRect.Top, px, plotRect.Bottom);
+                for (int k = 1; k <= 3; k++)
+                {
+                    float py = plotRect.Top + plotRect.Height * k / 4f;
+                    g.DrawLine(gridPen, plotRect.Left, py, plotRect.Right, py);
+                }
+                for (int k = 1; k <= 4; k++)
+                {
+                    float px = plotRect.Left + plotRect.Width * k / 5f;
+                    g.DrawLine(gridPen, px, plotRect.Top, px, plotRect.Bottom);
+                }
             }
 
             float legX = plotRect.Left;
@@ -680,13 +857,9 @@ namespace PowerSimBuilder
             {
                 int sigIdx = indices[j];
                 var (name, ys) = allSeries[sigIdx];
-                Color col = Palette[sigIdx % Palette.Length];
+                Color col = ResolveSignalColor(name, sigIdx);
 
-                double yMin = ys.Min();
-                double yMax = ys.Max();
-                double span = yMax - yMin;
-                if (span < 1e-9) { yMin -= 0.5; yMax += 0.5; }
-                else { yMin -= span * 0.08; yMax += span * 0.08; }
+                ResolveYBounds(name, ys, out double yMin, out double yMax);
 
                 DrawPolyline(g, plotRect, xs, ys, xMin, xMax, yMin, yMax, col);
 
@@ -737,14 +910,18 @@ namespace PowerSimBuilder
             Graphics g, RectangleF rect, string title, List<double> xs, List<double> ys,
             double xMin, double xMax, Color color, Pen gridPen, Pen borderPen, Brush axisBrush)
         {
-            double yMin = ys.Min();
-            double yMax = ys.Max();
-            double span = yMax - yMin;
-            if (span < 1e-9) { yMin -= 0.5; yMax += 0.5; }
-            else { yMin -= span * 0.08; yMax += span * 0.08; }
+            ResolveYBounds(title, ys, out double yMin, out double yMax);
 
             g.DrawRectangle(borderPen, rect.X, rect.Y, rect.Width, rect.Height);
-            DrawGridLines(g, rect, yMin, yMax, gridPen, axisBrush);
+            if (_showGrid)
+            {
+                DrawGridLines(g, rect, yMin, yMax, gridPen, axisBrush);
+            }
+            else
+            {
+                g.DrawString(yMax.ToString("G3", CultureInfo.InvariantCulture), Font, axisBrush, 4f, rect.Top - 2f);
+                g.DrawString(yMin.ToString("G3", CultureInfo.InvariantCulture), Font, axisBrush, 4f, rect.Bottom - 14f);
+            }
 
             using var titleBrush = new SolidBrush(color);
             double lastVal = ys[ys.Count - 1];

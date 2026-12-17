@@ -105,7 +105,11 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
    - **方法 A（Python `plt.ion()`，独立脚本运行默认／编辑器右键可选）**：生成 `17.2` 英寸宽的 4 合 1 实时窗口，内置 `Pause` / `Stop` 按钮与 `Space` / `q` / `Esc` 快捷键及 `close_event` 即时中断。
    - **旧脚本与非 LivePlot 脚本兼容**：`PythonExecutor.ResolvePlotEnvironment` 仅在目标脚本集成了 `LivePlotSession` / `PSB_LIVE:`（或 `ForceHeadlessBackend = true`）时启用 `MPLBACKEND=Agg` 与 `PSB_SUPPRESS_FINAL_SHOW=1`，确保传统 `plt.show()` 脚本正常弹出 Matplotlib 图形窗口。
    - 通过 `PSB_CONTROL_FILE` 支持运行中 **暂停 / 继续 / 优雅停止 / 重新运行**，并提供 **`保存PNG...`**（`2400 x 1000`）；`_monitorDismissedThisRun` / `_isClosing` 防止停止后关闭窗口引发重开；`BtnOpenFolder_Click` 使用 `UseShellExecute = true` 适配 .NET 10。
-3. **按项目文件夹管理、历史复现与便携式 ZIP 导出（`ProjectSimulationWorkspace`, `SimulationHistoryForm`, `SimulationZipExporter`, `ProjectArchive` — v1.18.0）**：
+3. **交互式绘图信号选择、预设与画布可视化高亮（`PlotSignalsForm`, `PlotPresetStore`, `DesignCanvas`, `ComponentControl` — v1.19.0）**：
+   - `PlotSignalCatalog` 扫描画布组件端口并对多分支输出连线去重（`BuildAutoSignals`），支持 `signals`（含 `section` 与 `'ylim'`）及 `global_settings` 的脚本同步与解析（`ReplacePlotConfigInScript` / `ParsePlotSettingsFromScript`），并提供与 Python 一致的分组计算（`ComputeSplitSizes`）。
+   - `PlotSignalsForm` 支持信号启用/排序/颜色/线型/`Y Min`/`Y Max`、`layout`（`multiaxis`/`stacked`/`overlay`）、`max_per_graph`、`balance_graphs` 及内置/自定义 JSON 预设（`PlotPresetStore`），并将非默认 `plotSignals` / `plotSettings` 持久化至 `ProjectFileV2`。
+   - `DesignCanvas` / `ComponentControl` 提供常驻 `G1#1` / `R1` / `#1` 徽标与端口/连线着色（**A**）、选行实时焦点高亮与画布自动滚动（**B**）以及右键菜单开关信号（`MenuTogglePlotSignal` / `ToggleSignalSelection`，**C**）；`LivePlotMonitorForm.ApplyPlotConfig` 同步应用布局、均衡分组、网格与固定 Y 轴范围。
+4. **按项目文件夹管理、历史复现与便携式 ZIP 导出（`ProjectSimulationWorkspace`, `SimulationHistoryForm`, `SimulationZipExporter`, `ProjectArchive` — v1.18.0）**：
    - 将仿真脚本与运行产物按项目隔离到 `<dir>/<ProjectName>/generated/`、`components/`、`user_components/` 与不可变快照目录 `runs/<yyyyMMdd_HHmmss_fff>/`（`examples/` 只读示例自动映射至 `workspace/projects/_samples/<ProjectName>/`，未保存工程暂存于 `_unsaved_<session>/` 并在保存时通过 `MigrateFrom` 自动迁移）。
    - `RunManifest`（`generated/run_manifest.json`）记录 `CanvasHash` 与脚本 SHA-256：画布未变时 **Create Simulation** 保留 `demo_main.py` 本地编辑；画布变更且存在本地修改时先备份至 `runs/pre_regen_backup_*`；未含 `LivePlotSession` 的历史 `.psbproj` 先备份至 `runs/legacy_pre_liveplot_*` 后再升级生成。
    - `PythonEditorForm` 运行结束后自动调用 `Workspace.RecordRunCompletion` 归档快照并清理临时 `temp_*.py`；`SimulationHistoryForm` 支持波形 PNG 预览、一键恢复历史快照（`RestoreRunSnapshot`）或从画布重建。
@@ -124,5 +128,5 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
   - 主工程保持 `<Nullable>disable</Nullable>`，新增 WinForms 代码避免使用 `#nullable` 注解以防止 `CS8632` 告警。
 - **自动化测试结构**：
   - `PowerSimBuilder.Tests/`：C# 单元测试（`parallelizeAssembly=false`）。
-  - `tests/PowerSimBuilder.UITests/`：FlaUI UIA3 端到端测试及 `ManualScreenshotTests`（全 19 张手册截图自动抓取，模态按钮统一采用非阻塞 Win32 `BM_CLICK`）。
+  - `tests/PowerSimBuilder.UITests/`：FlaUI UIA3 端到端测试及 `ManualScreenshotTests`（全 23 张手册截图自动抓取，模态按钮统一采用非阻塞 Win32 `BM_CLICK`）。
   - `tests/test_subsystem_export_qa.py`、`tests/test_subsystem_quantitative_eval.py`、`tests/test_role_function_assistant.py`、`tests/python/`：执行子系统导出测试前显式清理 `sys.modules['user_components*']` 缓存以确保跨文件连跑隔离。

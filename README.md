@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-C%23%20Unit%20%2B%2085%20Sub%2FRole%2FAI%2FLive%20Py%20%2B%2051%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-C%23%20827%20Unit%20%2B%2086%2B537%20Py%20%2B%2053%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -24,6 +24,32 @@
   <sub>Main window · Python editor · Demo project canvas</sub>
 </p>
 <!-- SCREENSHOT GALLERY END -->
+
+## What's New in v1.19.0
+
+- **Interactive Plot Signal Selector, Graph Layout Presets & Y-Range Controls (`PlotSignalsForm`, `PlotPresetStore`)**:
+  - Open **Plot Signals...** inside **Create Simulation** (`PythonEditorForm`) or **Simulation Archive** to choose output/input ports, reorder waveforms (`Move Up` / `Down`), customize colors/line styles, set per-signal `Y Min` / `Y Max` (`ylim`), and deduplicate branching wires automatically.
+  - Configure `layout` (`multiaxis`, `stacked`, `overlay`), `Max/Graph` (`1..8`), balanced multi-axis splitting (`Balance`), `Grid`, `Title`, axis labels, and `Start Maximized` with live `Graph #` grouping preview plus 5 built-in & custom JSON presets (`plot_presets.json`), synced to `demo_main.py`, `.psbproj`, and `LivePlotMonitorForm`.
+- **Canvas Visual Signal Identification (Badges, Live Focus & Right-Click Toggle)**:
+  - **A**: Persistent color-matched `G1#1` / `R1` / `#1` badges along wires and port rings on `DesignCanvas`.
+  - **B**: Selecting rows in `Plot Signals...` live-highlights and auto-scrolls the matching component, port ring, and wire on the Canvas.
+  - **C**: Right-click any wire, port circle, or component block on the Canvas -> **Plot Signal...** to toggle plotted waveforms directly.
+
+<p align="center">
+  <img src="docs/screenshots/manual/20_plot_signals_canvas_badges.png"
+       alt="Canvas Plot Signal Badges" width="48%" />
+  <img src="docs/screenshots/manual/21_plot_signals_dialog.png"
+       alt="Select Plot Signals and Graph Settings Dialog" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/manual/22_live_plot_monitor.png"
+       alt="Real-Time Live Simulation Monitor" width="48%" />
+  <img src="docs/screenshots/manual/23_simulation_history_dialog.png"
+       alt="Project Simulation History and Reproduce Dialog" width="48%" />
+</p>
+<p align="center">
+  <sub>Canvas Signal Badges · Plot Signals & Presets · Live Simulation Monitor · Project Run History</sub>
+</p>
 
 ## What's New in v1.18.0
 
@@ -93,7 +119,7 @@ File -> Open -> `examples\demos\oven_control_statable.psbproj` -> Create Simulat
 
 text
 
-Expected: all sections in `verify_all.ps1` exit=0 OK (51 UITests + 29 RoleSnippet + psblog/PID checks), plus `85 passed` across subsystem, role, AI prompt, live plot, and installer Python test suites.
+Expected: all sections in `verify_all.ps1` pass (53 UITests + 29 RoleSnippet + psblog/PID checks), plus `86 passed` across subsystem, role, AI prompt, live plot, and installer Python suites and `537 passed` in `tests/python`.
 
 ### Build Windows Installer EXE & Release ZIP
 
@@ -702,7 +728,7 @@ dotnet build -c Debug
 dotnet test PowerSimBuilder.Tests\PowerSimBuilder.Tests.csproj --no-build
 ```
 
-Expected: **808 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
+Expected: **827 test cases pass** (2 skipped; excluding pre-existing modal-blocking `PythonEditorFormPhysicsTests`).
 
 ### CI
 
@@ -716,7 +742,7 @@ runtime tests on `ubuntu-latest` (4 Python versions).
 
 ## Development Notes (Handoff)
 
-- **Current state**: **v1.18.0** (Per-Project Simulation Folders, Run History Reproduction & Portable Simulation ZIP Export + v1.17.0 Live Simulation Plotting + v1.16.0 AI Prompt Assistant + v1.15.0 Hierarchical Subsystems & StaTable Role Assistant).
+- **Current state**: **v1.19.0** (Interactive Plot Signal Selector, Graph Layout Presets & Canvas Identification + v1.18.0 Per-Project Simulation Folders, Run History & Portable ZIP Export + v1.17.0 Live Simulation Plotting + v1.16.0 AI Prompt Assistant + v1.15.0 Hierarchical Subsystems & StaTable Role Assistant).
 - **Physics tests**: 66 (all green; see `PowerSimBuilder.Tests/Physics*` and `FmuInfoReaderTests` / `ModelYamlTests`).
 - **Known limitations**
   - Only CoSimulation FMUs are supported; ModelExchange is rejected.

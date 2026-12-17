@@ -1,4 +1,4 @@
-main | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
-origin | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
-origin/main | 3e695b5 | 2026-12-16 | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
+main | 0ad6494 | 2026-12-17 | feat(plot-signals): interactive signal selector dialog, .psbproj persistence & deduplicated plot config
+origin | 7b807eb | 2026-12-16 | docs(ip): refresh IP compliance, white paper & dependency inventory for v1.18.0
+origin/main | 7b807eb | 2026-12-16 | docs(ip): refresh IP compliance, white paper & dependency inventory for v1.18.0
 origin/feat/dotnet10-migration | 1bfcde9 | 2026-10-18 | fix(gui): HasExited-based double-launch guard + remove redundant MessageBox

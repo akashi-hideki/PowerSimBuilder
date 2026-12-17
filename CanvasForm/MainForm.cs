@@ -340,6 +340,7 @@ namespace PowerSimBuilder
             // デザイナーファイルから移動した設定
             designCanvas1.ConnectionRenderer = new BezierConnectionRenderer();
             designCanvas1.ConnectionSelected += DesignCanvas_ConnectionSelected;
+            designCanvas1.PlotSignalToggleRequested += (_, args) => ToggleCanvasPlotSignal(args);
         }
         /// <summary>
         /// イベントハンドラを初期化
@@ -763,6 +764,7 @@ namespace PowerSimBuilder
         {
             UpdateSaveStatus();
             UpdateUndoRedoButtons();
+            RefreshCanvasPlotBadges();
         }
 
         /// <summary>
@@ -1027,27 +1029,22 @@ namespace PowerSimBuilder
             ts.Items.Add(drop);
         }
 
-        private void ShowPlotSignalsDialog()
+        private void RefreshCanvasPlotBadges()
         {
-            if (_canvasManager == null) return;
-            using var dlg = new PlotSignalsForm(_canvasManager, _canvasManager.PlotSignals);
-            if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            _canvasManager.PlotSignals = dlg.ResetToAuto ? null : dlg.ResultSignals;
-            _canvasManager.IsModified = true;
-            UpdateSaveStatus();
+            try
+            {
+                if (_canvasManager == null || designCanvas1 == null) return;
+                designCanvas1.SetActivePlotBadges(PlotSignalCatalog.BuildCanvasBadges(_canvasManager));
+            }
+            catch { }
+        }
 
-            var signalsForScript = dlg.ResetToAuto
-                ? PlotSignalCatalog.BuildAutoSignals(
-                    _canvasManager.GetAllComponents(),
-                    _canvasManager.Connections,
-                    _canvasManager.UsedComponentDescriptors)
-                : dlg.ResultSignals;
-
-            // Sync any open PythonEditorForm and active project script on disk
+        private void SyncPlotConfigToEditorsAndDisk(List<PlotSignalConfig> signalsForScript, PlotSettingsConfig settingsForScript)
+        {
             foreach (Form f in Application.OpenForms)
             {
                 if (f is PythonEditorForm ed && ReferenceEquals(ed.CanvasManager, _canvasManager))
-                    ed.ApplyPlotSignalsToEditor(signalsForScript);
+                    ed.ApplyPlotConfigToEditor(signalsForScript, settingsForScript);
             }
             var ws = ActiveWorkspace;
             if (File.Exists(ws.MainScriptPath) && ProjectSimulationWorkspace.ScriptSupportsLivePlot(ws.MainScriptPath))
@@ -1055,7 +1052,7 @@ namespace PowerSimBuilder
                 try
                 {
                     var cur = File.ReadAllText(ws.MainScriptPath);
-                    var next = PlotSignalCatalog.ReplacePlotSignalsInScript(cur, signalsForScript);
+                    var next = PlotSignalCatalog.ReplacePlotConfigInScript(cur, signalsForScript, settingsForScript);
                     if (!string.Equals(cur, next, StringComparison.Ordinal))
                     {
                         File.WriteAllText(ws.MainScriptPath, next);
@@ -1063,6 +1060,71 @@ namespace PowerSimBuilder
                     }
                 }
                 catch { }
+            }
+        }
+
+        private void ToggleCanvasPlotSignal(DesignCanvas.PlotSignalToggleEventArgs args)
+        {
+            if (_canvasManager == null || args?.Component == null || string.IsNullOrWhiteSpace(args.Port))
+                return;
+
+            PlotSignalCatalog.ToggleSignalSelection(
+                _canvasManager,
+                args.Component.InstanceName,
+                args.Port,
+                args.Section);
+            _canvasManager.IsModified = true;
+            UpdateSaveStatus();
+            RefreshCanvasPlotBadges();
+            SyncPlotConfigToEditorsAndDisk(
+                _canvasManager.PlotSignals,
+                _canvasManager.PlotSettings ?? new PlotSettingsConfig());
+        }
+
+        private void ShowPlotSignalsDialog()
+        {
+            if (_canvasManager == null) return;
+            using var dlg = new PlotSignalsForm(_canvasManager, _canvasManager.PlotSignals, _canvasManager.PlotSettings);
+            dlg.SignalRowFocused += sig =>
+            {
+                if (sig != null)
+                {
+                    designCanvas1?.SetFocusedPlotSignal(
+                        sig.Component,
+                        sig.Port,
+                        sig.Section,
+                        PlotSignalCatalog.ParseColorOrDefault(sig.Color, Color.Gold));
+                }
+            };
+            dlg.LivePreviewChanged += (sigs, st) =>
+            {
+                designCanvas1?.SetActivePlotBadges(PlotSignalCatalog.BuildCanvasBadges(_canvasManager, sigs, st));
+            };
+
+            try
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                _canvasManager.PlotSignals = dlg.ResetToAuto ? null : dlg.ResultSignals;
+                _canvasManager.PlotSettings = dlg.ResetToAuto ? null : dlg.ResultSettings;
+                _canvasManager.IsModified = true;
+                UpdateSaveStatus();
+
+                var signalsForScript = dlg.ResetToAuto
+                    ? PlotSignalCatalog.BuildAutoSignals(
+                        _canvasManager.GetAllComponents(),
+                        _canvasManager.Connections,
+                        _canvasManager.UsedComponentDescriptors)
+                    : dlg.ResultSignals;
+                var settingsForScript = (dlg.ResetToAuto || dlg.ResultSettings == null)
+                    ? new PlotSettingsConfig()
+                    : dlg.ResultSettings;
+
+                SyncPlotConfigToEditorsAndDisk(signalsForScript, settingsForScript);
+            }
+            finally
+            {
+                designCanvas1?.ClearFocusedPlotSignal();
+                RefreshCanvasPlotBadges();
             }
         }
 
@@ -1876,7 +1938,7 @@ namespace PowerSimBuilder
             string openRegisterSnippetFunc = null;
             for (int i = 0; i < cmdArgs.Length - 1; i++)
             {
-                if (cmdArgs[i] == "--test-project" && File.Exists(cmdArgs[i + 1]))
+                if ((cmdArgs[i] == "--test-project" || cmdArgs[i] == "--open-project") && File.Exists(cmdArgs[i + 1]))
                 {
                     projectPath = cmdArgs[i + 1];
                 }
@@ -1888,6 +1950,12 @@ namespace PowerSimBuilder
                 {
                     openRegisterSnippetFunc = cmdArgs[i + 1];
                 }
+            }
+            if (projectPath == null && cmdArgs.Length >= 2 &&
+                !cmdArgs[1].StartsWith("-", StringComparison.Ordinal) &&
+                File.Exists(cmdArgs[1]))
+            {
+                projectPath = cmdArgs[1];
             }
             // Phase C: --test-open-role-snippets (boolean flag, may appear anywhere)
             bool openRoleSnippets = false;
@@ -2095,6 +2163,7 @@ namespace PowerSimBuilder
                 builder.FilePath = outputFilePath;
                 builder.TEnd = _currentTEnd;
                 builder.PlotSignals = _canvasManager.PlotSignals;
+                builder.PlotSettings = _canvasManager.PlotSettings;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;
@@ -2686,6 +2755,14 @@ namespace PowerSimBuilder
                 _canvasManager.PlotSignals = signals;
                 _canvasManager.IsModified = true;
                 UpdateSaveStatus();
+                RefreshCanvasPlotBadges();
+            };
+            editorForm.PlotSettingsUpdated += settings =>
+            {
+                _canvasManager.PlotSettings = settings;
+                _canvasManager.IsModified = true;
+                UpdateSaveStatus();
+                RefreshCanvasPlotBadges();
             };
             editorForm.SuggestedInitialDirectory = ws.GeneratedDir;
             editorForm.SimTimeChanged += (s, v) => _currentTEnd = v;
@@ -2927,6 +3004,7 @@ namespace PowerSimBuilder
                 builder.FilePath = outputPath;
                 builder.TEnd = _currentTEnd;
                 builder.PlotSignals = manager.PlotSignals;
+                builder.PlotSettings = manager.PlotSettings;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;
@@ -2977,6 +3055,7 @@ namespace PowerSimBuilder
                     builder.FilePath = saveFileDialog.FileName;
                     builder.TEnd = _currentTEnd;
                     builder.PlotSignals = manager.PlotSignals;
+                builder.PlotSettings = manager.PlotSettings;
                     pyfile = builder.FilePath;
 
                     // コンポーネントと接続を引数から設定

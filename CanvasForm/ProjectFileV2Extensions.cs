@@ -68,6 +68,10 @@ namespace PowerSimBuilder
                     if (ps != null) v2.PlotSignals.Add(ps.Clone());
                 }
             }
+            if (model.PlotSettings != null && !model.PlotSettings.IsDefault())
+            {
+                v2.PlotSettings = model.PlotSettings.Clone();
+            }
 
             return v2;
         }
@@ -141,6 +145,10 @@ namespace PowerSimBuilder
                 {
                     if (ps != null) model.PlotSignals.Add(ps.Clone());
                 }
+            }
+            if (v2.PlotSettings != null)
+            {
+                model.PlotSettings = v2.PlotSettings.Clone();
             }
 
             return model;

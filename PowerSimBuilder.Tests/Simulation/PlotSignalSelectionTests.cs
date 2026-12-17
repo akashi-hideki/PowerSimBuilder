@@ -363,5 +363,366 @@ namespace PowerSimBuilder.Tests.Simulation
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }
+
+        [Fact]
+        public void ComputeSplitSizes_MatchesPythonBalancedAndUnbalanced()
+        {
+            Assert.Equal(new[] { 4, 1 }, PlotSignalCatalog.ComputeSplitSizes(5, 4, balance: false));
+            Assert.Equal(new[] { 3, 2 }, PlotSignalCatalog.ComputeSplitSizes(5, 4, balance: true));
+            Assert.Equal(new[] { 2, 2, 2 }, PlotSignalCatalog.ComputeSplitSizes(6, 2, balance: false));
+            Assert.Empty(PlotSignalCatalog.ComputeSplitSizes(0, 4, balance: true));
+        }
+
+        [Fact]
+        public void PlotSettings_ReplaceAndParse_PreservesExtraKeysAndRoundTripsYLim()
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "psb_pset_rt_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".py");
+            try
+            {
+                var builder = new PythonSimulationMainBuilder
+                {
+                    FilePath = tmp,
+                    TEnd = 10.0,
+                    Components = new List<ComponentDescriptor>(),
+                    ComponentInstances = new List<ComponentControl>(),
+                    Connections = new List<Connection>(),
+                    PlotSignals = new List<PlotSignalConfig>
+                    {
+                        new PlotSignalConfig
+                        {
+                            Name = "temp",
+                            Component = "oven",
+                            Port = "temp",
+                            Enabled = true,
+                            Color = "#AA1122",
+                            LineStyle = "-",
+                            YMin = 0,
+                            YMax = 250,
+                        },
+                    },
+                    PlotSettings = new PlotSettingsConfig
+                    {
+                        Layout = "stacked",
+                        MaxPerGraph = 2,
+                        BalanceGraphs = true,
+                        Title = "Oven Run",
+                        XLabel = "Time [s]",
+                        YLabel = "Deg C",
+                        ShowGrid = false,
+                        StartMaximized = false,
+                    },
+                };
+                builder.BuildPythonSimulationFile();
+                var code = File.ReadAllText(tmp);
+                Assert.Contains("'ylim': (0, 250)", code);
+                Assert.Contains("'layout': 'stacked'", code);
+                Assert.Contains("'max_per_graph': 2", code);
+                Assert.Contains("'balance_graphs': True", code);
+                Assert.Contains("'grid': False", code);
+                Assert.Contains("'figure_size': (24, 10.4)", code);
+
+                var parsedSignals = PlotSignalCatalog.ParsePlotSignalsFromScript(code);
+                Assert.NotNull(parsedSignals);
+                Assert.Single(parsedSignals);
+                Assert.Equal(0.0, parsedSignals[0].YMin);
+                Assert.Equal(250.0, parsedSignals[0].YMax);
+
+                var parsedSettings = PlotSignalCatalog.ParsePlotSettingsFromScript(code);
+                Assert.NotNull(parsedSettings);
+                Assert.Equal("stacked", parsedSettings.Layout);
+                Assert.Equal(2, parsedSettings.MaxPerGraph);
+                Assert.True(parsedSettings.BalanceGraphs);
+                Assert.Equal("Oven Run", parsedSettings.Title);
+                Assert.Equal("Time [s]", parsedSettings.XLabel);
+                Assert.Equal("Deg C", parsedSettings.YLabel);
+                Assert.False(parsedSettings.ShowGrid);
+                Assert.False(parsedSettings.StartMaximized);
+
+                var updated = PlotSignalCatalog.ReplacePlotConfigInScript(
+                    code,
+                    parsedSignals,
+                    new PlotSettingsConfig { Layout = "overlay", MaxPerGraph = 3, BalanceGraphs = false, ShowGrid = true });
+                Assert.Contains("'figure_size': (24, 10.4)", updated);
+                Assert.Contains("'live_plot': True", updated);
+                Assert.Contains("'layout': 'overlay'", updated);
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
+        [Fact]
+        public void ProjectArchive_RoundTripsPlotSettings_AndOmitsWhenDefault()
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "psb_pset_zip_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                using var dCanvas = new DesignCanvas();
+                using var dPalette = new ComponentPalette();
+                var manager = new CanvasManager(dCanvas, dPalette);
+
+                var defPath = Path.Combine(tmp, "def.psbproj");
+                ProjectArchive.Save(defPath, manager.SaveModel().FromCanvasModel("def"), new ProjectArchive.ArchiveOptions
+                {
+                    IncludeComponents = false,
+                    IncludeGenerated = false,
+                    IncludeFmu = false,
+                    IncludeRunHistory = false,
+                });
+                using (var z = ZipFile.OpenRead(defPath))
+                using (var sr = new StreamReader(z.GetEntry("project.json")!.Open()))
+                {
+                    Assert.DoesNotContain("plotSettings", sr.ReadToEnd());
+                }
+
+                manager.PlotSettings = new PlotSettingsConfig
+                {
+                    Layout = "overlay",
+                    MaxPerGraph = 2,
+                    BalanceGraphs = true,
+                    Title = "Overlay Study",
+                    ShowGrid = false,
+                };
+                manager.PlotSignals = new List<PlotSignalConfig>
+                {
+                    new PlotSignalConfig { Name = "sig1", Component = "c1", Port = "p1", YMin = -5, YMax = 15 }
+                };
+
+                var cusPath = Path.Combine(tmp, "cus.psbproj");
+                ProjectArchive.Save(cusPath, manager.SaveModel().FromCanvasModel("cus"), new ProjectArchive.ArchiveOptions
+                {
+                    IncludeComponents = false,
+                    IncludeGenerated = false,
+                    IncludeFmu = false,
+                    IncludeRunHistory = false,
+                });
+
+                var (loaded, _) = ProjectArchive.Load(cusPath, extractArtifacts: false);
+                var model = loaded.ToCanvasModel();
+                Assert.NotNull(model.PlotSettings);
+                Assert.Equal("overlay", model.PlotSettings.Layout);
+                Assert.Equal(2, model.PlotSettings.MaxPerGraph);
+                Assert.True(model.PlotSettings.BalanceGraphs);
+                Assert.Equal("Overlay Study", model.PlotSettings.Title);
+                Assert.False(model.PlotSettings.ShowGrid);
+                Assert.Equal(-5.0, model.PlotSignals[0].YMin);
+                Assert.Equal(15.0, model.PlotSignals[0].YMax);
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+        [Fact]
+        public void ComputeCanvasHash_ChangesWhenPlotSettingsOrYLimChange()
+        {
+            using var dCanvas = new DesignCanvas();
+            using var dPalette = new ComponentPalette();
+            var manager = new CanvasManager(dCanvas, dPalette);
+
+            var hashBase = ProjectSimulationWorkspace.ComputeCanvasHash(manager, 10.0);
+            manager.PlotSettings = new PlotSettingsConfig { Layout = "stacked" };
+            var hashStacked = ProjectSimulationWorkspace.ComputeCanvasHash(manager, 10.0);
+            Assert.NotEqual(hashBase, hashStacked);
+
+            manager.PlotSignals = new List<PlotSignalConfig>
+            {
+                new PlotSignalConfig { Component = "c1", Port = "p1", Enabled = true, YMin = 0, YMax = 10 },
+            };
+            var hashYLim1 = ProjectSimulationWorkspace.ComputeCanvasHash(manager, 10.0);
+            manager.PlotSignals[0].YMax = 20;
+            var hashYLim2 = ProjectSimulationWorkspace.ComputeCanvasHash(manager, 10.0);
+            Assert.NotEqual(hashYLim1, hashYLim2);
+        }
+
+        [Fact]
+        public void PlotPresetStore_SaveLoadAndDelete_WorksInIsolatedStore()
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "psb_presets_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
+            try
+            {
+                var initial = PlotPresetStore.LoadAll(tmp);
+                Assert.True(initial.Count >= 5);
+                Assert.All(initial, p => Assert.True(p.IsBuiltIn));
+
+                PlotPresetStore.SaveUserPreset(
+                    "MyThermalView",
+                    new PlotSettingsConfig { Layout = "stacked", MaxPerGraph = 3, Title = "Thermal" },
+                    new List<PlotSignalConfig> { new PlotSignalConfig { Name = "T", Component = "oven", Port = "temp" } },
+                    tmp);
+
+                var reloaded = PlotPresetStore.LoadAll(tmp);
+                var mine = Assert.Single(reloaded, p => !p.IsBuiltIn && p.Name == "MyThermalView");
+                Assert.Equal("stacked", mine.Settings.Layout);
+                Assert.Equal("Thermal", mine.Settings.Title);
+                Assert.Single(mine.Signals);
+
+                Assert.True(PlotPresetStore.DeleteUserPreset("MyThermalView", tmp));
+                Assert.False(PlotPresetStore.DeleteUserPreset("Default (Multi-Axis, 4/graph)", tmp));
+                Assert.DoesNotContain(PlotPresetStore.LoadAll(tmp), p => p.Name == "MyThermalView");
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
+        [Fact]
+        public void PlotSignalsForm_UpdatesGroupPreviewAndLayoutControlsOnShow()
+        {
+            using var dCanvas = new DesignCanvas();
+            using var dPalette = new ComponentPalette();
+            var manager = new CanvasManager(dCanvas, dPalette);
+
+            var desc = new ComponentDescriptor
+            {
+                Name = "MultiOut",
+                Type = "OvenChamber",
+                OutputPorts = new[] { "p1", "p2", "p3", "p4", "p5" },
+            };
+            manager.AddComponent(desc, new Point(20, 20));
+            var comp = manager.GetAllComponents()[0];
+            comp.InstanceName = "m1";
+
+            using var dlg = new PlotSignalsForm(manager, null, new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4, BalanceGraphs = false });
+            dlg.Show();
+
+            var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
+            var cancelBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsCancel", true)[0]);
+            Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(okBtn.RectangleToScreen(okBtn.ClientRectangle))));
+            Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(cancelBtn.RectangleToScreen(cancelBtn.ClientRectangle))));
+
+            var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
+            var btnAll = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotAllOutputs", true)[0]);
+            btnAll.PerformClick(); // All Outputs -> 5 enabled
+
+            var cmbLayout = Assert.IsType<System.Windows.Forms.ComboBox>(dlg.Controls.Find("cmbPlotLayout", true)[0]);
+            var chkBalance = Assert.IsType<System.Windows.Forms.CheckBox>(dlg.Controls.Find("chkPlotBalance", true)[0]);
+            chkBalance.Checked = true;
+            Assert.Equal("#3 (G1)", Convert.ToString(grid.Rows[2].Cells["colGroup"].Value));
+            Assert.Equal("#4 (G2)", Convert.ToString(grid.Rows[3].Cells["colGroup"].Value));
+
+            cmbLayout.SelectedItem = "stacked";
+            Assert.Equal("#1 (Row 1)", Convert.ToString(grid.Rows[0].Cells["colGroup"].Value));
+            Assert.Equal("#5 (Row 5)", Convert.ToString(grid.Rows[4].Cells["colGroup"].Value));
+
+            okBtn.PerformClick();
+            Assert.NotNull(dlg.ResultSettings);
+            Assert.Equal("stacked", dlg.ResultSettings.Layout);
+            Assert.True(dlg.ResultSettings.BalanceGraphs);
+        }
+
+        [Fact]
+        public void LivePlotMonitorForm_ApplyPlotConfig_SupportsBalancedAndOverlayModes()
+        {
+            var balanced = LivePlotMonitorForm.SplitGroups(5, 4, balance: true);
+            Assert.Equal(2, balanced.Count);
+            Assert.Equal(3, balanced[0].Count);
+            Assert.Equal(2, balanced[1].Count);
+
+            var tmpPng = Path.Combine(Path.GetTempPath(), "psb_mon_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".png");
+            try
+            {
+                using var monitor = new LivePlotMonitorForm("test");
+                monitor.ApplyPlotConfig(
+                    new PlotSettingsConfig { Layout = "overlay", MaxPerGraph = 2, BalanceGraphs = true, ShowGrid = false },
+                    new List<PlotSignalConfig> { new PlotSignalConfig { Name = "s1", Color = "#0088FF", YMin = 0, YMax = 100 } });
+
+                Assert.Equal("overlay", monitor.CurrentLayoutMode);
+                Assert.Equal(2, monitor.CurrentMaxPerGraph);
+                Assert.True(monitor.CurrentBalanceGraphs);
+                Assert.False(monitor.StackedAxes);
+
+                monitor.PushLiveJson("{\"t\":0.0,\"t_end\":1.0,\"pct\":0,\"signals\":{\"s1\":10.0,\"s2\":20.0}}", refreshUi: false);
+                monitor.PushLiveJson("{\"t\":1.0,\"t_end\":1.0,\"pct\":100,\"signals\":{\"s1\":50.0,\"s2\":40.0}}", refreshUi: false);
+                Assert.True(monitor.SaveWaveformPng(tmpPng, 640, 360));
+                Assert.True(new FileInfo(tmpPng).Length > 1000);
+            }
+            finally { try { File.Delete(tmpPng); } catch { } }
+        }
+
+        [Fact]
+        public void BuildCanvasBadges_AssignsGraphAndRowNumbersAcrossLayouts()
+        {
+            using var dCanvas = new DesignCanvas();
+            using var dPalette = new ComponentPalette();
+            var manager = new CanvasManager(dCanvas, dPalette);
+
+            var sigs = new List<PlotSignalConfig>
+            {
+                new PlotSignalConfig { Name = "s1", Component = "c1", Port = "p1", Enabled = true, Color = "#FF0000" },
+                new PlotSignalConfig { Name = "s2", Component = "c1", Port = "p2", Enabled = true, Color = "#00FF00" },
+                new PlotSignalConfig { Name = "s3", Component = "c2", Port = "p1", Enabled = true, Color = "#0000FF" },
+                new PlotSignalConfig { Name = "s4", Component = "c2", Port = "p2", Enabled = true, Color = "#112233" },
+                new PlotSignalConfig { Name = "s5", Component = "c3", Port = "p1", Enabled = true, Color = "#445566" },
+                new PlotSignalConfig { Name = "off", Component = "c3", Port = "p2", Enabled = false, Color = "#777777" },
+            };
+
+            var multiBadges = PlotSignalCatalog.BuildCanvasBadges(
+                manager,
+                sigs,
+                new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4, BalanceGraphs = true });
+            Assert.Equal(5, multiBadges.Count);
+            Assert.Equal("G1#1", multiBadges[0].BadgeText);
+            Assert.Equal("G1#3", multiBadges[2].BadgeText);
+            Assert.Equal("G2#4", multiBadges[3].BadgeText);
+            Assert.Equal("G2#5", multiBadges[4].BadgeText);
+
+            var stackedBadges = PlotSignalCatalog.BuildCanvasBadges(
+                manager,
+                sigs,
+                new PlotSettingsConfig { Layout = "stacked" });
+            Assert.Equal("R1", stackedBadges[0].BadgeText);
+            Assert.Equal("R5", stackedBadges[4].BadgeText);
+
+            var overlayBadges = PlotSignalCatalog.BuildCanvasBadges(
+                manager,
+                sigs,
+                new PlotSettingsConfig { Layout = "overlay" });
+            Assert.Equal("#1", overlayBadges[0].BadgeText);
+            Assert.Equal("#5", overlayBadges[4].BadgeText);
+        }
+
+        [Fact]
+        public void DesignCanvas_SetActiveBadgesFocusAndContextToggle_WorksEndToEnd()
+        {
+            using var dCanvas = new DesignCanvas { Size = new Size(800, 600) };
+            using var dPalette = new ComponentPalette();
+            var manager = new CanvasManager(dCanvas, dPalette);
+
+            var pidDesc = new ComponentDescriptor { Name = "PID", Type = "PIDController", OutputPorts = new[] { "control" } };
+            var ovenDesc = new ComponentDescriptor { Name = "Oven", Type = "OvenChamber", InputPorts = new[] { "heat" }, OutputPorts = new[] { "oven_current_temp", "boiler_temp" } };
+            manager.AddComponent(pidDesc, new Point(40, 40));
+            manager.AddComponent(ovenDesc, new Point(260, 40));
+            var cPid = manager.GetAllComponents()[0];
+            var cOven = manager.GetAllComponents()[1];
+            cPid.InstanceName = "pid";
+            cOven.InstanceName = "oven";
+            var conn = new Connection { StartComponent = cPid, StartPort = "control", EndComponent = cOven, EndPort = "heat" };
+            dCanvas.AddConnection(conn);
+
+            // Toggle an unwired port ON, then toggle wired port OFF
+            bool added = PlotSignalCatalog.ToggleSignalSelection(manager, "oven", "boiler_temp", "outputs");
+            Assert.True(added);
+            bool disabled = PlotSignalCatalog.ToggleSignalSelection(manager, "pid", "control", "outputs");
+            Assert.False(disabled);
+
+            var badges = PlotSignalCatalog.BuildCanvasBadges(manager);
+            dCanvas.SetActivePlotBadges(badges);
+            Assert.Single(dCanvas.ActivePlotBadges);
+            Assert.Equal("oven", dCanvas.ActivePlotBadges[0].Component);
+            Assert.Equal("boiler_temp", dCanvas.ActivePlotBadges[0].Port);
+
+            // Focus highlight sets target component & port and clears cleanly
+            dCanvas.SetFocusedPlotSignal("oven", "boiler_temp", "outputs", Color.Gold);
+            Assert.Equal("oven", dCanvas.FocusedPlotComponent);
+            Assert.Equal("boiler_temp", dCanvas.FocusedPlotPort);
+            dCanvas.ClearFocusedPlotSignal();
+            Assert.Null(dCanvas.FocusedPlotComponent);
+
+            // Paint both canvas and component with badges safely
+            using var bmp = new Bitmap(800, 600);
+            dCanvas.DrawToBitmap(bmp, new Rectangle(0, 0, 800, 600));
+
+            // Right-click Toggle signal menu item exists and populates cleanly on selected connection
+            manager.SelectConnection(conn);
+            var menu = dCanvas.ContextMenuStrip!;
+            var toggleItem = Assert.IsType<System.Windows.Forms.ToolStripMenuItem>(menu.Items["MenuTogglePlotSignal"]);
+            Assert.NotNull(toggleItem);
+        }
     }
 }

@@ -314,6 +314,47 @@ public sealed class PlotSignalsE2ETests
             string afterReopenSimSummary = ReadSummary(plotWin3!);
             _out.WriteLine($"Summary AFTER CLOSE+REOPEN Create Simulation: {afterReopenSimSummary}");
             Assert.Equal(afterToggleSummary, afterReopenSimSummary);
+
+            // Verify Layout ComboBox (cmbPlotLayout) -> switch to "stacked", verify live summary + OK -> demo_main.py persistence
+            var cmbLayout3 = plotWin3!.FindFirstDescendant(cf => cf.ByAutomationId("cmbPlotLayout"));
+            Assert.NotNull(cmbLayout3);
+            plotWin3.AsWindow().SetForeground();
+            Thread.Sleep(100);
+            cmbLayout3!.Focus();
+            Thread.Sleep(100);
+            Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.DOWN);
+            Thread.Sleep(250);
+            string stackedSummary = ReadSummary(plotWin3);
+            _out.WriteLine($"Summary AFTER switching layout to stacked: {stackedSummary}");
+            Assert.Contains("stacked", stackedSummary, StringComparison.OrdinalIgnoreCase);
+
+            plotWin3.AsWindow().SetForeground();
+            Thread.Sleep(150);
+            _out.WriteLine($"plotWin3 rect={plotWin3.BoundingRectangle}, btnOk3 rect={btnOk3!.BoundingRectangle}");
+            Mouse.Click(btnOk3!.GetClickablePoint());
+            Retry.WhileTrue(
+                () => GetVisibleWindows(app.ProcessId).Any(w => w.title.Contains("Plot Signals", StringComparison.OrdinalIgnoreCase)),
+                TimeSpan.FromSeconds(5));
+            var winsAfterOk3 = GetVisibleWindows(app.ProcessId);
+            _out.WriteLine($"After OK3, visible windows: {string.Join(", ", winsAfterOk3.Select(w => w.title))}");
+            Assert.DoesNotContain(winsAfterOk3, w => w.title.Contains("Plot Signals", StringComparison.OrdinalIgnoreCase));
+
+            var lblStatusEl = editorWin3!.FindFirstDescendant(cf => cf.ByAutomationId("lblStatus"));
+            var statusTxt = lblStatusEl?.Name ?? "(null)";
+            var updatedPyText = File.ReadAllText(mainPyPath);
+            int gsIdx = updatedPyText.IndexOf("'global_settings':", StringComparison.Ordinal);
+            _out.WriteLine($"Editor3 title='{editorWin3.Name}', lblStatus='{statusTxt}' | global_settings snippet:\n{(gsIdx >= 0 ? updatedPyText.Substring(gsIdx, Math.Min(700, updatedPyText.Length - gsIdx)) : "NOT FOUND")}");
+            Assert.Contains("'layout': 'stacked'", updatedPyText);
+
+            // Reopen Plot Signals... again and confirm layout stays "stacked"
+            editorWin3.AsWindow().SetForeground();
+            Thread.Sleep(200);
+            Mouse.Click(btnPlotSignals3.GetClickablePoint());
+            var btnOk4 = WaitForDescendantInAnyWindow(automation, app.ProcessId, "btnPlotSignalsOk", 10, out var plotWin4);
+            Assert.NotNull(btnOk4);
+            Assert.Contains("stacked", ReadSummary(plotWin4!), StringComparison.OrdinalIgnoreCase);
+            plotWin4!.AsWindow().SetForeground();
+            Mouse.Click(btnOk4!.GetClickablePoint());
         }
         finally
         {

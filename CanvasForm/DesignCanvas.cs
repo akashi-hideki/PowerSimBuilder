@@ -63,6 +63,26 @@ namespace PowerSimBuilder
 
         public event EventHandler<ConnectionEventArgs> ConnectionSelected;
 
+        public sealed class PlotSignalToggleEventArgs : EventArgs
+        {
+            public ComponentControl Component { get; set; }
+            public string Port { get; set; } = "";
+            public string Section { get; set; } = "outputs";
+        }
+
+        public event EventHandler<PlotSignalToggleEventArgs> PlotSignalToggleRequested;
+
+        private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
+        private string _focusedPlotComp;
+        private string _focusedPlotPort;
+        private string _focusedPlotSection = "outputs";
+        private Color _focusedPlotColor = Color.Gold;
+        private ToolStripMenuItem _plotSignalMenuItem;
+
+        internal IReadOnlyList<CanvasPlotBadgeInfo> ActivePlotBadges => _activePlotBadges;
+        internal string FocusedPlotComponent => _focusedPlotComp;
+        internal string FocusedPlotPort => _focusedPlotPort;
+
 
 
         // 内部状態管理
@@ -3027,6 +3047,8 @@ private void ClearCanvas()
 
             DrawConnectionInfo(e.Graphics);
 
+            DrawPlotSignalOverlays(e.Graphics);
+
 
 
             // === DIAGNOSTIC (temporary) ===
@@ -3523,6 +3545,19 @@ private void ClearCanvas()
                 }
             };
             contextMenu.Items.Add(openSubItem);
+
+            _plotSignalMenuItem = new ToolStripMenuItem("Plot Signal")
+            {
+                Name = "MenuTogglePlotSignal",
+                Visible = false,
+            };
+            _plotSignalMenuItem.Click += (_, __) =>
+            {
+                if (_plotSignalMenuItem.Tag is PlotSignalToggleEventArgs toggleArgs)
+                    PlotSignalToggleRequested?.Invoke(this, toggleArgs);
+            };
+            contextMenu.Items.Add(_plotSignalMenuItem);
+
             this.ContextMenuStrip = contextMenu;
 
         }
@@ -3693,8 +3728,271 @@ private void ClearCanvas()
                          SelectedComponent.Descriptor != null &&
                          string.Equals(SelectedComponent.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase));
 
+                if (_plotSignalMenuItem != null)
+                {
+                    ConfigurePlotSignalContextMenuItem(_plotSignalMenuItem);
+                }
             }
 
+        }
+
+        public void SetActivePlotBadges(List<CanvasPlotBadgeInfo> badges)
+        {
+            _activePlotBadges = badges != null
+                ? badges.Where(b => b != null).ToList()
+                : new List<CanvasPlotBadgeInfo>();
+            PushPlotStateToComponents();
+            Invalidate();
+        }
+
+        public void SetFocusedPlotSignal(string componentName, string portName, string section, Color highlightColor)
+        {
+            _focusedPlotComp = componentName ?? "";
+            _focusedPlotPort = portName ?? "";
+            _focusedPlotSection = string.IsNullOrEmpty(section) ? "outputs" : section.ToLowerInvariant();
+            _focusedPlotColor = highlightColor.IsEmpty ? Color.Gold : highlightColor;
+
+            ComponentControl targetComp = null;
+            foreach (Control ctrl in Controls)
+            {
+                if (ctrl is ComponentControl cc &&
+                    string.Equals(cc.InstanceName, _focusedPlotComp, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetComp = cc;
+                    break;
+                }
+            }
+            if (targetComp != null)
+            {
+                try { ScrollControlIntoView(targetComp); } catch { }
+            }
+            PushPlotStateToComponents();
+            Invalidate();
+        }
+
+        public void ClearFocusedPlotSignal()
+        {
+            if (string.IsNullOrEmpty(_focusedPlotComp) && string.IsNullOrEmpty(_focusedPlotPort))
+                return;
+            _focusedPlotComp = null;
+            _focusedPlotPort = null;
+            PushPlotStateToComponents();
+            Invalidate();
+        }
+
+        private void PushPlotStateToComponents()
+        {
+            foreach (Control ctrl in Controls)
+            {
+                if (!(ctrl is ComponentControl cc)) continue;
+                var name = cc.InstanceName ?? "";
+                var matching = _activePlotBadges
+                    .Where(b => string.Equals(b.Component, name, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                string focusKey = null;
+                if (!string.IsNullOrEmpty(_focusedPlotComp) &&
+                    !string.IsNullOrEmpty(_focusedPlotPort) &&
+                    string.Equals(_focusedPlotComp, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    focusKey = (_focusedPlotSection ?? "outputs").ToLowerInvariant() + "|" + _focusedPlotPort;
+                }
+                cc.SetPlotBadges(matching, focusKey, _focusedPlotColor);
+            }
+        }
+
+        private bool IsSignalPlotted(string compName, string portName, string section)
+        {
+            if (string.IsNullOrWhiteSpace(compName) || string.IsNullOrWhiteSpace(portName))
+                return false;
+            var sec = string.IsNullOrEmpty(section) ? "outputs" : section.ToLowerInvariant();
+            return _activePlotBadges.Any(b =>
+                string.Equals(b.Component, compName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(b.Port, portName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(string.IsNullOrEmpty(b.Section) ? "outputs" : b.Section, sec, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void ConfigurePlotSignalContextMenuItem(ToolStripMenuItem item)
+        {
+            item.DropDownItems.Clear();
+            item.Tag = null;
+            item.Checked = false;
+            item.Visible = false;
+
+            if (SelectedComponent != null && !string.IsNullOrEmpty(SelectedComponent.RightClickedPort))
+            {
+                var comp = SelectedComponent;
+                var port = comp.RightClickedPort;
+                var sec = comp.RightClickedPortIsInput ? "inputs" : "outputs";
+                var tpl = I18n.T("DesignCanvas.MenuPlotSignal");
+                if (tpl == "DesignCanvas.MenuPlotSignal" || tpl.StartsWith("[")) tpl = "Plot Signal: {0}";
+                item.Text = string.Format(tpl, $"{comp.InstanceName}.{port}");
+                item.Checked = IsSignalPlotted(comp.InstanceName, port, sec);
+                item.Tag = new PlotSignalToggleEventArgs { Component = comp, Port = port, Section = sec };
+                item.Visible = true;
+                return;
+            }
+
+            if (SelectedConnection?.StartComponent != null && !string.IsNullOrEmpty(SelectedConnection.StartPort))
+            {
+                var comp = SelectedConnection.StartComponent;
+                var port = SelectedConnection.StartPort;
+                var tpl = I18n.T("DesignCanvas.MenuPlotSignal");
+                if (tpl == "DesignCanvas.MenuPlotSignal" || tpl.StartsWith("[")) tpl = "Plot Signal: {0}";
+                item.Text = string.Format(tpl, $"{comp.InstanceName}.{port}");
+                item.Checked = IsSignalPlotted(comp.InstanceName, port, "outputs");
+                item.Tag = new PlotSignalToggleEventArgs { Component = comp, Port = port, Section = "outputs" };
+                item.Visible = true;
+                return;
+            }
+
+            if (SelectedComponent?.Descriptor?.OutputPorts != null && SelectedComponent.Descriptor.OutputPorts.Length > 0)
+            {
+                var comp = SelectedComponent;
+                var title = I18n.T("DesignCanvas.MenuPlotSignals");
+                if (title == "DesignCanvas.MenuPlotSignals" || title.StartsWith("[")) title = "Plot Signals";
+                item.Text = title;
+                foreach (var port in comp.Descriptor.OutputPorts)
+                {
+                    if (string.IsNullOrWhiteSpace(port)) continue;
+                    var sub = new ToolStripMenuItem(port)
+                    {
+                        Checked = IsSignalPlotted(comp.InstanceName, port, "outputs"),
+                    };
+                    var capturedPort = port;
+                    sub.Click += (_, __) => PlotSignalToggleRequested?.Invoke(this,
+                        new PlotSignalToggleEventArgs { Component = comp, Port = capturedPort, Section = "outputs" });
+                    item.DropDownItems.Add(sub);
+                }
+                item.Visible = item.DropDownItems.Count > 0;
+            }
+        }
+
+        private void DrawPlotSignalOverlays(Graphics g)
+        {
+            if ((_activePlotBadges == null || _activePlotBadges.Count == 0) &&
+                string.IsNullOrEmpty(_focusedPlotComp))
+                return;
+
+            var drawnSourcePills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var connection in Connections)
+            {
+                if (connection?.StartComponent == null || connection.EndComponent == null)
+                    continue;
+                if (connection.Visual?.PathPoints == null || connection.Visual.PathPoints.Count < 2)
+                    continue;
+
+                var startName = connection.StartComponent.InstanceName ?? "";
+                var startPort = connection.StartPort ?? "";
+                var endName = connection.EndComponent.InstanceName ?? "";
+                var endPort = connection.EndPort ?? "";
+
+                var badge = _activePlotBadges.FirstOrDefault(b =>
+                    (string.Equals(b.Component, startName, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(b.Port, startPort, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(string.IsNullOrEmpty(b.Section) ? "outputs" : b.Section, "outputs", StringComparison.OrdinalIgnoreCase)) ||
+                    (string.Equals(b.Component, endName, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(b.Port, endPort, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(b.Section, "inputs", StringComparison.OrdinalIgnoreCase)));
+
+                bool isFocusedWire = !string.IsNullOrEmpty(_focusedPlotComp) && !string.IsNullOrEmpty(_focusedPlotPort) &&
+                    ((string.Equals(_focusedPlotComp, startName, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(_focusedPlotPort, startPort, StringComparison.OrdinalIgnoreCase) &&
+                      _focusedPlotSection == "outputs") ||
+                     (string.Equals(_focusedPlotComp, endName, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(_focusedPlotPort, endPort, StringComparison.OrdinalIgnoreCase) &&
+                      _focusedPlotSection == "inputs"));
+
+                if (badge != null)
+                {
+                    using var haloPen = new Pen(Color.FromArgb(110, badge.Color), 6f);
+                    if (connection.Visual.PathPoints.Count >= 4)
+                        g.DrawBeziers(haloPen, connection.Visual.PathPoints.ToArray());
+                    else
+                        g.DrawLine(haloPen, connection.Visual.PathPoints[0], connection.Visual.PathPoints[connection.Visual.PathPoints.Count - 1]);
+
+                    var srcKey = startName + "|" + startPort;
+                    if (drawnSourcePills.Add(srcKey))
+                    {
+                        var pts = connection.Visual.PathPoints;
+                        Point anchorPt = pts.Count >= 4
+                            ? new Point(
+                                (int)(pts[0].X * 0.65 + pts[1].X * 0.35),
+                                (int)(pts[0].Y * 0.65 + pts[1].Y * 0.35))
+                            : new Point(
+                                (pts[0].X + pts[pts.Count - 1].X) / 2,
+                                (pts[0].Y + pts[pts.Count - 1].Y) / 2);
+                        DrawCanvasWireBadge(g, badge, anchorPt);
+                    }
+                }
+
+                if (isFocusedWire)
+                {
+                    using var focusPen = new Pen(Color.FromArgb(220, Color.Gold), 7f) { DashStyle = DashStyle.Solid };
+                    if (connection.Visual.PathPoints.Count >= 4)
+                        g.DrawBeziers(focusPen, connection.Visual.PathPoints.ToArray());
+                    else
+                        g.DrawLine(focusPen, connection.Visual.PathPoints[0], connection.Visual.PathPoints[connection.Visual.PathPoints.Count - 1]);
+                }
+            }
+
+            if (_activePlotBadges != null)
+            {
+                foreach (var badge in _activePlotBadges)
+                {
+                    if (badge == null || string.IsNullOrWhiteSpace(badge.Component) || string.IsNullOrWhiteSpace(badge.Port))
+                        continue;
+                    var sec = string.IsNullOrEmpty(badge.Section) ? "outputs" : badge.Section.ToLowerInvariant();
+                    var key = badge.Component + "|" + badge.Port;
+                    if (sec == "outputs" && drawnSourcePills.Contains(key))
+                        continue;
+                    foreach (Control ctrl in Controls)
+                    {
+                        if (ctrl is ComponentControl cc &&
+                            string.Equals(cc.InstanceName, badge.Component, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var pt = GetPortPoint(cc, badge.Port, sec != "inputs");
+                            var outsidePt = new Point(sec == "inputs" ? cc.Left - 22 : cc.Right + 20, pt.Y + 6);
+                            DrawCanvasWireBadge(g, badge, outsidePt);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(_focusedPlotComp) && !string.IsNullOrEmpty(_focusedPlotPort))
+            {
+                foreach (Control ctrl in Controls)
+                {
+                    if (ctrl is ComponentControl cc &&
+                        string.Equals(cc.InstanceName, _focusedPlotComp, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var pt = GetPortPoint(cc, _focusedPlotPort, _focusedPlotSection != "inputs");
+                        using var ringPen = new Pen(Color.OrangeRed, 3f);
+                        g.DrawEllipse(ringPen, pt.X - 11, pt.Y - 11, 22, 22);
+                        using var outerPen = new Pen(Color.Gold, 2f);
+                        g.DrawEllipse(outerPen, pt.X - 15, pt.Y - 15, 30, 30);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static void DrawCanvasWireBadge(Graphics g, CanvasPlotBadgeInfo badge, Point center)
+        {
+            if (badge == null || string.IsNullOrEmpty(badge.BadgeText)) return;
+            using var font = new Font("Arial", 7.5F, FontStyle.Bold);
+            var sz = g.MeasureString(badge.BadgeText, font);
+            int w = Math.Max(26, (int)Math.Ceiling(sz.Width) + 8);
+            int h = 15;
+            var rect = new Rectangle(center.X - w / 2, center.Y - h - 4, w, h);
+            using var bg = new SolidBrush(badge.Color);
+            using var border = new Pen(Color.FromArgb(190, Color.Black), 1f);
+            double lum = (0.299 * badge.Color.R + 0.587 * badge.Color.G + 0.114 * badge.Color.B) / 255.0;
+            using var fg = new SolidBrush(lum > 0.55 ? Color.Black : Color.White);
+            g.FillRectangle(bg, rect);
+            g.DrawRectangle(border, rect);
+            g.DrawString(badge.BadgeText, font, fg, rect.X + 4, rect.Y + 1);
         }
 
 

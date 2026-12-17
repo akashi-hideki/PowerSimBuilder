@@ -582,11 +582,19 @@ namespace PowerSimBuilder
                     .Where(ps => ps != null)
                     .Select(ps =>
                         (ps.Component ?? "") + "." + (ps.Section ?? "outputs") + "." + (ps.Port ?? "") +
-                        ":" + ps.Enabled + ":" + (ps.Name ?? "") + ":" + (ps.Color ?? "") + ":" + (ps.LineStyle ?? ""))
+                        ":" + ps.Enabled + ":" + (ps.Name ?? "") + ":" + (ps.Color ?? "") + ":" + (ps.LineStyle ?? "") +
+                        ((ps.YMin.HasValue || ps.YMax.HasValue)
+                            ? ":" + (ps.YMin?.ToString("R", CultureInfo.InvariantCulture) ?? "") + "," + (ps.YMax?.ToString("R", CultureInfo.InvariantCulture) ?? "")
+                            : ""))
                     .ToList(),
             };
 
-            return ComputeStringSha256(JsonSerializer.Serialize(canonical));
+            var payload = JsonSerializer.Serialize(canonical);
+            if (manager.PlotSettings != null && !manager.PlotSettings.IsDefault())
+            {
+                payload += "|plotSettings=" + JsonSerializer.Serialize(manager.PlotSettings.Clone());
+            }
+            return ComputeStringSha256(payload);
         }
 
         public static string ComputeFileSha256(string path)

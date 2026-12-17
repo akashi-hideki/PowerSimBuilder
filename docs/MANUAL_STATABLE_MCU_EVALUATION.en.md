@@ -1,7 +1,7 @@
 # PowerSimBuilder User Manual & StaTable MCU Software Evaluation Tutorial
 
 > **Purpose**: A complete guide to importing a 7-layer state machine XML designed in StaTable into PowerSimBuilder, coupling it with physical plant models (standard blocks or FMUs), and **quantitatively evaluating control logic, state transitions, transient response, and real-hardware UART logs before flashing firmware to an MCU**.
-> **Refreshing Screenshots**: Run `tools\capture_manual_screenshots.ps1` to automatically recapture all 19 screenshots referenced in this manual (`docs/screenshots/manual/`) from the live WinForms UI.
+> **Refreshing Screenshots**: Run `tools\capture_manual_screenshots.ps1` to automatically recapture all 23 screenshots referenced in this manual (`docs/screenshots/manual/`) from the live WinForms UI.
 
 ---
 
@@ -252,8 +252,27 @@ Validated control loops (PID speed loops, protected heater drivers, filter + com
 ### Step 10 (v1.18.0): Per-Project Simulation History Reproduction & Portable ZIP Export
 
 1. **Per-Project Folders**: Each project stores its own `generated/demo_main.py`, localized `*_powersim.py`, `user_components/`, `simulation_signals.png`, `run_manifest.json`, and `runs/` history snapshots under `<ProjectDir>/<ProjectName>/` (sample projects under `examples/` shadow into `%USERPROFILE%\Documents\PowerSimBuilder\workspace\projects\_samples\<ProjectName>\`), preventing cross-project overwrites.
-2. **Preserve Edits & Browse History**: Clicking **Create Simulation** reuses your saved `demo_main.py` when the canvas is unchanged. Open toolbar **Simulation Archive -> Run History & Reproduce...** to inspect past runs, preview `simulation_signals.png`, and click **Reproduce / Open Selected** to restore and re-run any prior snapshot.
+2. **Preserve Edits & Browse History**: Clicking **Create Simulation** reuses your saved `demo_main.py` when the canvas is unchanged. Watch waveforms stream in real time inside **Live Simulation Monitor** (`Pause` / `Resume`, `Stop Early`, `Restart`, `Save PNG...`), then open toolbar **Simulation Archive -> Run History & Reproduce...** to inspect past runs, preview `simulation_signals.png`, and click **Reproduce / Open Selected** to restore and re-run any prior snapshot.
+
+![Live Simulation Monitor](screenshots/manual/22_live_plot_monitor.png)
+
+![Project Simulation History and Reproduce Dialog](screenshots/manual/23_simulation_history_dialog.png)
+
 3. **Export Standalone ZIP**: Click **Export Simulation ZIP...** in the bottom-left bar of `PythonEditorForm` (or via **Simulation Archive**) to bundle `demo_main.py`, localized controllers, `python_runtime`, plots, and `run_simulation.bat` into a portable `.zip` runnable anywhere with `python generated/demo_main.py`.
+
+---
+
+### Step 11 (v1.19.0): Interactive Signal Selection, Graph Presets & Canvas Identification
+
+1. **Canvas Plot Badges & Wire Highlighting**: Enabled signals automatically appear on the Canvas with color-matched port rings, wire halos, and `G1#1` / `R1` / `#1` badges so you can trace waveform colors back to blocks at a glance.
+
+![Canvas with Plot Signal Badges](screenshots/manual/20_plot_signals_canvas_badges.png)
+
+2. **Plot Signals & Graph Settings Dialog**: Inside **Create Simulation -> Plot Signals...** (or **Simulation Archive -> Plot Signals...**), check/uncheck outputs or inputs (`Include Input Ports`), reorder traces (`Move Up`/`Down`), set custom `Y Min`/`Y Max` bounds, pick `Layout` (`multiaxis`, `stacked`, `overlay`), adjust `Max/Graph` and `Balance`, toggle `Grid`/`Start Maximized`, or apply/save JSON display presets (`plot_presets.json`). Selecting any row live-highlights and scrolls the matching block/port/wire on the underlying Canvas.
+
+![Select Plot Signals and Graph Settings Dialog](screenshots/manual/21_plot_signals_dialog.png)
+
+3. **Direct Canvas Right-Click Toggle**: Right-click any wire, port circle, or component block on the Canvas and choose **Plot Signal: \<comp\>.\<port\>** (or **Plot Signals -> \<port\>**) to toggle plotted waveforms without opening a dialog; changes sync immediately to the Canvas badges, `.psbproj` (`plotSignals` / `plotSettings`), and `demo_main.py`.
 
 ---
 
@@ -275,7 +294,7 @@ python -m pytest tests\test_subsystem_quantitative_eval.py -v -s
 # 3b. AI Prompt Assistant Free-Plan verification
 python -m pytest tests\test_ai_prompt_assistant.py -v
 
-# 4. Recapture all 19 manual screenshots (01..19) via FlaUI E2E tests
+# 4. Recapture all 23 manual screenshots (01..23) via FlaUI E2E tests
 .\tools\capture_manual_screenshots.ps1
 ```
 

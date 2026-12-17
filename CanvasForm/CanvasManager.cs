@@ -84,6 +84,11 @@ namespace PowerSimBuilder
         /// User-selected simulation plot signals (null = auto-generate deduplicated wired outputs).
         /// </summary>
         public List<PlotSignalConfig> PlotSignals { get; set; }
+
+        /// <summary>
+        /// User-configured global graph display settings (null = default multiaxis layout).
+        /// </summary>
+        public PlotSettingsConfig PlotSettings { get; set; }
         /// <summary>
         /// コンストラクタ
         /// 注意点: イベントハンドラを登録
@@ -360,7 +365,8 @@ namespace PowerSimBuilder
 
                 SelectedComponentIndex = _components.IndexOf(SelectedComponent),
                 SelectedConnectionIndex = _connections.IndexOf(SelectedConnection),
-                PlotSignals = PlotSignals != null ? PlotSignals.Select(p => p.Clone()).ToList() : null
+                PlotSignals = PlotSignals != null ? PlotSignals.Select(p => p.Clone()).ToList() : null,
+                PlotSettings = PlotSettings?.Clone()
             };
         }
 
@@ -435,6 +441,7 @@ namespace PowerSimBuilder
             PlotSignals = model.PlotSignals != null
                 ? model.PlotSignals.Select(p => p.Clone()).ToList()
                 : null;
+            PlotSettings = model.PlotSettings?.Clone();
 
             IsModified = false;
             NotifyCanvasModified();
@@ -463,6 +470,7 @@ namespace PowerSimBuilder
             SelectedComponent = null;
             SelectedConnection = null;
             PlotSignals = null;
+            PlotSettings = null;
             IsModified = false;
         }
 
@@ -668,6 +676,7 @@ namespace PowerSimBuilder
         public List<int> SelectedComponentIndices { get; set; } = new List<int>();
         public int SelectedConnectionIndex { get; set; } = -1;
         public List<PlotSignalConfig> PlotSignals { get; set; }
+        public PlotSettingsConfig PlotSettings { get; set; }
     }
 
     /// <summary>

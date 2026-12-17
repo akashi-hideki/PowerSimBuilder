@@ -1,3 +1,5 @@
+0ad6494 | 2026-12-17 19:34:55 +0900 | HIdeki.Akashi | feat(plot-signals): interactive signal selector dialog, .psbproj persistence & deduplicated plot config
+7b807eb | 2026-12-16 23:00:11 +0900 | HIdeki.Akashi | docs(ip): refresh IP compliance, white paper & dependency inventory for v1.18.0
 3e695b5 | 2026-12-16 22:51:03 +0900 | HIdeki.Akashi | feat(v1.18.0): per-project simulation workspaces, run history reproduction & portable ZIP export
 5774edd | 2026-12-13 20:26:11 +0900 | HIdeki.Akashi | feat(v1.17.0): real-time 4-in-1 live plotting (C# monitor + plt.ion), pause/resume/restart & Open Folder fix
 20c0548 | 2026-12-13 18:05:13 +0900 | HIdeki.Akashi | build(v1.16.0): add Windows standalone Setup EXE installer builder

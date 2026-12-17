@@ -50,6 +50,14 @@ namespace PowerSimBuilder
         /// 注意点: シミュレーションコード内で使用
         /// </summary>
         private string _instanceName = "comp";
+        private readonly Dictionary<string, CanvasPlotBadgeInfo> _plotBadges =
+            new Dictionary<string, CanvasPlotBadgeInfo>(StringComparer.OrdinalIgnoreCase);
+        private string _focusedPortKey;
+        private Color _focusedPortColor = Color.Gold;
+
+        public string RightClickedPort { get; private set; }
+        public bool RightClickedPortIsInput { get; private set; }
+
         public string InstanceName
         {
             get { return _instanceName; }
@@ -186,6 +194,64 @@ namespace PowerSimBuilder
         /// <summary>
         /// マウスダウンイベント処理
         /// </summary>
+        private bool TryFindPortAt(Point location, out string portName, out bool isInput)
+        {
+            if (Descriptor?.InputPorts != null)
+            {
+                for (int i = 0; i < Descriptor.InputPorts.Length; i++)
+                {
+                    float ratio = (i + 1f) / (Descriptor.InputPorts.Length + 1);
+                    int yPos = (int)(Height * ratio);
+                    var portCenter = new Point(PortRadius, yPos);
+                    if (IsPointInCircle(location, portCenter, HitTestRadius))
+                    {
+                        portName = Descriptor.InputPorts[i];
+                        isInput = true;
+                        return true;
+                    }
+                }
+            }
+            if (Descriptor?.OutputPorts != null)
+            {
+                for (int i = 0; i < Descriptor.OutputPorts.Length; i++)
+                {
+                    float ratio = (i + 1f) / (Descriptor.OutputPorts.Length + 1);
+                    int yPos = (int)(Height * ratio);
+                    var portCenter = new Point(Width - PortRadius * 2, yPos);
+                    if (IsPointInCircle(location, portCenter, HitTestRadius))
+                    {
+                        portName = Descriptor.OutputPorts[i];
+                        isInput = false;
+                        return true;
+                    }
+                }
+            }
+            portName = null;
+            isInput = false;
+            return false;
+        }
+
+        internal void SetPlotBadges(
+            IEnumerable<CanvasPlotBadgeInfo> badges,
+            string focusedPortKey = null,
+            Color? focusedColor = null)
+        {
+            _plotBadges.Clear();
+            if (badges != null)
+            {
+                foreach (var b in badges)
+                {
+                    if (b == null || string.IsNullOrWhiteSpace(b.Port)) continue;
+                    var sec = string.IsNullOrEmpty(b.Section) ? "outputs" : b.Section.ToLowerInvariant();
+                    _plotBadges[sec + "|" + b.Port] = b;
+                }
+            }
+            _focusedPortKey = focusedPortKey;
+            if (focusedColor.HasValue)
+                _focusedPortColor = focusedColor.Value;
+            Invalidate();
+        }
+
         private void ComponentControl_MouseDown(object sender, MouseEventArgs e)
         {
             this.Focus();
@@ -194,12 +260,24 @@ namespace PowerSimBuilder
             // context menu Delete always targets the correct component.
             if (e.Button != MouseButtons.Left)
             {
+                if (TryFindPortAt(e.Location, out var hitPort, out bool hitIsInput))
+                {
+                    RightClickedPort = hitPort;
+                    RightClickedPortIsInput = hitIsInput;
+                }
+                else
+                {
+                    RightClickedPort = null;
+                    RightClickedPortIsInput = false;
+                }
                 IsSelected = true;
                 BringToFront();
                 // Right-click: show parent DesignCanvas ContextMenuStrip explicitly.
                 ShowParentContextMenu(e.Location);
                 return;
             }
+            RightClickedPort = null;
+            RightClickedPortIsInput = false;
             bool portClicked = false;
 
             // 入力ポートチェック
@@ -407,6 +485,29 @@ namespace PowerSimBuilder
                     var portCenter = new Point(PortRadius, yPos);
 
                     bool isHovered = (_hoveredPort == Descriptor.InputPorts[i] && _isInputPortHovered);
+                    string inKey = "inputs|" + Descriptor.InputPorts[i];
+                    _plotBadges.TryGetValue(inKey, out var inBadge);
+                    bool inFocused = string.Equals(_focusedPortKey, inKey, StringComparison.OrdinalIgnoreCase);
+
+                    if (inFocused)
+                    {
+                        using (var focusPen = new Pen(_focusedPortColor, 3f))
+                            e.Graphics.DrawEllipse(focusPen,
+                                portCenter.X - PortRadius - 4,
+                                portCenter.Y - PortRadius - 4,
+                                (PortRadius + 4) * 2,
+                                (PortRadius + 4) * 2);
+                    }
+                    else if (inBadge != null)
+                    {
+                        using (var badgePen = new Pen(inBadge.Color, 2.2f))
+                            e.Graphics.DrawEllipse(badgePen,
+                                portCenter.X - PortRadius - 2,
+                                portCenter.Y - PortRadius - 2,
+                                (PortRadius + 2) * 2,
+                                (PortRadius + 2) * 2);
+                    }
+
                     using (var brush = new SolidBrush(isHovered ? Color.Cyan : Color.Blue))
                     {
                         e.Graphics.FillEllipse(brush,
@@ -442,6 +543,29 @@ namespace PowerSimBuilder
                     var portCenter = new Point(Width - PortRadius * 2, yPos);
 
                     bool isHovered = (_hoveredPort == Descriptor.OutputPorts[i] && !_isInputPortHovered);
+                    string outKey = "outputs|" + Descriptor.OutputPorts[i];
+                    _plotBadges.TryGetValue(outKey, out var outBadge);
+                    bool outFocused = string.Equals(_focusedPortKey, outKey, StringComparison.OrdinalIgnoreCase);
+
+                    if (outFocused)
+                    {
+                        using (var focusPen = new Pen(_focusedPortColor, 3f))
+                            e.Graphics.DrawEllipse(focusPen,
+                                portCenter.X - PortRadius - 4,
+                                portCenter.Y - PortRadius - 4,
+                                (PortRadius + 4) * 2,
+                                (PortRadius + 4) * 2);
+                    }
+                    else if (outBadge != null)
+                    {
+                        using (var badgePen = new Pen(outBadge.Color, 2.2f))
+                            e.Graphics.DrawEllipse(badgePen,
+                                portCenter.X - PortRadius - 2,
+                                portCenter.Y - PortRadius - 2,
+                                (PortRadius + 2) * 2,
+                                (PortRadius + 2) * 2);
+                    }
+
                     using (var brush = new SolidBrush(isHovered ? Color.Cyan : Color.Green))
                     {
                         e.Graphics.FillEllipse(brush,
@@ -465,8 +589,9 @@ namespace PowerSimBuilder
 
                     // テキストの幅を計算して右側に配置
                     SizeF textSize = e.Graphics.MeasureString(displayName, Font);
+                    float textX = Width - textSize.Width - 30;
                     e.Graphics.DrawString(displayName, Font, Brushes.Black,
-                        Width - textSize.Width - 30, yPos - 7);
+                        textX, yPos - 7);
                 }
             }
         }

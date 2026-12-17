@@ -115,6 +115,8 @@ namespace PowerSimBuilder
         public double TEnd { get; set; } = 5.0;
         /// <summary>Optional user-selected simulation plot signals (null = auto from connections).</summary>
         public List<PlotSignalConfig> PlotSignals { get; set; }
+        /// <summary>Optional user-configured global plot settings (null = defaults).</summary>
+        public PlotSettingsConfig PlotSettings { get; set; }
         public Dictionary<string, List<string>> CodeSections { get; private set; }
 
         #endregion
@@ -931,8 +933,17 @@ namespace PowerSimBuilder
                     var enabled = sig.Enabled ? "True" : "False";
                     var color = EscapePythonSingleQuoted(string.IsNullOrEmpty(sig.Color) ? "#FF5733" : sig.Color);
                     var lineStyle = EscapePythonSingleQuoted(string.IsNullOrEmpty(sig.LineStyle) ? "-" : sig.LineStyle);
+                    var ylimPart = "";
+                    if (sig.YMin.HasValue && sig.YMax.HasValue && sig.YMin.Value < sig.YMax.Value)
+                    {
+                        ylimPart = string.Format(
+                            CultureInfo.InvariantCulture,
+                            ", 'ylim': ({0:G}, {1:G})",
+                            sig.YMin.Value,
+                            sig.YMax.Value);
+                    }
                     AddLineToSection("plot_config",
-                        $"        {{'name': '{sigName}', 'component': '{compName}', 'port': '{portName}', 'section': '{section}', 'enabled': {enabled}, 'color': '{color}', 'line_style': '{lineStyle}'}},");
+                        $"        {{'name': '{sigName}', 'component': '{compName}', 'port': '{portName}', 'section': '{section}', 'enabled': {enabled}, 'color': '{color}', 'line_style': '{lineStyle}'{ylimPart}}},");
                 }
             }
             else
@@ -940,21 +951,22 @@ namespace PowerSimBuilder
                 AddLineToSection("plot_config", "        # no signals: no connections and no components");
             }
 
+            var gs = (PlotSettings ?? new PlotSettingsConfig()).Clone();
             AddLineToSection("plot_config", "    ],");
             AddLineToSection("plot_config", "    'global_settings': {");
             AddLineToSection("plot_config", "        'figure_size': (24, 10.4),  # width x height (inches). 2x wider and 1.3x taller than (12, 8)");
-            AddLineToSection("plot_config", "        'layout': 'multiaxis',  # 'multiaxis'=per-variable y-axes overlaid / 'stacked'=stacked vertically / 'overlay'=single y-axis");
-            AddLineToSection("plot_config", "        'max_per_graph': 4,  # multiaxis: max variables per graph (exceeding this splits into multiple graphs)");
-            AddLineToSection("plot_config", "        'balance_graphs': False,  # multiaxis: True=balance variable counts across split graphs (5 -> 3+2)");
+            AddLineToSection("plot_config", $"        'layout': '{EscapePythonSingleQuoted(gs.Layout)}',  # 'multiaxis'=per-variable y-axes overlaid / 'stacked'=stacked vertically / 'overlay'=single y-axis");
+            AddLineToSection("plot_config", $"        'max_per_graph': {gs.MaxPerGraph.ToString(CultureInfo.InvariantCulture)},  # multiaxis: max variables per graph (exceeding this splits into multiple graphs)");
+            AddLineToSection("plot_config", $"        'balance_graphs': {(gs.BalanceGraphs ? "True" : "False")},  # multiaxis: True=balance variable counts across split graphs (5 -> 3+2)");
             AddLineToSection("plot_config", "        'axis_gap': 0.9,  # multiaxis: vertical gap between axes (inches)");
             AddLineToSection("plot_config", "        'row_height': 1.8,  # height per variable in stacked mode (inches)");
             AddLineToSection("plot_config", "        'max_height': 30,  # max figure height in stacked mode (inches)");
-            AddLineToSection("plot_config", "        'start_maximized': True,  # Open window maximized (F11 for fullscreen)");
-            AddLineToSection("plot_config", "        'title': 'Simulation Signals',");
-            AddLineToSection("plot_config", "        'xlabel': 'Time (s)',");
-            AddLineToSection("plot_config", "        'ylabel': 'Value',");
-            AddLineToSection("plot_config", "        'grid': True,");
-            AddLineToSection("plot_config", "        'legend_location': 'upper right',");
+            AddLineToSection("plot_config", $"        'start_maximized': {(gs.StartMaximized ? "True" : "False")},  # Open window maximized (F11 for fullscreen)");
+            AddLineToSection("plot_config", $"        'title': '{EscapePythonSingleQuoted(gs.Title)}',");
+            AddLineToSection("plot_config", $"        'xlabel': '{EscapePythonSingleQuoted(gs.XLabel)}',");
+            AddLineToSection("plot_config", $"        'ylabel': '{EscapePythonSingleQuoted(gs.YLabel)}',");
+            AddLineToSection("plot_config", $"        'grid': {(gs.ShowGrid ? "True" : "False")},");
+            AddLineToSection("plot_config", $"        'legend_location': '{EscapePythonSingleQuoted(gs.LegendLocation)}',");
             AddLineToSection("plot_config", "        'save_format': 'png',");
             AddLineToSection("plot_config", "        'live_plot': True,");
             AddLineToSection("plot_config", "        'live_interval_s': 0.15,");
@@ -1079,7 +1091,7 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "    \"\"\"Overlay signals on each graph, giving each its own y-axis (alternating left/right, matching color).");
             AddLineToSection("plotting_functions", "    If signals exceed max_per_graph, stack graphs vertically (shared time axis).\"\"\"");
             AddLineToSection("plotting_functions", "    width, height = settings['figure_size']");
-            AddLineToSection("plotting_functions", "    per = settings.get('max_per_graph', 3)");
+            AddLineToSection("plotting_functions", "    per = settings.get('max_per_graph', 4)");
             AddLineToSection("plotting_functions", "    gap = settings.get('axis_gap', 0.9)");
             AddLineToSection("plotting_functions", "    sizes = _split_sizes(len(series), per, settings.get('balance_graphs', False))");
             AddLineToSection("plotting_functions", "    biggest = max(sizes)");

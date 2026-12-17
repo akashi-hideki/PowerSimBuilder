@@ -1,7 +1,7 @@
 # PowerSimBuilder 全功能手册 & StaTable 单片机软件仿真评估教程
 
 > **目的**：本指南介绍如何将 StaTable 设计的 7 层状态机 XML 导入 PowerSimBuilder，并与物理被控对象（标准模块 / FMU）组成闭环，**在烧录固件到实机单片机之前，定量评估控制逻辑、状态迁移、瞬态响应以及与实机串口日志的一致性**。
-> **自动更新手册截图**：运行 `tools\capture_manual_screenshots.ps1` 即可从真实 WinForms 界面重新抓取本手册引用的全部 19 张截图（输出至 `docs/screenshots/manual/`）。
+> **自动更新手册截图**：运行 `tools\capture_manual_screenshots.ps1` 即可从真实 WinForms 界面重新抓取本手册引用的全部 23 张截图（输出至 `docs/screenshots/manual/`）。
 
 ---
 
@@ -252,8 +252,27 @@ def F_SetTopHeaterDuty(self):
 ### Step 10（v1.18.0）：按项目保存仿真代码、历史复现与便携式 ZIP 导出
 
 1. **按项目目录隔离管理**：每个工程都会将各自生成的 `generated/demo_main.py`、本地化的 `*_powersim.py`、`user_components/`、`simulation_signals.png`、`run_manifest.json` 及 `runs/` 快照保存在 `<工程目录>\<ProjectName>\`（`examples\` 只读示例映射至 `%USERPROFILE%\Documents\PowerSimBuilder\workspace\projects\_samples\<ProjectName>\`），不同项目互不覆盖。
-2. **保留自定义修改与历史复现**：当画布未变化时，点击 **Create Simulation** 将直接打开本项目已保存的 `demo_main.py`；通过工具栏 **Simulation Archive → Run History & Reproduce...** 可查看每次运行记录与波形 PNG 预览，并点击 **Reproduce / Open Selected** 恢复并重新运行任意历史版本。
+2. **实时监视器与历史复现**：当画布未变化时，点击 **Create Simulation** 将直接打开本项目已保存的 `demo_main.py`。运行期间可在 **Live Simulation Monitor** 中实时查看波形、执行暂停/继续/提前停止/保存 PNG；完成后通过工具栏 **Simulation Archive → Run History & Reproduce...** 查看运行记录与波形预览，并一键恢复或重跑历史版本。
+
+![实时仿真监视器](screenshots/manual/22_live_plot_monitor.png)
+
+![项目仿真历史与复现对话框](screenshots/manual/23_simulation_history_dialog.png)
+
 3. **导出便携式仿真 ZIP**：在编辑器左下角点击 **Export Simulation ZIP...**（或主界面 **Simulation Archive** 菜单），可将 `demo_main.py`、控制脚本、`python_runtime`、波形图与 `run_simulation.bat` 打包为独立 `.zip`，解压后直接运行 `python generated/demo_main.py` 即可完整复现。
+
+---
+
+### Step 11（v1.19.0）：交互式绘图信号选择、布局预设与画布高亮联动
+
+1. **画布信号徽标与连线着色**：当前启用的绘图信号会自动在画布对应端口圆环、连线晕影与 `G1#1` / `R1` / `#1` 徽标上以同色显示，从电路图即可直观分辨哪条连线对应哪条波形曲线。
+
+![画布上的绘图信号徽标与连线高亮](screenshots/manual/20_plot_signals_canvas_badges.png)
+
+2. **绘图信号选择与布局预设对话框**：在 **Create Simulation → Plot Signals...**（或 **Simulation Archive → Plot Signals...**）中，可自由勾选输入/输出端口、调整绘制顺序（`Move Up`/`Down`）、设置单信号 `Y Min`/`Y Max` 范围，并配置 `Layout`（`multiaxis` / `stacked` / `overlay`）、`Max/Graph`、`Balance`、网格/标题/坐标轴标签以及自定义 JSON 预设（`plot_presets.json`）。点击表格行时，背景画布会实时高亮并滚动定位至对应组件、端口和连线。
+
+![绘图信号选择与布局设置对话框](screenshots/manual/21_plot_signals_dialog.png)
+
+3. **画布右键一键开关信号**：在画布上右键点击连线、端口圆环或组件模块，通过 **Plot Signal: \<comp\>.\<port\>**（或 **Plot Signals → \<port\>**）即可直接开启或关闭该信号的绘图输出，并同步更新画布徽标、`.psbproj`（`plotSignals` / `plotSettings`）与 `demo_main.py`。
 
 ---
 
@@ -275,7 +294,7 @@ python -m pytest tests\test_subsystem_quantitative_eval.py -v -s
 # 3b. AI 提示词助手单元测试
 python -m pytest tests\test_ai_prompt_assistant.py -v
 
-# 4. 通过 FlaUI E2E 自动重拍全部 19 张手册截图 (01..19)
+# 4. 通过 FlaUI E2E 自动重拍全部 23 张手册截图 (01..23)
 .\tools\capture_manual_screenshots.ps1
 ```
 

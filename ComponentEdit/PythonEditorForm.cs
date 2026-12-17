@@ -56,6 +56,7 @@ namespace PowerSimBuilder
         public ProjectSimulationWorkspace Workspace { get; set; }
         public CanvasManager CanvasManager { get; set; }
         public event Action<List<PlotSignalConfig>> PlotSignalsUpdated;
+        public event Action<PlotSettingsConfig> PlotSettingsUpdated;
         public bool IsModified { get; private set; }
         
         /// <summary>
@@ -567,7 +568,16 @@ public void RefreshEditPanel()
             _lastStderr = "";
             _lastExitCode = 0;
             _monitorDismissedThisRun = false;
-            try { if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed) { _liveMonitorForm.ResetMonitor(); if (_liveMonitorForm.Visible) _liveMonitorForm.BringToFront(); } } catch { }
+            try
+            {
+                if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
+                {
+                    ApplyMonitorConfiguration(_liveMonitorForm);
+                    _liveMonitorForm.ResetMonitor();
+                    if (_liveMonitorForm.Visible) _liveMonitorForm.BringToFront();
+                }
+            }
+            catch { }
             if (lblStatus != null) { lblStatus.Text = "Running..."; lblStatus.Refresh(); }
             var ok = ExecutePythonScript();
             if (!ok && lblStatus != null) { lblStatus.Text = "Failed to start"; }
@@ -604,6 +614,7 @@ public void RefreshEditPanel()
                         try { if (_executor != null && _executor.IsRunning) _executor.StopCurrentProcess(); } catch { }
                     };
                     _liveMonitorForm.FormClosed += (_, __) => { _liveMonitorForm = null; };
+                    ApplyMonitorConfiguration(_liveMonitorForm);
                     _liveMonitorForm.Show(this);
                 }
                 _liveMonitorForm.PushLiveJson(jsonPayload, refreshUi: true);
@@ -824,6 +835,17 @@ public void RefreshEditPanel()
             panel1.Controls.Add(btnPlotSignals);
         }
 
+        private void ApplyMonitorConfiguration(LivePlotMonitorForm form)
+        {
+            if (form == null || form.IsDisposed) return;
+            var code = textEditor?.Text ?? "";
+            var settings = CanvasManager?.PlotSettings
+                ?? PlotSignalCatalog.ParsePlotSettingsFromScript(code);
+            var signals = CanvasManager?.PlotSignals
+                ?? PlotSignalCatalog.ParsePlotSignalsFromScript(code);
+            form.ApplyPlotConfig(settings, signals);
+        }
+
         private void ShowPlotSignalsDialog()
         {
             if (CanvasManager == null)
@@ -835,29 +857,66 @@ public void RefreshEditPanel()
                 return;
             }
 
+            var code = textEditor?.Text ?? "";
             var current = CanvasManager.PlotSignals
-                ?? PlotSignalCatalog.ParsePlotSignalsFromScript(textEditor?.Text ?? "");
-            using var dlg = new PlotSignalsForm(CanvasManager, current);
-            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                ?? PlotSignalCatalog.ParsePlotSignalsFromScript(code);
+            var currentSettings = CanvasManager.PlotSettings
+                ?? PlotSignalCatalog.ParsePlotSettingsFromScript(code);
+            using var dlg = new PlotSignalsForm(CanvasManager, current, currentSettings);
+            dlg.SignalRowFocused += sig =>
+            {
+                if (sig != null)
+                {
+                    CanvasManager?.Canvas?.SetFocusedPlotSignal(
+                        sig.Component,
+                        sig.Port,
+                        sig.Section,
+                        PlotSignalCatalog.ParseColorOrDefault(sig.Color, System.Drawing.Color.Gold));
+                }
+            };
+            dlg.LivePreviewChanged += (sigs, st) =>
+            {
+                CanvasManager?.Canvas?.SetActivePlotBadges(PlotSignalCatalog.BuildCanvasBadges(CanvasManager, sigs, st));
+            };
 
-            var savedSelection = dlg.ResetToAuto ? null : dlg.ResultSignals;
-            PlotSignalsUpdated?.Invoke(savedSelection);
+            try
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
-            var signalsForScript = dlg.ResetToAuto
-                ? PlotSignalCatalog.BuildAutoSignals(
-                    CanvasManager.GetAllComponents(),
-                    CanvasManager.Connections,
-                    CanvasManager.UsedComponentDescriptors)
-                : dlg.ResultSignals;
+                var savedSelection = dlg.ResetToAuto ? null : dlg.ResultSignals;
+                var savedSettings = dlg.ResetToAuto ? null : dlg.ResultSettings;
+                PlotSignalsUpdated?.Invoke(savedSelection);
+                PlotSettingsUpdated?.Invoke(savedSettings);
 
-            ApplyPlotSignalsToEditor(signalsForScript);
+                var signalsForScript = dlg.ResetToAuto
+                    ? PlotSignalCatalog.BuildAutoSignals(
+                        CanvasManager.GetAllComponents(),
+                        CanvasManager.Connections,
+                        CanvasManager.UsedComponentDescriptors)
+                    : dlg.ResultSignals;
+                var settingsForScript = (dlg.ResetToAuto || dlg.ResultSettings == null)
+                    ? new PlotSettingsConfig()
+                    : dlg.ResultSettings;
+
+                ApplyPlotConfigToEditor(signalsForScript, settingsForScript);
+            }
+            finally
+            {
+                CanvasManager?.Canvas?.ClearFocusedPlotSignal();
+                CanvasManager?.Canvas?.SetActivePlotBadges(PlotSignalCatalog.BuildCanvasBadges(CanvasManager));
+            }
         }
 
         internal void ApplyPlotSignalsToEditor(List<PlotSignalConfig> signalsForScript)
         {
+            ApplyPlotConfigToEditor(signalsForScript, null);
+        }
+
+        internal void ApplyPlotConfigToEditor(List<PlotSignalConfig> signalsForScript, PlotSettingsConfig settingsForScript)
+        {
             if (textEditor == null) return;
             bool hadUnsavedText = IsModified;
-            var updatedCode = PlotSignalCatalog.ReplacePlotSignalsInScript(textEditor.Text, signalsForScript);
+            var updatedCode = PlotSignalCatalog.ReplacePlotConfigInScript(textEditor.Text, signalsForScript, settingsForScript);
             if (!string.Equals(updatedCode, textEditor.Text, StringComparison.Ordinal))
             {
                 textEditor.Text = updatedCode;
@@ -881,9 +940,12 @@ public void RefreshEditPanel()
                 if (lblStatus != null)
                 {
                     int enabledCnt = signalsForScript?.FindAll(s => s != null && s.Enabled).Count ?? 0;
-                    lblStatus.Text = $"Plot signals updated ({enabledCnt} enabled)";
+                    var layoutTxt = settingsForScript != null ? $", {settingsForScript.Layout}" : "";
+                    lblStatus.Text = $"Plot config updated ({enabledCnt} enabled{layoutTxt})";
                 }
             }
+            if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
+                ApplyMonitorConfiguration(_liveMonitorForm);
         }
 
         private void ExportEditorSimulationZip()
