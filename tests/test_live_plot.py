@@ -423,3 +423,20 @@ def test_live_plot_interactive_pause_resume_and_stop_button(monkeypatch):
     assert sess._fig is not None  # stays visible on screen for inspection after Stop button
     sess._fig.canvas.handlers["close_event"](None)
     assert sess._stop_via_button is False
+
+
+def test_live_plot_supports_input_section_and_disabled_signals() -> None:
+    cfg = {
+        "signals": [
+            {"name": "out_y", "component": "c", "port": "y", "section": "outputs", "enabled": True},
+            {"name": "in_u", "component": "c", "port": "u", "section": "inputs", "enabled": True},
+            {"name": "hidden", "component": "c", "port": "z", "section": "outputs", "enabled": False},
+        ]
+    }
+    sess = LivePlotSession(cfg, t_end=2.0, stream=False, live_mpl=False, interval_s=0.0)
+    c = _DummyComp("c")
+    c.inputs = {"u": 42.5}
+    c.outputs["y"] = 12.25
+    c.outputs["z"] = 999.0
+    vals = sess._sample_signals(0.5, {"c": c})
+    assert vals == {"out_y": 12.25, "in_u": 42.5}

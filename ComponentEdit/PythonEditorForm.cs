@@ -36,9 +36,12 @@ namespace PowerSimBuilder
         private Button btnRoleAssistant;
         private Button btnAiPrompt;
         private Button btnExportZip;
+        private Button btnPlotSignals;
         private bool _aiPromptAvailable;
         private bool _exportZipVisible;
+        private bool _plotSignalsVisible;
         internal bool Test_BtnExportZipVisible => _exportZipVisible;
+        internal bool Test_BtnPlotSignalsVisible => _plotSignalsVisible;
         private string _lastStderr = "";
         private int _lastExitCode;
         private string _lastExecutedScriptPath = "";
@@ -51,6 +54,8 @@ namespace PowerSimBuilder
         private System.Windows.Forms.Timer _debounceTimer;
         
         public ProjectSimulationWorkspace Workspace { get; set; }
+        public CanvasManager CanvasManager { get; set; }
+        public event Action<List<PlotSignalConfig>> PlotSignalsUpdated;
         public bool IsModified { get; private set; }
         
         /// <summary>
@@ -153,6 +158,7 @@ namespace PowerSimBuilder
             EnsureRoleAssistantButton();
             EnsureAiPromptButton();
             EnsureExportZipButton(enableRunButtons);
+            EnsurePlotSignalsButton(enableRunButtons);
             
             // Re-apply button visibility after the form is fully shown.
             // Fixes first-launch layout race (buttons hidden until language switch).
@@ -797,6 +803,87 @@ public void RefreshEditPanel()
             };
             btnExportZip.Click += (_, __) => ExportEditorSimulationZip();
             panel1.Controls.Add(btnExportZip);
+        }
+
+        private void EnsurePlotSignalsButton(bool enableRunButtons)
+        {
+            _plotSignalsVisible = enableRunButtons;
+            if (panel1 == null || btnPlotSignals != null) return;
+            btnPlotSignals = new Button
+            {
+                Name = "btnPlotSignals",
+                AccessibleName = "btnPlotSignals",
+                Text = TOrFallback("PlotSignals.ToolbarButton", "Plot Signals..."),
+                Size = new System.Drawing.Size(152, 24),
+                Location = new System.Drawing.Point(192, 14),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                UseVisualStyleBackColor = true,
+                Visible = enableRunButtons,
+            };
+            btnPlotSignals.Click += (_, __) => ShowPlotSignalsDialog();
+            panel1.Controls.Add(btnPlotSignals);
+        }
+
+        private void ShowPlotSignalsDialog()
+        {
+            if (CanvasManager == null)
+            {
+                AppServices.MessageBox.ShowInfo(
+                    this,
+                    TOrFallback("PlotSignals.NoCanvas", "Open from a canvas project to configure component signals."),
+                    I18n.T("Common.MsgTitleInfo"));
+                return;
+            }
+
+            var current = CanvasManager.PlotSignals
+                ?? PlotSignalCatalog.ParsePlotSignalsFromScript(textEditor?.Text ?? "");
+            using var dlg = new PlotSignalsForm(CanvasManager, current);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            var savedSelection = dlg.ResetToAuto ? null : dlg.ResultSignals;
+            PlotSignalsUpdated?.Invoke(savedSelection);
+
+            var signalsForScript = dlg.ResetToAuto
+                ? PlotSignalCatalog.BuildAutoSignals(
+                    CanvasManager.GetAllComponents(),
+                    CanvasManager.Connections,
+                    CanvasManager.UsedComponentDescriptors)
+                : dlg.ResultSignals;
+
+            ApplyPlotSignalsToEditor(signalsForScript);
+        }
+
+        internal void ApplyPlotSignalsToEditor(List<PlotSignalConfig> signalsForScript)
+        {
+            if (textEditor == null) return;
+            bool hadUnsavedText = IsModified;
+            var updatedCode = PlotSignalCatalog.ReplacePlotSignalsInScript(textEditor.Text, signalsForScript);
+            if (!string.Equals(updatedCode, textEditor.Text, StringComparison.Ordinal))
+            {
+                textEditor.Text = updatedCode;
+                // If user had no prior manual text edits, persist cleanly to _filePath so Run works without temp prompt
+                if (!hadUnsavedText && !string.IsNullOrEmpty(_filePath))
+                {
+                    try
+                    {
+                        File.WriteAllText(_filePath, updatedCode);
+                        _originalCode = updatedCode;
+                        IsModified = false;
+                        UpdateTitle();
+                        if (Workspace != null &&
+                            string.Equals(Path.GetFullPath(_filePath), Path.GetFullPath(Workspace.MainScriptPath), StringComparison.OrdinalIgnoreCase))
+                        {
+                            Workspace.UpdateGenerationManifest(CanvasManager, SimTime, _filePath);
+                        }
+                    }
+                    catch { }
+                }
+                if (lblStatus != null)
+                {
+                    int enabledCnt = signalsForScript?.FindAll(s => s != null && s.Enabled).Count ?? 0;
+                    lblStatus.Text = $"Plot signals updated ({enabledCnt} enabled)";
+                }
+            }
         }
 
         private void ExportEditorSimulationZip()

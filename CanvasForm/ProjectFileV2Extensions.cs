@@ -60,6 +60,15 @@ namespace PowerSimBuilder
                 });
             }
 
+            if (model.PlotSignals != null)
+            {
+                v2.PlotSignals = new List<PlotSignalConfig>();
+                foreach (var ps in model.PlotSignals)
+                {
+                    if (ps != null) v2.PlotSignals.Add(ps.Clone());
+                }
+            }
+
             return v2;
         }
 
@@ -123,6 +132,15 @@ namespace PowerSimBuilder
                     EndComponentIndex = toIdx,
                     EndPort = toPort,
                 });
+            }
+
+            if (v2.PlotSignals != null)
+            {
+                model.PlotSignals = new List<PlotSignalConfig>();
+                foreach (var ps in v2.PlotSignals)
+                {
+                    if (ps != null) model.PlotSignals.Add(ps.Clone());
+                }
             }
 
             return model;

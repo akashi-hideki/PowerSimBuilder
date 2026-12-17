@@ -61,7 +61,7 @@ namespace PowerSimBuilder.Tests.Simulation
                     },
                 };
                 canvas.AddComponent(desc, new Point(100, 100));
-                File.WriteAllText(ws.MainScriptPath, "# v1 generated\nprint('v1')\n");
+                File.WriteAllText(ws.MainScriptPath, "from python_runtime.live_plot import LivePlotSession\n# v1 generated\nprint('v1')\n");
                 ws.UpdateGenerationManifest(canvas, 10.0, ws.MainScriptPath);
 
                 Assert.True(ws.ShouldReuseSavedScript(canvas, 10.0, out bool canvasChanged, out bool hasLocalEdits));
@@ -69,7 +69,7 @@ namespace PowerSimBuilder.Tests.Simulation
                 Assert.False(hasLocalEdits);
 
                 // Hand edit
-                File.WriteAllText(ws.MainScriptPath, "# v1 edited by user\nprint('custom')\n");
+                File.WriteAllText(ws.MainScriptPath, "from python_runtime.live_plot import LivePlotSession\n# v1 edited by user\nprint('custom')\n");
                 Assert.True(ws.ShouldReuseSavedScript(canvas, 10.0, out canvasChanged, out hasLocalEdits));
                 Assert.False(canvasChanged);
                 Assert.True(hasLocalEdits);
@@ -193,8 +193,38 @@ namespace PowerSimBuilder.Tests.Simulation
                 var ws = ProjectSimulationWorkspace.ForProjectFile(Path.Combine(tmp, "OldProj.psbproj"), tmp);
                 ws.EnsureDirectories();
                 File.WriteAllText(ws.MainScriptPath, "import matplotlib.pyplot as plt\nplt.show()\n");
-                Assert.False(ws.ShouldReuseSavedScript(null, 5.0, out bool canvasChanged, out _));
+                Assert.True(ws.ShouldReuseSavedScript(null, 5.0, out _, out _) == false);
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+        [Fact]
+        public void ShouldReuseSavedScript_UpgradesLegacyScriptOverStaleManifest_UnlessUserRestored()
+        {
+            var tmp = NewTempRoot();
+            try
+            {
+                var ws = ProjectSimulationWorkspace.ForProjectFile(Path.Combine(tmp, "OvenLegacy.psbproj"), tmp);
+                ws.EnsureDirectories();
+                using var dCanvas = new DesignCanvas();
+                using var dPalette = new ComponentPalette();
+                var canvas = new CanvasManager(dCanvas, dPalette);
+
+                // Create valid manifest matching current canvas
+                File.WriteAllText(ws.MainScriptPath, "from python_runtime.live_plot import LivePlotSession\nprint('new')\n");
+                ws.UpdateGenerationManifest(canvas, 5.0, ws.MainScriptPath);
+
+                // Simulate old pre-LivePlot demo_main.py extracted on top while stale manifest remained
+                File.WriteAllText(ws.MainScriptPath, "import matplotlib.pyplot as plt\nplt.show()\n");
+                Assert.False(ws.ShouldReuseSavedScript(canvas, 5.0, out bool canvasChanged, out bool hasLocalEdits));
                 Assert.True(canvasChanged);
+                Assert.False(hasLocalEdits);
+
+                // When explicitly restored from Run History, RestoreRunSnapshot marks user_restored_legacy
+                var snap = ws.ArchiveRunSnapshot("old_run", true, 0, 5.0, ws.MainScriptPath);
+                Assert.True(ws.RestoreRunSnapshot(snap));
+                Assert.True(ws.ShouldReuseSavedScript(canvas, 5.0, out canvasChanged, out _));
+                Assert.False(canvasChanged);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }

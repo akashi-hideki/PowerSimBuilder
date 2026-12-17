@@ -995,6 +995,11 @@ namespace PowerSimBuilder
             { Name = "menuSimHistory" };
             itemHistory.Click += (_, __) => ShowSimulationHistoryDialog();
 
+            var itemPlotSignals = new ToolStripMenuItem(
+                T("PlotSignals.ToolbarButton", "Plot Signals..."))
+            { Name = "menuPlotSignals" };
+            itemPlotSignals.Click += (_, __) => ShowPlotSignalsDialog();
+
             var itemRebuild = new ToolStripMenuItem(
                 T("SimArchive.MenuRebuild", "Rebuild Simulation Script from Canvas"))
             { Name = "menuSimRebuild" };
@@ -1012,6 +1017,7 @@ namespace PowerSimBuilder
 
             drop.DropDownItems.AddRange(new ToolStripItem[]
             {
+                itemPlotSignals,
                 itemHistory,
                 itemRebuild,
                 new ToolStripSeparator(),
@@ -1019,6 +1025,45 @@ namespace PowerSimBuilder
                 itemOpenFolder,
             });
             ts.Items.Add(drop);
+        }
+
+        private void ShowPlotSignalsDialog()
+        {
+            if (_canvasManager == null) return;
+            using var dlg = new PlotSignalsForm(_canvasManager, _canvasManager.PlotSignals);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            _canvasManager.PlotSignals = dlg.ResetToAuto ? null : dlg.ResultSignals;
+            _canvasManager.IsModified = true;
+            UpdateSaveStatus();
+
+            var signalsForScript = dlg.ResetToAuto
+                ? PlotSignalCatalog.BuildAutoSignals(
+                    _canvasManager.GetAllComponents(),
+                    _canvasManager.Connections,
+                    _canvasManager.UsedComponentDescriptors)
+                : dlg.ResultSignals;
+
+            // Sync any open PythonEditorForm and active project script on disk
+            foreach (Form f in Application.OpenForms)
+            {
+                if (f is PythonEditorForm ed && ReferenceEquals(ed.CanvasManager, _canvasManager))
+                    ed.ApplyPlotSignalsToEditor(signalsForScript);
+            }
+            var ws = ActiveWorkspace;
+            if (File.Exists(ws.MainScriptPath) && ProjectSimulationWorkspace.ScriptSupportsLivePlot(ws.MainScriptPath))
+            {
+                try
+                {
+                    var cur = File.ReadAllText(ws.MainScriptPath);
+                    var next = PlotSignalCatalog.ReplacePlotSignalsInScript(cur, signalsForScript);
+                    if (!string.Equals(cur, next, StringComparison.Ordinal))
+                    {
+                        File.WriteAllText(ws.MainScriptPath, next);
+                        ws.UpdateGenerationManifest(_canvasManager, _currentTEnd, ws.MainScriptPath);
+                    }
+                }
+                catch { }
+            }
         }
 
         private static List<SubsystemExporter.SubsystemPortSpec> CollectBoundaryPorts(CanvasManager manager)
@@ -1731,6 +1776,19 @@ namespace PowerSimBuilder
                 CanvasModel model;
                 if (path.EndsWith(ProjectArchive.Extension, StringComparison.OrdinalIgnoreCase))
                 {
+                    // If this .psbproj predates run_manifest.json, clear any stale local manifest
+                    // before extracting so its bundled demo_main.py is classified accurately.
+                    try
+                    {
+                        using var probeZip = System.IO.Compression.ZipFile.OpenRead(path);
+                        if (probeZip.GetEntry("generated/run_manifest.json") == null &&
+                            File.Exists(_projectWorkspace.ManifestPath))
+                        {
+                            File.Delete(_projectWorkspace.ManifestPath);
+                        }
+                    }
+                    catch { }
+
                     // New: ZIP archive + manifest extracted into per-project workspace
                     var (v2, extractDir, manifest) = ProjectArchive.LoadWithManifest(
                         path,
@@ -2036,6 +2094,7 @@ namespace PowerSimBuilder
                 var builder = new PythonSimulationMainBuilder();
                 builder.FilePath = outputFilePath;
                 builder.TEnd = _currentTEnd;
+                builder.PlotSignals = _canvasManager.PlotSignals;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;
@@ -2621,6 +2680,13 @@ namespace PowerSimBuilder
             var editorForm = new PythonEditorForm(filePath, true, initialTEnd: initialTEnd);
             editorForm.ProjectDir = ws.RootDir;
             editorForm.Workspace = ws;
+            editorForm.CanvasManager = _canvasManager;
+            editorForm.PlotSignalsUpdated += signals =>
+            {
+                _canvasManager.PlotSignals = signals;
+                _canvasManager.IsModified = true;
+                UpdateSaveStatus();
+            };
             editorForm.SuggestedInitialDirectory = ws.GeneratedDir;
             editorForm.SimTimeChanged += (s, v) => _currentTEnd = v;
             editorForm.Executor = new PythonExecutor
@@ -2860,6 +2926,7 @@ namespace PowerSimBuilder
                 var builder = new PythonSimulationMainBuilder();
                 builder.FilePath = outputPath;
                 builder.TEnd = _currentTEnd;
+                builder.PlotSignals = manager.PlotSignals;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;
@@ -2909,6 +2976,7 @@ namespace PowerSimBuilder
                     // ファイルパスを設定
                     builder.FilePath = saveFileDialog.FileName;
                     builder.TEnd = _currentTEnd;
+                    builder.PlotSignals = manager.PlotSignals;
                     pyfile = builder.FilePath;
 
                     // コンポーネントと接続を引数から設定

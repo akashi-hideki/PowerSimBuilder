@@ -20,6 +20,47 @@ namespace PowerSimBuilder
 
         [JsonPropertyName("connections")]
         public List<ConnectionV2> Connections { get; set; } = new();
+
+        [JsonPropertyName("plotSignals")]
+        public List<PlotSignalConfig> PlotSignals { get; set; }
+    }
+
+    public class PlotSignalConfig
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; set; } = "";
+
+        [JsonPropertyName("component")]
+        public string Component { get; set; } = "";
+
+        [JsonPropertyName("port")]
+        public string Port { get; set; } = "";
+
+        [JsonPropertyName("section")]
+        public string Section { get; set; } = "outputs";
+
+        [JsonPropertyName("enabled")]
+        public bool Enabled { get; set; } = true;
+
+        [JsonPropertyName("color")]
+        public string Color { get; set; } = "#FF5733";
+
+        [JsonPropertyName("lineStyle")]
+        public string LineStyle { get; set; } = "-";
+
+        public PlotSignalConfig Clone()
+        {
+            return new PlotSignalConfig
+            {
+                Name = Name,
+                Component = Component,
+                Port = Port,
+                Section = string.IsNullOrEmpty(Section) ? "outputs" : Section,
+                Enabled = Enabled,
+                Color = Color,
+                LineStyle = string.IsNullOrEmpty(LineStyle) ? "-" : LineStyle,
+            };
+        }
     }
 
     public class ProjectMetadata

@@ -350,6 +350,18 @@ namespace PowerSimBuilder
 
             canvasChanged = HasCanvasChanged(manager, tEnd);
             hasLocalEdits = HasScriptLocalEdits(MainScriptPath);
+
+            // If disk demo_main.py is a pre-LivePlot script (e.g. extracted from an older .psbproj
+            // over a stale manifest, or left over before v1.17.0), upgrade cleanly unless the user
+            // explicitly restored a legacy snapshot from Run History.
+            if (!ScriptSupportsLivePlot(MainScriptPath) &&
+                !string.Equals(manifest.Notes, "user_restored_legacy", StringComparison.Ordinal))
+            {
+                canvasChanged = true;
+                hasLocalEdits = false;
+                return false;
+            }
+
             return !canvasChanged;
         }
 
@@ -525,6 +537,8 @@ namespace PowerSimBuilder
             restored.GeneratedScriptPath = MainScriptPath;
             restored.CurrentScriptSha256 = ComputeFileSha256(MainScriptPath);
             restored.LastRunPlotPath = File.Exists(LatestPlotPath) ? LatestPlotPath : "";
+            if (!ScriptSupportsLivePlot(MainScriptPath))
+                restored.Notes = "user_restored_legacy";
             SaveManifest(restored);
             return true;
         }
@@ -563,6 +577,12 @@ namespace PowerSimBuilder
                         "->" +
                         (cn.EndComponent?.InstanceName ?? "") + "." + (cn.EndPort ?? ""))
                     .OrderBy(s => s, StringComparer.Ordinal)
+                    .ToList(),
+                plotSignals = (manager.PlotSignals ?? new List<PlotSignalConfig>())
+                    .Where(ps => ps != null)
+                    .Select(ps =>
+                        (ps.Component ?? "") + "." + (ps.Section ?? "outputs") + "." + (ps.Port ?? "") +
+                        ":" + ps.Enabled + ":" + (ps.Name ?? "") + ":" + (ps.Color ?? "") + ":" + (ps.LineStyle ?? ""))
                     .ToList(),
             };
 

@@ -136,14 +136,15 @@ class LivePlotSession:
             name = str(sig.get("name", f"sig_{idx}"))
             comp_id = sig.get("component", "")
             port = sig.get("port", "")
+            section = str(sig.get("section", "outputs") or "outputs")
             comp = components.get(comp_id)
             raw_val: Any = 0.0
             if comp is not None:
-                outs = getattr(comp, "outputs", None)
-                if outs is None and isinstance(comp, dict):
-                    outs = comp.get("outputs", {})
-                if isinstance(outs, dict):
-                    raw_val = outs.get(port, 0.0)
+                port_map = getattr(comp, section, None)
+                if port_map is None and isinstance(comp, dict):
+                    port_map = comp.get(section, comp.get("outputs", {}))
+                if isinstance(port_map, dict):
+                    raw_val = port_map.get(port, 0.0)
             try:
                 fval = float(raw_val)
             except (TypeError, ValueError):

@@ -113,6 +113,8 @@ namespace PowerSimBuilder
 
         /// <summary>Simulation t_end (seconds). Written into the generated t_end = X line.</summary>
         public double TEnd { get; set; } = 5.0;
+        /// <summary>Optional user-selected simulation plot signals (null = auto from connections).</summary>
+        public List<PlotSignalConfig> PlotSignals { get; set; }
         public Dictionary<string, List<string>> CodeSections { get; private set; }
 
         #endregion
@@ -899,6 +901,13 @@ namespace PowerSimBuilder
             catch { return "output"; }
         }
 
+        private static string EscapePythonSingleQuoted(string text)
+        {
+            return (text ?? "")
+                .Replace("\\", "\\\\")
+                .Replace("'", "\\'");
+        }
+
         private void GeneratePlotConfigSection()
         {
             AddLineToSection("plot_config", "# Plot config (base)");
@@ -906,92 +915,29 @@ namespace PowerSimBuilder
             AddLineToSection("plot_config", "plot_config = {");
             AddLineToSection("plot_config", "    'signals': [");
 
-            // 接続情報から信号設定を生成
-            if (Connections != null && Connections.Count > 0)
+            List<PlotSignalConfig> signalsToEmit = (PlotSignals != null && PlotSignals.Count > 0)
+                ? PlotSignals
+                : PlotSignalCatalog.BuildAutoSignals(ComponentInstances, Connections, Components);
+
+            if (signalsToEmit != null && signalsToEmit.Count > 0)
             {
-                var colorPalette = new List<string>
+                foreach (var sig in signalsToEmit)
                 {
-                    "#FF5733", "#33FF57", "#3357FF", "#F333FF", "#FF33F3",
-                    "#33FFF3", "#F3FF33", "#5733FF", "#FF8333", "#33FF83"
-                };
-
-                var lineStyles = new List<string> { "-", "--", "-.", ":" };
-
-                int colorIndex = 0;
-                int lineStyleIndex = 0;
-
-                foreach (var conn in Connections)
-                {
-                    if (conn.StartComponent == null) continue;
-
-                    var fromComp = conn.StartComponent.InstanceName.ToLower();
-                    var fromPort = conn.StartPort;
-
-                    // 信号名を生成（コンポーネント名_ポート名）
-                    var signalName = $"{fromComp}_{fromPort}";
-
-                    // 色と線種を循環して割り当て
-                    var color = colorPalette[colorIndex % colorPalette.Count];
-                    var lineStyle = lineStyles[lineStyleIndex % lineStyles.Count];
-
-                    AddLineToSection("plot_config", $"        {{'name': '{signalName}', 'component': '{fromComp}', 'port': '{fromPort}', 'enabled': True, 'color': '{color}', 'line_style': '{lineStyle}'}},");
-
-                    colorIndex++;
-                    if (colorIndex % 3 == 0) lineStyleIndex++; // 3つの信号ごとに線種を変更
+                    if (sig == null) continue;
+                    var sigName = EscapePythonSingleQuoted(sig.Name);
+                    var compName = EscapePythonSingleQuoted((sig.Component ?? "").ToLowerInvariant());
+                    var portName = EscapePythonSingleQuoted(sig.Port);
+                    var section = EscapePythonSingleQuoted(string.IsNullOrEmpty(sig.Section) ? "outputs" : sig.Section);
+                    var enabled = sig.Enabled ? "True" : "False";
+                    var color = EscapePythonSingleQuoted(string.IsNullOrEmpty(sig.Color) ? "#FF5733" : sig.Color);
+                    var lineStyle = EscapePythonSingleQuoted(string.IsNullOrEmpty(sig.LineStyle) ? "-" : sig.LineStyle);
+                    AddLineToSection("plot_config",
+                        $"        {{'name': '{sigName}', 'component': '{compName}', 'port': '{portName}', 'section': '{section}', 'enabled': {enabled}, 'color': '{color}', 'line_style': '{lineStyle}'}},");
                 }
             }
             else
             {
-                // 接続情報がない場合のデフォルト信号
-                // v1.8.0 task 6a (v2): no connections but components exist.
-                // ComponentInstances is List<ComponentControl> with InstanceName.
-                // Components is List<ComponentDescriptor> (no instance name), so
-                // we must use ComponentInstances for the demo_main key.
-                // FMU-enhanced components expose FMU values via 'output'
-                // thanks to the bug #5 auto-fallback in PhysicsSnippetBuilder.
-                if (ComponentInstances != null && ComponentInstances.Count > 0)
-                {
-                    var compColors = new List<string>
-                    {
-                        "#FF5733", "#33FF57", "#3357FF", "#F333FF",
-                        "#FF33F3", "#33FFF3", "#F3FF33", "#5733FF"
-                    };
-                    int compColorIdx = 0;
-                    foreach (var comp in ComponentInstances)
-                    {
-                        if (string.IsNullOrEmpty(comp.InstanceName)) continue;
-                        var compKey = comp.InstanceName.ToLower();
-                        var compColor = compColors[compColorIdx % compColors.Count];
-                        var _outPort = GetFirstOutputPortName(comp);
-                        AddLineToSection("plot_config",
-                            $"        {{'name': '{compKey}_{_outPort}', 'component': '{compKey}', 'port': '{_outPort}', 'enabled': True, 'color': '{compColor}', 'line_style': '-'}},");
-                        compColorIdx++;
-                    }
-                }
-                else if (Components != null && Components.Count > 0)
-                {
-                    // Fallback: no ComponentInstances populated.
-                    // (Should not happen in normal GUI flow, but keep for safety.)
-                    var compColors = new List<string>
-                    {
-                        "#FF5733", "#33FF57", "#3357FF", "#F333FF"
-                    };
-                    int compColorIdx = 0;
-                    foreach (var comp in Components)
-                    {
-                        if (string.IsNullOrEmpty(comp.Name)) continue;
-                        var compKey = comp.Name.ToLower();
-                        var compColor = compColors[compColorIdx % compColors.Count];
-                        var _outPort = GetFirstOutputPortName(comp);
-                        AddLineToSection("plot_config",
-                            $"        {{'name': '{compKey}_{_outPort}', 'component': '{compKey}', 'port': '{_outPort}', 'enabled': True, 'color': '{compColor}', 'line_style': '-'}},");
-                        compColorIdx++;
-                    }
-                }
-                else
-                {
-                    AddLineToSection("plot_config", "        # no signals: no connections and no components");
-                }
+                AddLineToSection("plot_config", "        # no signals: no connections and no components");
             }
 
             AddLineToSection("plot_config", "    ],");
@@ -1046,6 +992,7 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "    for signal in enabled_signals:");
             AddLineToSection("plotting_functions", "        comp_name = signal['component']");
             AddLineToSection("plotting_functions", "        port_name = signal['port']");
+            AddLineToSection("plotting_functions", "        section_name = signal.get('section', 'outputs') or 'outputs'");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "        # Lists to store time and values");
             AddLineToSection("plotting_functions", "        times = []");
@@ -1055,8 +1002,8 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "        for log in sim_data.logs:");
             AddLineToSection("plotting_functions", "            time = log['time']");
             AddLineToSection("plotting_functions", "            comp_data = log['components'].get(comp_name, {})");
-            AddLineToSection("plotting_functions", "            outputs = comp_data.get('outputs', {})");
-            AddLineToSection("plotting_functions", "            value = outputs.get(port_name, 0)");
+            AddLineToSection("plotting_functions", "            port_map = comp_data.get(section_name, comp_data.get('outputs', {}))");
+            AddLineToSection("plotting_functions", "            value = port_map.get(port_name, 0)");
             AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "            times.append(time)");
             AddLineToSection("plotting_functions", "            values.append(value)");
