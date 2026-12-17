@@ -194,34 +194,37 @@ namespace PowerSimBuilder.Tests.Simulation
         [Fact]
         public void PlotSignalsForm_InitializesCandidatesForWiredAndUnwiredPorts()
         {
-            using var dCanvas = new DesignCanvas();
-            using var dPalette = new ComponentPalette();
-            var manager = new CanvasManager(dCanvas, dPalette);
-
-            var desc = new ComponentDescriptor
+            StaTestRunner.Run(() =>
             {
-                Name = "SensorBlock",
-                Type = "Gain",
-                InputPorts = new[] { "in1" },
-                OutputPorts = new[] { "out_main", "out_diag" },
-            };
-            manager.AddComponent(desc, new Point(50, 50));
+                using var dCanvas = new DesignCanvas();
+                using var dPalette = new ComponentPalette();
+                var manager = new CanvasManager(dCanvas, dPalette);
 
-            using var dlg = new PlotSignalsForm(manager, null);
-            var grids = dlg.Controls.Find("gridSignals", true);
-            Assert.Single(grids);
-            var dgv = Assert.IsType<System.Windows.Forms.DataGridView>(grids[0]);
-            Assert.Equal(2, dgv.Rows.Count);
-            Assert.True(Convert.ToBoolean(dgv.Rows[0].Cells["colEnabled"].Value));
-            Assert.False(Convert.ToBoolean(dgv.Rows[1].Cells["colEnabled"].Value));
-            var candidates = PlotSignalCatalog.BuildSelectableCandidates(manager, null, includeInputs: false);
-            Assert.Equal(2, candidates.Count);
-            Assert.True(candidates[0].Config.Enabled);
-            Assert.False(candidates[1].Config.Enabled); // unwired extra output stays unchecked by default
+                var desc = new ComponentDescriptor
+                {
+                    Name = "SensorBlock",
+                    Type = "Gain",
+                    InputPorts = new[] { "in1" },
+                    OutputPorts = new[] { "out_main", "out_diag" },
+                };
+                manager.AddComponent(desc, new Point(50, 50));
 
-            var withInputs = PlotSignalCatalog.BuildSelectableCandidates(manager, null, includeInputs: true);
-            Assert.Equal(3, withInputs.Count);
-            Assert.Equal("inputs", withInputs[2].Config.Section);
+                using var dlg = new PlotSignalsForm(manager, null);
+                var grids = dlg.Controls.Find("gridSignals", true);
+                Assert.Single(grids);
+                var dgv = Assert.IsType<System.Windows.Forms.DataGridView>(grids[0]);
+                Assert.Equal(2, dgv.Rows.Count);
+                Assert.True(Convert.ToBoolean(dgv.Rows[0].Cells["colEnabled"].Value));
+                Assert.False(Convert.ToBoolean(dgv.Rows[1].Cells["colEnabled"].Value));
+                var candidates = PlotSignalCatalog.BuildSelectableCandidates(manager, null, includeInputs: false);
+                Assert.Equal(2, candidates.Count);
+                Assert.True(candidates[0].Config.Enabled);
+                Assert.False(candidates[1].Config.Enabled); // unwired extra output stays unchecked by default
+
+                var withInputs = PlotSignalCatalog.BuildSelectableCandidates(manager, null, includeInputs: true);
+                Assert.Equal(3, withInputs.Count);
+                Assert.Equal("inputs", withInputs[2].Config.Section);
+            });
         }
 
         [Fact]
@@ -305,63 +308,66 @@ namespace PowerSimBuilder.Tests.Simulation
         [Fact]
         public void UncheckingSignalInPlotSignalsForm_UpdatesEditorAndDiskScript_EndToEnd()
         {
-            var tmp = Path.Combine(Path.GetTempPath(), "psb_uncheck_e2e_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            Directory.CreateDirectory(tmp);
-            try
+            StaTestRunner.Run(() =>
             {
-                using var dCanvas = new DesignCanvas();
-                using var dPalette = new ComponentPalette();
-                var manager = new CanvasManager(dCanvas, dPalette);
-
-                var c1 = new ComponentDescriptor { Name = "PID", Type = "PIDController", OutputPorts = new[] { "control" } };
-                var c2 = new ComponentDescriptor { Name = "Oven", Type = "OvenChamber", OutputPorts = new[] { "oven_current_temp", "boiler_temp" } };
-                manager.AddComponent(c1, new Point(50, 50));
-                manager.AddComponent(c2, new Point(250, 50));
-                var inst1 = manager.GetAllComponents()[0];
-                var inst2 = manager.GetAllComponents()[1];
-                inst1.InstanceName = "pid";
-                inst2.InstanceName = "oven";
-                var conn = new Connection { StartComponent = inst1, StartPort = "control", EndComponent = inst2, EndPort = "oven_current_temp" };
-                var conn2 = new Connection { StartComponent = inst2, StartPort = "oven_current_temp", EndComponent = inst1, EndPort = "control" };
-                dCanvas.AddConnection(conn);
-                dCanvas.AddConnection(conn2);
-
-                var scriptPath = Path.Combine(tmp, "demo_main.py");
-                var builder = new PythonSimulationMainBuilder
+                var tmp = Path.Combine(Path.GetTempPath(), "psb_uncheck_e2e_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(tmp);
+                try
                 {
-                    FilePath = scriptPath,
-                    TEnd = 5.0,
-                    Components = manager.UsedComponentDescriptors,
-                    ComponentInstances = manager.GetAllComponents(),
-                    Connections = manager.Connections,
-                };
-                builder.BuildPythonSimulationFile();
+                    using var dCanvas = new DesignCanvas();
+                    using var dPalette = new ComponentPalette();
+                    var manager = new CanvasManager(dCanvas, dPalette);
 
-                var initialCode = File.ReadAllText(scriptPath);
-                Assert.Contains("'name': 'pid_control'", initialCode);
-                Assert.Contains("'name': 'oven_oven_current_temp'", initialCode);
+                    var c1 = new ComponentDescriptor { Name = "PID", Type = "PIDController", OutputPorts = new[] { "control" } };
+                    var c2 = new ComponentDescriptor { Name = "Oven", Type = "OvenChamber", OutputPorts = new[] { "oven_current_temp", "boiler_temp" } };
+                    manager.AddComponent(c1, new Point(50, 50));
+                    manager.AddComponent(c2, new Point(250, 50));
+                    var inst1 = manager.GetAllComponents()[0];
+                    var inst2 = manager.GetAllComponents()[1];
+                    inst1.InstanceName = "pid";
+                    inst2.InstanceName = "oven";
+                    var conn = new Connection { StartComponent = inst1, StartPort = "control", EndComponent = inst2, EndPort = "oven_current_temp" };
+                    var conn2 = new Connection { StartComponent = inst2, StartPort = "oven_current_temp", EndComponent = inst1, EndPort = "control" };
+                    dCanvas.AddConnection(conn);
+                    dCanvas.AddConnection(conn2);
 
-                // Open PlotSignalsForm, uncheck first signal via DataGridView cell, click OK
-                using var dlg = new PlotSignalsForm(manager, null);
-                var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
-                var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
-                dlg.Show();
-                grid.Rows[0].Cells["colEnabled"].Value = false;
-                okBtn.PerformClick();
+                    var scriptPath = Path.Combine(tmp, "demo_main.py");
+                    var builder = new PythonSimulationMainBuilder
+                    {
+                        FilePath = scriptPath,
+                        TEnd = 5.0,
+                        Components = manager.UsedComponentDescriptors,
+                        ComponentInstances = manager.GetAllComponents(),
+                        Connections = manager.Connections,
+                    };
+                    builder.BuildPythonSimulationFile();
 
-                Assert.NotNull(dlg.ResultSignals);
-                Assert.False(dlg.ResultSignals[0].Enabled);
-                Assert.True(dlg.ResultSignals[1].Enabled);
+                    var initialCode = File.ReadAllText(scriptPath);
+                    Assert.Contains("'name': 'pid_control'", initialCode);
+                    Assert.Contains("'name': 'oven_oven_current_temp'", initialCode);
 
-                using var ed = new PythonEditorForm(scriptPath, enableRunButtons: true);
-                ed.CanvasManager = manager;
-                ed.ApplyPlotSignalsToEditor(dlg.ResultSignals);
+                    // Open PlotSignalsForm, uncheck first signal via DataGridView cell, click OK
+                    using var dlg = new PlotSignalsForm(manager, null);
+                    var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
+                    var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
+                    dlg.Show();
+                    grid.Rows[0].Cells["colEnabled"].Value = false;
+                    okBtn.PerformClick();
 
-                var diskCode = File.ReadAllText(scriptPath);
-                Assert.Contains("'name': 'pid_control', 'component': 'pid', 'port': 'control', 'section': 'outputs', 'enabled': False", diskCode);
-                Assert.Contains("'name': 'oven_oven_current_temp', 'component': 'oven', 'port': 'oven_current_temp', 'section': 'outputs', 'enabled': True", diskCode);
-            }
-            finally { try { Directory.Delete(tmp, true); } catch { } }
+                    Assert.NotNull(dlg.ResultSignals);
+                    Assert.False(dlg.ResultSignals[0].Enabled);
+                    Assert.True(dlg.ResultSignals[1].Enabled);
+
+                    using var ed = new PythonEditorForm(scriptPath, enableRunButtons: true);
+                    ed.CanvasManager = manager;
+                    ed.ApplyPlotSignalsToEditor(dlg.ResultSignals);
+
+                    var diskCode = File.ReadAllText(scriptPath);
+                    Assert.Contains("'name': 'pid_control', 'component': 'pid', 'port': 'control', 'section': 'outputs', 'enabled': False", diskCode);
+                    Assert.Contains("'name': 'oven_oven_current_temp', 'component': 'oven', 'port': 'oven_current_temp', 'section': 'outputs', 'enabled': True", diskCode);
+                }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+            });
         }
 
         [Fact]
@@ -564,46 +570,49 @@ namespace PowerSimBuilder.Tests.Simulation
         [Fact]
         public void PlotSignalsForm_UpdatesGroupPreviewAndLayoutControlsOnShow()
         {
-            using var dCanvas = new DesignCanvas();
-            using var dPalette = new ComponentPalette();
-            var manager = new CanvasManager(dCanvas, dPalette);
-
-            var desc = new ComponentDescriptor
+            StaTestRunner.Run(() =>
             {
-                Name = "MultiOut",
-                Type = "OvenChamber",
-                OutputPorts = new[] { "p1", "p2", "p3", "p4", "p5" },
-            };
-            manager.AddComponent(desc, new Point(20, 20));
-            var comp = manager.GetAllComponents()[0];
-            comp.InstanceName = "m1";
+                using var dCanvas = new DesignCanvas();
+                using var dPalette = new ComponentPalette();
+                var manager = new CanvasManager(dCanvas, dPalette);
 
-            using var dlg = new PlotSignalsForm(manager, null, new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4, BalanceGraphs = false });
-            dlg.Show();
+                var desc = new ComponentDescriptor
+                {
+                    Name = "MultiOut",
+                    Type = "OvenChamber",
+                    OutputPorts = new[] { "p1", "p2", "p3", "p4", "p5" },
+                };
+                manager.AddComponent(desc, new Point(20, 20));
+                var comp = manager.GetAllComponents()[0];
+                comp.InstanceName = "m1";
 
-            var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
-            var cancelBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsCancel", true)[0]);
-            Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(okBtn.RectangleToScreen(okBtn.ClientRectangle))));
-            Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(cancelBtn.RectangleToScreen(cancelBtn.ClientRectangle))));
+                using var dlg = new PlotSignalsForm(manager, null, new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4, BalanceGraphs = false });
+                dlg.Show();
 
-            var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
-            var btnAll = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotAllOutputs", true)[0]);
-            btnAll.PerformClick(); // All Outputs -> 5 enabled
+                var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
+                var cancelBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsCancel", true)[0]);
+                Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(okBtn.RectangleToScreen(okBtn.ClientRectangle))));
+                Assert.True(dlg.ClientRectangle.Contains(dlg.RectangleToClient(cancelBtn.RectangleToScreen(cancelBtn.ClientRectangle))));
 
-            var cmbLayout = Assert.IsType<System.Windows.Forms.ComboBox>(dlg.Controls.Find("cmbPlotLayout", true)[0]);
-            var chkBalance = Assert.IsType<System.Windows.Forms.CheckBox>(dlg.Controls.Find("chkPlotBalance", true)[0]);
-            chkBalance.Checked = true;
-            Assert.Equal("#3 (G1)", Convert.ToString(grid.Rows[2].Cells["colGroup"].Value));
-            Assert.Equal("#4 (G2)", Convert.ToString(grid.Rows[3].Cells["colGroup"].Value));
+                var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
+                var btnAll = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotAllOutputs", true)[0]);
+                btnAll.PerformClick(); // All Outputs -> 5 enabled
 
-            cmbLayout.SelectedItem = "stacked";
-            Assert.Equal("#1 (Row 1)", Convert.ToString(grid.Rows[0].Cells["colGroup"].Value));
-            Assert.Equal("#5 (Row 5)", Convert.ToString(grid.Rows[4].Cells["colGroup"].Value));
+                var cmbLayout = Assert.IsType<System.Windows.Forms.ComboBox>(dlg.Controls.Find("cmbPlotLayout", true)[0]);
+                var chkBalance = Assert.IsType<System.Windows.Forms.CheckBox>(dlg.Controls.Find("chkPlotBalance", true)[0]);
+                chkBalance.Checked = true;
+                Assert.Equal("#3 (G1)", Convert.ToString(grid.Rows[2].Cells["colGroup"].Value));
+                Assert.Equal("#4 (G2)", Convert.ToString(grid.Rows[3].Cells["colGroup"].Value));
 
-            okBtn.PerformClick();
-            Assert.NotNull(dlg.ResultSettings);
-            Assert.Equal("stacked", dlg.ResultSettings.Layout);
-            Assert.True(dlg.ResultSettings.BalanceGraphs);
+                cmbLayout.SelectedItem = "stacked";
+                Assert.Equal("#1 (Row 1)", Convert.ToString(grid.Rows[0].Cells["colGroup"].Value));
+                Assert.Equal("#5 (Row 5)", Convert.ToString(grid.Rows[4].Cells["colGroup"].Value));
+
+                okBtn.PerformClick();
+                Assert.NotNull(dlg.ResultSettings);
+                Assert.Equal("stacked", dlg.ResultSettings.Layout);
+                Assert.True(dlg.ResultSettings.BalanceGraphs);
+            });
         }
 
         [Fact]
@@ -680,49 +689,52 @@ namespace PowerSimBuilder.Tests.Simulation
         [Fact]
         public void DesignCanvas_SetActiveBadgesFocusAndContextToggle_WorksEndToEnd()
         {
-            using var dCanvas = new DesignCanvas { Size = new Size(800, 600) };
-            using var dPalette = new ComponentPalette();
-            var manager = new CanvasManager(dCanvas, dPalette);
+            StaTestRunner.Run(() =>
+            {
+                using var dCanvas = new DesignCanvas { Size = new Size(800, 600) };
+                using var dPalette = new ComponentPalette();
+                var manager = new CanvasManager(dCanvas, dPalette);
 
-            var pidDesc = new ComponentDescriptor { Name = "PID", Type = "PIDController", OutputPorts = new[] { "control" } };
-            var ovenDesc = new ComponentDescriptor { Name = "Oven", Type = "OvenChamber", InputPorts = new[] { "heat" }, OutputPorts = new[] { "oven_current_temp", "boiler_temp" } };
-            manager.AddComponent(pidDesc, new Point(40, 40));
-            manager.AddComponent(ovenDesc, new Point(260, 40));
-            var cPid = manager.GetAllComponents()[0];
-            var cOven = manager.GetAllComponents()[1];
-            cPid.InstanceName = "pid";
-            cOven.InstanceName = "oven";
-            var conn = new Connection { StartComponent = cPid, StartPort = "control", EndComponent = cOven, EndPort = "heat" };
-            dCanvas.AddConnection(conn);
+                var pidDesc = new ComponentDescriptor { Name = "PID", Type = "PIDController", OutputPorts = new[] { "control" } };
+                var ovenDesc = new ComponentDescriptor { Name = "Oven", Type = "OvenChamber", InputPorts = new[] { "heat" }, OutputPorts = new[] { "oven_current_temp", "boiler_temp" } };
+                manager.AddComponent(pidDesc, new Point(40, 40));
+                manager.AddComponent(ovenDesc, new Point(260, 40));
+                var cPid = manager.GetAllComponents()[0];
+                var cOven = manager.GetAllComponents()[1];
+                cPid.InstanceName = "pid";
+                cOven.InstanceName = "oven";
+                var conn = new Connection { StartComponent = cPid, StartPort = "control", EndComponent = cOven, EndPort = "heat" };
+                dCanvas.AddConnection(conn);
 
-            // Toggle an unwired port ON, then toggle wired port OFF
-            bool added = PlotSignalCatalog.ToggleSignalSelection(manager, "oven", "boiler_temp", "outputs");
-            Assert.True(added);
-            bool disabled = PlotSignalCatalog.ToggleSignalSelection(manager, "pid", "control", "outputs");
-            Assert.False(disabled);
+                // Toggle an unwired port ON, then toggle wired port OFF
+                bool added = PlotSignalCatalog.ToggleSignalSelection(manager, "oven", "boiler_temp", "outputs");
+                Assert.True(added);
+                bool disabled = PlotSignalCatalog.ToggleSignalSelection(manager, "pid", "control", "outputs");
+                Assert.False(disabled);
 
-            var badges = PlotSignalCatalog.BuildCanvasBadges(manager);
-            dCanvas.SetActivePlotBadges(badges);
-            Assert.Single(dCanvas.ActivePlotBadges);
-            Assert.Equal("oven", dCanvas.ActivePlotBadges[0].Component);
-            Assert.Equal("boiler_temp", dCanvas.ActivePlotBadges[0].Port);
+                var badges = PlotSignalCatalog.BuildCanvasBadges(manager);
+                dCanvas.SetActivePlotBadges(badges);
+                Assert.Single(dCanvas.ActivePlotBadges);
+                Assert.Equal("oven", dCanvas.ActivePlotBadges[0].Component);
+                Assert.Equal("boiler_temp", dCanvas.ActivePlotBadges[0].Port);
 
-            // Focus highlight sets target component & port and clears cleanly
-            dCanvas.SetFocusedPlotSignal("oven", "boiler_temp", "outputs", Color.Gold);
-            Assert.Equal("oven", dCanvas.FocusedPlotComponent);
-            Assert.Equal("boiler_temp", dCanvas.FocusedPlotPort);
-            dCanvas.ClearFocusedPlotSignal();
-            Assert.Null(dCanvas.FocusedPlotComponent);
+                // Focus highlight sets target component & port and clears cleanly
+                dCanvas.SetFocusedPlotSignal("oven", "boiler_temp", "outputs", Color.Gold);
+                Assert.Equal("oven", dCanvas.FocusedPlotComponent);
+                Assert.Equal("boiler_temp", dCanvas.FocusedPlotPort);
+                dCanvas.ClearFocusedPlotSignal();
+                Assert.Null(dCanvas.FocusedPlotComponent);
 
-            // Paint both canvas and component with badges safely
-            using var bmp = new Bitmap(800, 600);
-            dCanvas.DrawToBitmap(bmp, new Rectangle(0, 0, 800, 600));
+                // Paint both canvas and component with badges safely
+                using var bmp = new Bitmap(800, 600);
+                dCanvas.DrawToBitmap(bmp, new Rectangle(0, 0, 800, 600));
 
-            // Right-click Toggle signal menu item exists and populates cleanly on selected connection
-            manager.SelectConnection(conn);
-            var menu = dCanvas.ContextMenuStrip!;
-            var toggleItem = Assert.IsType<System.Windows.Forms.ToolStripMenuItem>(menu.Items["MenuTogglePlotSignal"]);
-            Assert.NotNull(toggleItem);
+                // Right-click Toggle signal menu item exists and populates cleanly on selected connection
+                manager.SelectConnection(conn);
+                var menu = dCanvas.ContextMenuStrip!;
+                var toggleItem = Assert.IsType<System.Windows.Forms.ToolStripMenuItem>(menu.Items["MenuTogglePlotSignal"]);
+                Assert.NotNull(toggleItem);
+            });
         }
     }
 }

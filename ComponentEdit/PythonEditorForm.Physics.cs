@@ -46,6 +46,9 @@ public partial class PythonEditorForm
         set => _pickerProvider = value ?? new WinFormsPhysicsPicker();
     }
 
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    internal Func<PhysicsConnectionDialog, PhysicsPortMapping?>? ConnectionMappingResolver { get; set; }
+
     public string ComponentType { get; set; } = "";
 
     public void SetPythonCode(string code)
@@ -172,10 +175,21 @@ public partial class PythonEditorForm
                 new List<string>(componentOutputs),
                 currentMapping);
 
-            if (connDialog.ShowDialog(this) != DialogResult.OK)
-                return;
+            PhysicsPortMapping? resolvedMapping;
+            if (ConnectionMappingResolver != null)
+            {
+                resolvedMapping = ConnectionMappingResolver(connDialog);
+                if (resolvedMapping == null)
+                    return;
+            }
+            else
+            {
+                if (connDialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+                resolvedMapping = connDialog.ResultMapping;
+            }
 
-            var result = PhysicsInsertionFlow.TryInsert(textEditor.Text, selected, connDialog.ResultMapping);
+            var result = PhysicsInsertionFlow.TryInsert(textEditor.Text, selected, resolvedMapping);
 
         if (result.Outcome == InsertOutcome.AlreadyExists)
         {
@@ -239,8 +253,7 @@ public partial class PythonEditorForm
         if (diags.Count > 0)
         {
             var messages = string.Join("\n", diags);
-            MessageBox.Show(this, messages, "Physics Connection Warnings",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppServices.MessageBox.ShowWarning(this, messages, "Physics Connection Warnings");
         }
     }
 

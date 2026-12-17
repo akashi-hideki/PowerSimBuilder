@@ -12,6 +12,7 @@ using Xunit;
 
 namespace PowerSimBuilder.Tests.ComponentEdit;
 
+[Collection("GlobalServices")]
 public class PythonEditorFormPhysicsTests
 {
     private const string Template =
@@ -77,17 +78,18 @@ public class PythonEditorFormPhysicsTests
 
     private static void RunOnSta(Action action)
     {
-        Exception? captured = null;
-        var t = new Thread(() =>
+        StaTestRunner.Run(() =>
         {
-            try { action(); }
-            catch (Exception ex) { captured = ex; }
+            AppServices.MessageBox = new MockMessageBoxService();
+            try
+            {
+                action();
+            }
+            finally
+            {
+                AppServices.Reset();
+            }
         });
-        t.SetApartmentState(ApartmentState.STA);
-        t.IsBackground = true;
-        t.Start();
-        t.Join(TimeSpan.FromSeconds(30));
-        if (captured != null) throw captured;
     }
 
     private sealed class MockPicker : IPhysicsPicker
@@ -123,6 +125,7 @@ public class PythonEditorFormPhysicsTests
             form.SetPythonCode(Template);
             var mock = new MockPicker(MakeEntry("PMSM", tmp.Path));
             form.PickerProvider = mock;
+            form.ConnectionMappingResolver = dlg => dlg.ResultMapping;
 
             form.Test_RaisePhysicsRequested();
 
@@ -162,6 +165,7 @@ public class PythonEditorFormPhysicsTests
             using var form = new PythonEditorForm(null, false);
             form.SetPythonCode(Template);
             form.PickerProvider = new MockPicker(MakeEntry("PMSM", tmp.Path));
+            form.ConnectionMappingResolver = dlg => dlg.ResultMapping;
 
             form.Test_RaisePhysicsRequested();
 
@@ -179,6 +183,7 @@ public class PythonEditorFormPhysicsTests
             using var form = new PythonEditorForm(null, false);
             form.SetPythonCode(Template);
             form.PickerProvider = new MockPicker(MakeEntry("PMSM", tmp.Path));
+            form.ConnectionMappingResolver = dlg => dlg.ResultMapping;
             form.Test_RaisePhysicsRequested();
 
             var afterFirst = form.Test_TextEditor.Text;

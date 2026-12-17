@@ -134,6 +134,11 @@ namespace PowerSimBuilder
                 RefreshEditPanel();
                 editPanel.RefreshPhysicsModelsList(textEditor.Text);
             };
+            this.Disposed += (s, e) =>
+            {
+                try { _debounceTimer?.Stop(); } catch { }
+                try { _debounceTimer?.Dispose(); } catch { }
+            };
 
             ConfigureScintilla();
             InitializeContextMenu();

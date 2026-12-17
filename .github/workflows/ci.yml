@@ -27,6 +27,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
@@ -43,6 +55,8 @@ jobs:
 
       - name: Run Tests
         timeout-minutes: 15
+        env:
+          PYTHONUTF8: '1'
         run: |
           dotnet test ${{ env.TEST_PROJECT }} -c Release --no-build --filter "Category!=UI" `
             --logger "trx;LogFileName=test-results.trx" `
@@ -79,6 +93,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
       - name: Restore
         run: dotnet restore ${{ env.SOLUTION_FILE }}
 
@@ -113,6 +139,18 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
 
       - name: Cache NuGet packages
         uses: actions/cache@v4

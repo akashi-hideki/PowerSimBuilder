@@ -122,7 +122,7 @@ namespace PowerSimBuilder.Tests
                 };
 
                 Assert.True(exec.Run(pyPath));
-                Assert.True(exec.WaitForExit(30000), "Simulation timed out or blocked on plt.show()");
+                Assert.True(exec.WaitForExit(30000), $"Simulation failed or timed out (exit={exec.LastExitCode}): {exec.LastOutput}");
                 Assert.Equal(0, exec.LastExitCode);
                 Assert.True(packets.Count >= 2, $"Expected >=2 live packets with SilentMode=true, got {packets.Count}");
                 Assert.True(mon.PointCount >= 2, $"Expected >=2 plotted points even on short run, got {mon.PointCount}");
@@ -138,85 +138,91 @@ namespace PowerSimBuilder.Tests
         [Fact]
         public void LivePlotMonitorForm_ProgressBarDoesNotOverlapCheckBoxAndCanSavePng()
         {
-            var tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "psb_mon_ui_" + System.Guid.NewGuid().ToString("N"));
-            System.IO.Directory.CreateDirectory(tmpDir);
-            try
+            StaTestRunner.Run(() =>
             {
-                using var mon = new LivePlotMonitorForm("layout_test", tmpDir);
-                mon.CreateControl();
-                mon.PerformLayout();
-                Application.DoEvents();
+                var tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "psb_mon_ui_" + System.Guid.NewGuid().ToString("N"));
+                System.IO.Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    using var mon = new LivePlotMonitorForm("layout_test", tmpDir);
+                    mon.CreateControl();
+                    mon.PerformLayout();
+                    Application.DoEvents();
 
-                var pb = mon.Controls.Find("pbLiveProgress", true).FirstOrDefault() as ProgressBar;
-                var chk = mon.Controls.Find("chkLiveStacked", true).FirstOrDefault() as CheckBox;
-                var saveBtn = mon.Controls.Find("btnLiveSavePng", true).FirstOrDefault() as Button;
-                var pauseBtn = mon.Controls.Find("btnLivePauseResume", true).FirstOrDefault() as Button;
-                var restartBtn = mon.Controls.Find("btnLiveRestart", true).FirstOrDefault() as Button;
-                Assert.NotNull(pb);
-                Assert.NotNull(chk);
-                Assert.NotNull(saveBtn);
-                Assert.NotNull(pauseBtn);
-                Assert.NotNull(restartBtn);
-                Assert.True(mon.Width >= 1200 || Screen.FromControl(mon).WorkingArea.Width < 1300);
+                    var pb = mon.Controls.Find("pbLiveProgress", true).FirstOrDefault() as ProgressBar;
+                    var chk = mon.Controls.Find("chkLiveStacked", true).FirstOrDefault() as CheckBox;
+                    var saveBtn = mon.Controls.Find("btnLiveSavePng", true).FirstOrDefault() as Button;
+                    var pauseBtn = mon.Controls.Find("btnLivePauseResume", true).FirstOrDefault() as Button;
+                    var restartBtn = mon.Controls.Find("btnLiveRestart", true).FirstOrDefault() as Button;
+                    Assert.NotNull(pb);
+                    Assert.NotNull(chk);
+                    Assert.NotNull(saveBtn);
+                    Assert.NotNull(pauseBtn);
+                    Assert.NotNull(restartBtn);
+                    Assert.True(mon.Width >= 1200 || Screen.FromControl(mon).WorkingArea.Width < 1300);
 
-                var pbRect = mon.RectangleToClient(pb.Parent.RectangleToScreen(pb.Bounds));
-                var chkRect = mon.RectangleToClient(chk.Parent.RectangleToScreen(chk.Bounds));
-                var pauseRect = mon.RectangleToClient(pauseBtn.Parent.RectangleToScreen(pauseBtn.Bounds));
+                    var pbRect = mon.RectangleToClient(pb.Parent.RectangleToScreen(pb.Bounds));
+                    var chkRect = mon.RectangleToClient(chk.Parent.RectangleToScreen(chk.Bounds));
+                    var pauseRect = mon.RectangleToClient(pauseBtn.Parent.RectangleToScreen(pauseBtn.Bounds));
 
-                Assert.False(pbRect.IntersectsWith(chkRect), $"ProgressBar {pbRect} overlapped CheckBox {chkRect}");
-                Assert.False(pbRect.IntersectsWith(pauseRect), $"ProgressBar {pbRect} overlapped PauseBtn {pauseRect}");
-                Assert.True(pbRect.Right <= chkRect.Left, $"ProgressBar Right={pbRect.Right} > CheckBox Left={chkRect.Left}");
+                    Assert.False(pbRect.IntersectsWith(chkRect), $"ProgressBar {pbRect} overlapped CheckBox {chkRect}");
+                    Assert.False(pbRect.IntersectsWith(pauseRect), $"ProgressBar {pbRect} overlapped PauseBtn {pauseRect}");
+                    Assert.True(pbRect.Right <= chkRect.Left, $"ProgressBar Right={pbRect.Right} > CheckBox Left={chkRect.Left}");
 
-                Assert.True(mon.PushLiveJson("{\"t\":0.0,\"t_end\":5.0,\"pct\":0.0,\"done\":false,\"signals\":{\"s1\":0.0,\"s2\":25.0,\"s3\":1.0,\"s4\":50.0}}", refreshUi: false));
-                Assert.True(mon.PushLiveJson("{\"t\":5.0,\"t_end\":5.0,\"pct\":100.0,\"done\":false,\"signals\":{\"s1\":0.8,\"s2\":180.0,\"s3\":0.4,\"s4\":75.0}}", refreshUi: false));
-                var outPng = System.IO.Path.Combine(tmpDir, "exported.png");
-                Assert.True(mon.SaveWaveformPng(outPng, 1800, 720));
-                Assert.True(new System.IO.FileInfo(outPng).Length > 1000);
-            }
-            finally
-            {
-                try { System.IO.Directory.Delete(tmpDir, true); } catch { }
-            }
+                    Assert.True(mon.PushLiveJson("{\"t\":0.0,\"t_end\":5.0,\"pct\":0.0,\"done\":false,\"signals\":{\"s1\":0.0,\"s2\":25.0,\"s3\":1.0,\"s4\":50.0}}", refreshUi: false));
+                    Assert.True(mon.PushLiveJson("{\"t\":5.0,\"t_end\":5.0,\"pct\":100.0,\"done\":false,\"signals\":{\"s1\":0.8,\"s2\":180.0,\"s3\":0.4,\"s4\":75.0}}", refreshUi: false));
+                    var outPng = System.IO.Path.Combine(tmpDir, "exported.png");
+                    Assert.True(mon.SaveWaveformPng(outPng, 1800, 720));
+                    Assert.True(new System.IO.FileInfo(outPng).Length > 1000);
+                }
+                finally
+                {
+                    try { System.IO.Directory.Delete(tmpDir, true); } catch { }
+                }
+            });
         }
 
         [Fact]
         public void LivePlotMonitorForm_PauseResumeRestartAndCloseAfterStopBehaveCleanly()
         {
-            using var mon = new LivePlotMonitorForm("ctrl_test");
-            mon.CreateControl();
-            mon.Show();
-            Application.DoEvents();
+            StaTestRunner.Run(() =>
+            {
+                using var mon = new LivePlotMonitorForm("ctrl_test");
+                mon.CreateControl();
+                mon.Show();
+                Application.DoEvents();
 
-            int pauseCount = 0, resumeCount = 0, stopCount = 0, restartCount = 0;
-            mon.PauseRequested += () => pauseCount++;
-            mon.ResumeRequested += () => resumeCount++;
-            mon.StopRequested += () => stopCount++;
-            mon.RestartRequested += () => restartCount++;
+                int pauseCount = 0, resumeCount = 0, stopCount = 0, restartCount = 0;
+                mon.PauseRequested += () => pauseCount++;
+                mon.ResumeRequested += () => resumeCount++;
+                mon.StopRequested += () => stopCount++;
+                mon.RestartRequested += () => restartCount++;
 
-            var pauseBtn = mon.Controls.Find("btnLivePauseResume", true).First() as Button;
-            var stopBtn = mon.Controls.Find("btnLiveStopEarly", true).First() as Button;
-            var restartBtn = mon.Controls.Find("btnLiveRestart", true).First() as Button;
+                var pauseBtn = mon.Controls.Find("btnLivePauseResume", true).First() as Button;
+                var stopBtn = mon.Controls.Find("btnLiveStopEarly", true).First() as Button;
+                var restartBtn = mon.Controls.Find("btnLiveRestart", true).First() as Button;
 
-            Assert.False(restartBtn.Enabled);
-            pauseBtn.PerformClick();
-            Assert.Equal(1, pauseCount);
-            pauseBtn.PerformClick();
-            Assert.Equal(1, resumeCount);
+                Assert.False(restartBtn.Enabled);
+                pauseBtn.PerformClick();
+                Assert.Equal(1, pauseCount);
+                pauseBtn.PerformClick();
+                Assert.Equal(1, resumeCount);
 
-            stopBtn.PerformClick();
-            Assert.Equal(1, stopCount);
+                stopBtn.PerformClick();
+                Assert.Equal(1, stopCount);
 
-            mon.MarkCompleted(false, 0);
-            Application.DoEvents();
-            Assert.True(restartBtn.Enabled);
-            restartBtn.PerformClick();
-            Assert.Equal(1, restartCount);
+                mon.MarkCompleted(false, 0);
+                Application.DoEvents();
+                Assert.True(restartBtn.Enabled);
+                restartBtn.PerformClick();
+                Assert.Equal(1, restartCount);
 
-            // Closing after stop must dispose cleanly without throwing on subsequent late updates
-            mon.Close();
-            Application.DoEvents();
-            Assert.True(mon.IsDisposed);
-            Assert.False(mon.PushLiveJson("{\"t\":1.0,\"t_end\":5.0,\"pct\":20.0,\"signals\":{}}", refreshUi: true));
+                // Closing after stop must dispose cleanly without throwing on subsequent late updates
+                mon.Close();
+                Application.DoEvents();
+                Assert.True(mon.IsDisposed);
+                Assert.False(mon.PushLiveJson("{\"t\":1.0,\"t_end\":5.0,\"pct\":20.0,\"signals\":{}}", refreshUi: true));
+            });
         }
 
         [Fact]
@@ -249,7 +255,7 @@ namespace PowerSimBuilder.Tests
                 };
 
                 Assert.True(exec.Run(pyPath));
-                Assert.True(firstPacket.Wait(15000));
+                Assert.True(firstPacket.Wait(15000), $"No live packet received (isRunning={exec.IsRunning}, exit={exec.LastExitCode}): {exec.LastOutput}");
                 Assert.True(exec.IsRunning);
 
                 exec.PauseCurrentProcess();
