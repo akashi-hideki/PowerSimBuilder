@@ -235,7 +235,7 @@ namespace PowerSimBuilder
             SetDoubleBuffered(componentPalette1);
 
             // コントロールの置換
-            ReplaceControl(canvasPanel, designCanvas1);
+            InitializeTabbedCanvasHost(canvasPanel, designCanvas1);
             ReplaceControl(palettePanel, componentPalette1);
 
             // パレット下端にボタン（追加/編集/削除）用の余白を確保
@@ -243,6 +243,7 @@ namespace PowerSimBuilder
             componentPalette1.Padding = new Padding(0, 0, 0, 40);
 
             InitializeRuntimeComponents();
+            RegisterRootTabSession();
             CheckPythonAtStartup();
 
             // 境界線の設定
@@ -329,18 +330,12 @@ namespace PowerSimBuilder
 
             _canvasManager = new CanvasManager(designCanvas1, componentPalette1);
             SubscribeToEvents();
-            componentPalette1.EditSubsystemRequested += (_, subName) => OpenSubsystemForEditing(subName);
+            componentPalette1.EditSubsystemRequested += (_, subName) => OpenSubsystemTab(subName, null, _activeTab);
             componentPalette1.ReregisterSubsystemRequested += (_, subName) => ReregisterSubsystem(subName);
             componentPalette1.VersionHistoryRequested += (_, subName) => ShowSubsystemVersionHistory(subName);
             componentPalette1.ExportPackageRequested += (_, subName) => ExportSubsystemPackage(subName);
-            designCanvas1.OpenSubsystemRequested += (_, subName) => OpenSubsystemForEditing(subName);
             this.Shown += OnPsblogImportTestShown;
             EnsureSubsystemMenu();
-
-            // デザイナーファイルから移動した設定
-            designCanvas1.ConnectionRenderer = new BezierConnectionRenderer();
-            designCanvas1.ConnectionSelected += DesignCanvas_ConnectionSelected;
-            designCanvas1.PlotSignalToggleRequested += (_, args) => ToggleCanvasPlotSignal(args);
         }
         /// <summary>
         /// イベントハンドラを初期化
@@ -353,6 +348,11 @@ namespace PowerSimBuilder
             if (keyData == (Keys.Control | Keys.N))
             {
                 newProjectButton_Click(this, EventArgs.Empty);
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.W) && _activeTab != null && !_activeTab.IsRoot)
+            {
+                CloseSubsystemTab(_activeTab);
                 return true;
             }
             if (keyData == (Keys.Control | Keys.Shift | Keys.D))
@@ -463,7 +463,10 @@ namespace PowerSimBuilder
         /// </summary>
         private void newProjectButton_Click(object? sender, EventArgs e)
         {
-            if (_canvasManager.IsModified)
+            bool anyModified = _tabs.Count > 0
+                ? _tabs.Any(t => t.Manager != null && t.Manager.IsModified)
+                : _canvasManager.IsModified;
+            if (anyModified)
             {
                 var result = MessageBox.Show(this,
                     I18n.T("MainForm.MsgConfirmNewProject"),
@@ -472,12 +475,15 @@ namespace PowerSimBuilder
                 if (result != DialogResult.Yes) return;
             }
 
+            CloseAllSubsystemTabs(forceDiscard: true);
             _currentProjectPath = "";
             _projectWorkspace = ProjectSimulationWorkspace.CreateDraft();
             _lastExternalGeneratedDir = "";
             _currentTEnd = 5.0;
             _canvasManager.Clear();  // clears _components, _connections, Canvas, IsModified=false
             _editingSubsystemName = "";
+            SaveCurrentActiveTabState();
+            RefreshTabTitle(_rootTab);
             UpdateEditingTitle("");
             UpdateSaveStatus();
         }
@@ -724,10 +730,7 @@ namespace PowerSimBuilder
         /// </summary>
         private void SubscribeToEvents()
         {
-            _canvasManager.CanvasModified += CanvasManager_CanvasModified;
-            _canvasManager.SelectionChanged += CanvasManager_SelectionChanged;
             componentPalette1.ComponentSelected += ComponentPalette_ComponentSelected;
-
         }
 
         /// <summary>
@@ -790,9 +793,10 @@ namespace PowerSimBuilder
                 return;
             }
 
-            // キャンバスで使用中のコンポーネントがあるかチェック
-            bool isUsedInCanvas = _canvasManager.GetAllComponents()
-                .Any(c => c.Descriptor == componentPalette1.SelectedComponent);
+            // キャンバスで使用中のコンポーネントがあるかチェック（開いている全タブを対象）
+            bool isUsedInCanvas = _tabs.Count > 0
+                ? _tabs.Any(t => t.Manager != null && t.Manager.GetAllComponents().Any(c => c.Descriptor == componentPalette1.SelectedComponent))
+                : _canvasManager.GetAllComponents().Any(c => c.Descriptor == componentPalette1.SelectedComponent);
 
             if (isUsedInCanvas)
             {
@@ -827,9 +831,10 @@ namespace PowerSimBuilder
                 return;
             }
 
-            // キャンバスで使用中のコンポーネントがあるかチェック
-            bool isUsedInCanvas = _canvasManager.GetAllComponents()
-                .Any(c => c.Descriptor == componentPalette1.SelectedComponent);
+            // キャンバスで使用中のコンポーネントがあるかチェック（開いている全タブを対象）
+            bool isUsedInCanvas = _tabs.Count > 0
+                ? _tabs.Any(t => t.Manager != null && t.Manager.GetAllComponents().Any(c => c.Descriptor == componentPalette1.SelectedComponent))
+                : _canvasManager.GetAllComponents().Any(c => c.Descriptor == componentPalette1.SelectedComponent);
 
             if (isUsedInCanvas)
             {
@@ -862,6 +867,12 @@ namespace PowerSimBuilder
         /// </summary>
         private void saveButton_Click(object sender, EventArgs e)
         {
+            if (_activeTab != null && !_activeTab.IsRoot)
+            {
+                ApplySubsystemTab(_activeTab, showSuccessToast: true);
+                return;
+            }
+
             // Ensure MainForm is active before opening modal dialog.
             this.BringToFront();
             this.Activate();
@@ -1196,45 +1207,14 @@ namespace PowerSimBuilder
 
         private void OpenSubsystemForEditing(string subsystemName)
         {
-            if (string.IsNullOrWhiteSpace(subsystemName)) return;
-
-            if (_canvasManager.IsModified)
-            {
-                var confirm = MessageBox.Show(this,
-                    I18n.T("MainForm.MsgConfirmNewProject"),
-                    I18n.T("Common.MsgTitleConfirm"),
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (confirm != DialogResult.Yes) return;
-            }
-
-            var cwd = Directory.GetCurrentDirectory();
-            var subDir = Path.Combine(cwd, "user_components", subsystemName);
-            var srcProj = Path.Combine(subDir, "source_project.psbproj");
-            if (!File.Exists(srcProj))
-            {
-                MessageBox.Show(this,
-                    $"Editable source_project.psbproj was not found for '{subsystemName}'.\n" +
-                    "Re-register this subsystem once to enable internal editing.",
-                    I18n.T("Common.MsgTitleInfo"),
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            Test_LoadProjectFromPath(srcProj);
-            _canvasManager.IsModified = false;
-            UpdateSaveStatus();
-            _editingSubsystemName = subsystemName;
-            UpdateEditingTitle(subsystemName);
+            OpenSubsystemTab(subsystemName, null, _activeTab);
         }
 
         private void ReregisterSubsystem(string subsystemName)
         {
+            OpenSubsystemTab(subsystemName, null, _activeTab);
             if (!string.Equals(_editingSubsystemName, subsystemName, StringComparison.Ordinal))
-            {
-                OpenSubsystemForEditing(subsystemName);
-                if (!string.Equals(_editingSubsystemName, subsystemName, StringComparison.Ordinal))
-                    return;
-            }
+                return;
             RegisterOrReregisterSubsystem(subsystemName);
         }
 
@@ -1584,6 +1564,24 @@ namespace PowerSimBuilder
                     changelog: dlg.Changelog);
 
                 bool updatedPalette = RefreshSubsystemInPalette(cwd, dlg.SubsystemName);
+                var refreshedDesc = componentPalette1?.AvailableComponents
+                    .FirstOrDefault(d => string.Equals(d.Name, dlg.SubsystemName, StringComparison.Ordinal));
+                if (refreshedDesc != null)
+                {
+                    SyncSubsystemDescriptorAcrossTabs(refreshedDesc);
+                }
+                if (_activeTab != null && !_activeTab.IsRoot &&
+                    string.Equals(_activeTab.SubsystemName, dlg.SubsystemName, StringComparison.Ordinal))
+                {
+                    _activeTab.SubsystemDir = outDir;
+                    _activeTab.ProjectPath = Path.Combine(outDir, "source_project.psbproj");
+                    _activeTab.OpenedFromReconstruction = false;
+                    _activeTab.Manager.IsModified = false;
+                    _currentProjectPath = _activeTab.ProjectPath;
+                    UpdateSaveStatus();
+                    UpdateSubsystemBannerText(_activeTab);
+                    RefreshTabTitle(_activeTab);
+                }
                 string note = updatedPalette
                     ? T("Dialog.RegisterSubsystem.PaletteUpdated", "パレットに追加しました。")
                     : T("Dialog.RegisterSubsystem.PaletteDeferred", "エクスポート成功。パレット反映は次回起動時になります。");
@@ -1617,15 +1615,24 @@ namespace PowerSimBuilder
 
         private void WriteProjectToPath(string filePath)
         {
-            var model = _canvasManager.SaveModel();
+            WriteSessionProjectToPath(_activeTab, filePath);
+        }
+
+        private void WriteSessionProjectToPath(CanvasTabSession session, string filePath)
+        {
+            var manager = session?.Manager ?? _canvasManager;
+            var ws = session?.Workspace ?? ActiveWorkspace;
+            double tEnd = session != null && session.CurrentTEnd > 0 ? session.CurrentTEnd : _currentTEnd;
+            string extGenDir = session != null ? session.LastExternalGeneratedDir : _lastExternalGeneratedDir;
+
+            var model = manager.SaveModel();
             var projectName = Path.GetFileNameWithoutExtension(filePath);
 
             if (filePath.EndsWith(ProjectArchive.Extension, StringComparison.OrdinalIgnoreCase))
             {
                 var v2 = model.FromCanvasModel(projectName);
-                v2.Metadata.TEnd = _currentTEnd;
+                v2.Metadata.TEnd = tEnd;
 
-                var ws = ActiveWorkspace;
                 string genDir = Path.Combine(Directory.GetCurrentDirectory(), "generated");
                 if (File.Exists(ws.MainScriptPath) || Directory.Exists(ws.GeneratedDir))
                 {
@@ -1636,11 +1643,11 @@ namespace PowerSimBuilder
                         genDir = ws.GeneratedDir;
                     }
                 }
-                if (!string.IsNullOrEmpty(_lastExternalGeneratedDir) &&
-                    File.Exists(Path.Combine(_lastExternalGeneratedDir, "demo_main.py")) &&
+                if (!string.IsNullOrEmpty(extGenDir) &&
+                    File.Exists(Path.Combine(extGenDir, "demo_main.py")) &&
                     !File.Exists(ws.MainScriptPath))
                 {
-                    genDir = _lastExternalGeneratedDir;
+                    genDir = extGenDir;
                 }
 
                 var archiveOptions = new ProjectArchive.ArchiveOptions
@@ -1678,7 +1685,9 @@ namespace PowerSimBuilder
         private void SaveProjectToPath(string filePath)
         {
             var prevWs = ActiveWorkspace;
-            var targetWs = ProjectSimulationWorkspace.ForProjectFile(filePath);
+            var targetWs = (_activeTab != null && !_activeTab.IsRoot)
+                ? ProjectSimulationWorkspace.ForSubsystem(_activeTab.SubsystemName, filePath)
+                : ProjectSimulationWorkspace.ForProjectFile(filePath);
             targetWs.MigrateFrom(prevWs, overwriteExisting: false);
             _projectWorkspace = targetWs;
             _currentProjectPath = Path.GetFullPath(filePath);
@@ -1695,8 +1704,10 @@ namespace PowerSimBuilder
             }
             _projectWorkspace.LocalizeProjectDependencies(_canvasManager);
 
+            SaveCurrentActiveTabState();
             WriteProjectToPath(filePath);
             _canvasManager.IsModified = false;
+            RefreshTabTitle(_activeTab);
             UpdateSaveStatus();
         }
 
@@ -1774,6 +1785,7 @@ namespace PowerSimBuilder
                     ? workspaceProjectsLoad
                     : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (!CloseAllSubsystemTabs(forceDiscard: false)) return;
                 Test_LoadProjectFromPath(dialog.FileName);
 
                 // v1.8.0 Round 3: notify user of missing external FMUs
@@ -1827,15 +1839,49 @@ namespace PowerSimBuilder
 
         internal void Test_LoadProjectFromPath(string path)
         {
+            CloseAllSubsystemTabs(forceDiscard: true);
+            if (_rootTab != null)
+            {
+                SwitchToTab(_rootTab);
+                LoadProjectIntoSession(_rootTab, path);
+            }
+            else
+            {
+                LoadProjectIntoSession(null, path);
+            }
+        }
+
+        private void LoadProjectIntoSession(CanvasTabSession session, string path)
+        {
             try
             {
+                bool isRoot = session == null || session.IsRoot;
+                var manager = session?.Manager ?? _canvasManager;
+                var canvas = session?.Canvas ?? designCanvas1;
+
                 Test_Log("Test_LoadProjectFromPath START: " + path);
-                _currentProjectPath = Path.GetFullPath(path);
-                _projectWorkspace = ProjectSimulationWorkspace.ForProjectFile(path);
-                _projectWorkspace.EnsureDirectories();
-                _lastExternalGeneratedDir = "";
+                var fullPath = Path.GetFullPath(path);
+                var ws = isRoot
+                    ? ProjectSimulationWorkspace.ForProjectFile(path)
+                    : ProjectSimulationWorkspace.ForSubsystem(session.SubsystemName, path);
+                ws.EnsureDirectories();
+
+                if (session != null)
+                {
+                    session.ProjectPath = fullPath;
+                    session.Workspace = ws;
+                    session.LastExternalGeneratedDir = "";
+                }
+                if (session == null || ReferenceEquals(_activeTab, session))
+                {
+                    _currentProjectPath = fullPath;
+                    _projectWorkspace = ws;
+                    _lastExternalGeneratedDir = "";
+                }
 
                 CanvasModel model;
+                double loadedTEnd = session?.CurrentTEnd ?? _currentTEnd;
+                var missingExternalFmus = new List<ExternalFmu>();
                 if (path.EndsWith(ProjectArchive.Extension, StringComparison.OrdinalIgnoreCase))
                 {
                     // If this .psbproj predates run_manifest.json, clear any stale local manifest
@@ -1844,9 +1890,9 @@ namespace PowerSimBuilder
                     {
                         using var probeZip = System.IO.Compression.ZipFile.OpenRead(path);
                         if (probeZip.GetEntry("generated/run_manifest.json") == null &&
-                            File.Exists(_projectWorkspace.ManifestPath))
+                            File.Exists(ws.ManifestPath))
                         {
-                            File.Delete(_projectWorkspace.ManifestPath);
+                            File.Delete(ws.ManifestPath);
                         }
                     }
                     catch { }
@@ -1855,17 +1901,16 @@ namespace PowerSimBuilder
                     var (v2, extractDir, manifest) = ProjectArchive.LoadWithManifest(
                         path,
                         extractArtifacts: true,
-                        extractTarget: _projectWorkspace.RootDir);
+                        extractTarget: ws.RootDir);
                     Test_Log($"ProjectArchive.LoadWithManifest OK: {v2.Components.Count} components, extract={extractDir}");
-                    _currentTEnd = v2.Metadata.TEnd;
+                    loadedTEnd = v2.Metadata.TEnd;
                     model = v2.ToCanvasModel();
                     Test_Log($"ToCanvasModel OK: Components={model.Components.Count}, Connections={model.Connections.Count}");
 
                     // v1.8.0 Round 3: check external FMUs
-                    Test_LastMissingExternalFmus =
-                        ProjectArchive.CheckExternalFmus(manifest, extractDir);
-                    Test_Log($"Missing external FMUs: {Test_LastMissingExternalFmus.Count}");
-                    foreach (var ext in Test_LastMissingExternalFmus)
+                    missingExternalFmus = ProjectArchive.CheckExternalFmus(manifest, extractDir);
+                    Test_Log($"Missing external FMUs: {missingExternalFmus.Count}");
+                    foreach (var ext in missingExternalFmus)
                         Test_Log($"  - {ext.RelativePath} ({ext.Reason}, license={ext.LicenseId})");
                 }
                 else
@@ -1884,16 +1929,35 @@ namespace PowerSimBuilder
                     Test_Log("Deserialize OK: Components=" + (model?.Components?.Count ?? -1));
                 }
 
-                _canvasManager.LoadModel(model);
+                if (session != null)
+                {
+                    session.CurrentTEnd = loadedTEnd;
+                    session.LastMissingExternalFmus = missingExternalFmus;
+                }
+                if (session == null || ReferenceEquals(_activeTab, session))
+                {
+                    _currentTEnd = loadedTEnd;
+                    Test_LastMissingExternalFmus = missingExternalFmus;
+                }
+
+                manager.LoadModel(model);
                 Test_Log("LoadModel OK");
 
-                RepairGeneratedPaths(_canvasManager, _projectWorkspace);
-                _projectWorkspace.LocalizeProjectDependencies(_canvasManager);
+                RepairGeneratedPaths(manager, ws);
+                ws.LocalizeProjectDependencies(manager);
                 if (!Test_DisableArrangeOnLoad)
-                    designCanvas1.ArrangeComponents();
-                UpdateSaveStatus();
-                UpdateUndoRedoButtons();
-                UpdateDeleteButton();
+                    canvas.ArrangeComponents();
+                manager.IsModified = false;
+
+                if (session != null)
+                    RefreshTabTitle(session);
+                if (session == null || ReferenceEquals(_activeTab, session))
+                {
+                    UpdateSaveStatus();
+                    UpdateUndoRedoButtons();
+                    UpdateDeleteButton();
+                    RefreshCanvasPlotBadges();
+                }
                 Test_Log("Test_LoadProjectFromPath COMPLETE");
             }
             catch (Exception ex)
@@ -1907,8 +1971,13 @@ namespace PowerSimBuilder
             }
         }
 
-        private static bool Test_IsTestMode()
+        internal bool Test_SuppressModalDialogs { get; set; }
+
+        private bool Test_IsTestMode()
         {
+            if (Test_SuppressModalDialogs) return true;
+            if (string.Equals(Environment.GetEnvironmentVariable("PSB_E2E_TEST"), "1", StringComparison.Ordinal))
+                return true;
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
             {
@@ -2745,27 +2814,42 @@ namespace PowerSimBuilder
         private void OpenSimulationInEditor(string filePath, ProjectSimulationWorkspace ws, double initialTEnd)
         {
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+            var targetSession = _activeTab;
+            var targetManager = targetSession?.Manager ?? _canvasManager;
             // Non-modal editor: MainForm stays interactive (Save always clickable).
             var editorForm = new PythonEditorForm(filePath, true, initialTEnd: initialTEnd);
             editorForm.ProjectDir = ws.RootDir;
             editorForm.Workspace = ws;
-            editorForm.CanvasManager = _canvasManager;
+            editorForm.CanvasManager = targetManager;
             editorForm.PlotSignalsUpdated += signals =>
             {
-                _canvasManager.PlotSignals = signals;
-                _canvasManager.IsModified = true;
-                UpdateSaveStatus();
-                RefreshCanvasPlotBadges();
+                targetManager.PlotSignals = signals;
+                targetManager.IsModified = true;
+                if (targetSession != null) RefreshTabTitle(targetSession);
+                if (targetSession == null || ReferenceEquals(_activeTab, targetSession))
+                {
+                    UpdateSaveStatus();
+                    RefreshCanvasPlotBadges();
+                }
             };
             editorForm.PlotSettingsUpdated += settings =>
             {
-                _canvasManager.PlotSettings = settings;
-                _canvasManager.IsModified = true;
-                UpdateSaveStatus();
-                RefreshCanvasPlotBadges();
+                targetManager.PlotSettings = settings;
+                targetManager.IsModified = true;
+                if (targetSession != null) RefreshTabTitle(targetSession);
+                if (targetSession == null || ReferenceEquals(_activeTab, targetSession))
+                {
+                    UpdateSaveStatus();
+                    RefreshCanvasPlotBadges();
+                }
             };
             editorForm.SuggestedInitialDirectory = ws.GeneratedDir;
-            editorForm.SimTimeChanged += (s, v) => _currentTEnd = v;
+            editorForm.SimTimeChanged += (s, v) =>
+            {
+                if (targetSession != null) targetSession.CurrentTEnd = v;
+                if (targetSession == null || ReferenceEquals(_activeTab, targetSession))
+                    _currentTEnd = v;
+            };
             editorForm.Executor = new PythonExecutor
             {
                 SilentMode = true,

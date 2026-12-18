@@ -119,6 +119,19 @@ namespace PowerSimBuilder
             return new ProjectSimulationWorkspace(targetRoot, full, projName);
         }
 
+        public static ProjectSimulationWorkspace ForSubsystem(
+            string subsystemName,
+            string projectFilePath = "",
+            string workspaceRoot = null)
+        {
+            var safe = string.IsNullOrWhiteSpace(subsystemName)
+                ? "Subsystem"
+                : SanitizeFolderName(subsystemName);
+            var rootBase = string.IsNullOrWhiteSpace(workspaceRoot) ? AppSettings.WorkspaceRoot : workspaceRoot;
+            var targetRoot = Path.Combine(rootBase, "projects", "_subsystems", safe);
+            return new ProjectSimulationWorkspace(targetRoot, projectFilePath ?? "", safe);
+        }
+
         public void EnsureDirectories()
         {
             Directory.CreateDirectory(RootDir);

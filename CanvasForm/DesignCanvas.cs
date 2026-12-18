@@ -50,6 +50,7 @@ namespace PowerSimBuilder
 
         public event EventHandler<ComponentEventArgs> ComponentAdded;
         public event EventHandler<string> OpenSubsystemRequested;
+        public event EventHandler<ComponentControl> OpenSubsystemComponentRequested;
 
         public event EventHandler<ComponentEventArgs> ComponentRemoved;
 
@@ -801,7 +802,12 @@ namespace PowerSimBuilder
 
             }
 
-
+            if (string.Equals(component.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenSubsystemComponentRequested?.Invoke(this, component);
+                OpenSubsystemRequested?.Invoke(this, component.Descriptor.Name);
+                return;
+            }
 
             // Delegate to the existing Edit Python handler.
 
@@ -2899,7 +2905,7 @@ private void ClearCanvas()
 
         /// </summary>
 
-        private void UpdateAllConnectionVisuals()
+        internal void UpdateAllConnectionVisuals()
 
         {
 
@@ -3541,6 +3547,7 @@ private void ClearCanvas()
                 if (SelectedComponent?.Descriptor != null &&
                     string.Equals(SelectedComponent.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
                 {
+                    OpenSubsystemComponentRequested?.Invoke(this, SelectedComponent);
                     OpenSubsystemRequested?.Invoke(this, SelectedComponent.Descriptor.Name);
                 }
             };
@@ -3734,6 +3741,28 @@ private void ClearCanvas()
                 }
             }
 
+        }
+
+        internal void RemoveInvalidConnectionsForComponent(ComponentControl component)
+        {
+            if (component?.Descriptor == null) return;
+            var validInputs = new HashSet<string>(
+                component.Descriptor.InputPorts ?? Array.Empty<string>(),
+                StringComparer.Ordinal);
+            var validOutputs = new HashSet<string>(
+                component.Descriptor.OutputPorts ?? Array.Empty<string>(),
+                StringComparer.Ordinal);
+
+            var invalid = Connections.Where(c =>
+                (ReferenceEquals(c.StartComponent, component) && !validOutputs.Contains(c.StartPort ?? "")) ||
+                (ReferenceEquals(c.EndComponent, component) && !validInputs.Contains(c.EndPort ?? ""))).ToList();
+
+            foreach (var conn in invalid)
+            {
+                RemoveConnection(conn);
+            }
+            UpdateAllConnectionVisuals();
+            Invalidate();
         }
 
         public void SetActivePlotBadges(List<CanvasPlotBadgeInfo> badges)

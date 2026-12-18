@@ -601,5 +601,14 @@
   "PlotSignals.YLabel": "Y Label:",
   "PlotSignals.MaximizedLabel": "Start Maximized",
   "DesignCanvas.MenuPlotSignal": "Plot Signal: {0}",
-  "DesignCanvas.MenuPlotSignals": "Plot Signals"
+  "DesignCanvas.MenuPlotSignals": "Plot Signals",
+  "SubsystemTab.RootTitle": "Main Project",
+  "SubsystemTab.BannerTitle": "Subsystem: {0}{1}  (v{2}) — Edit blocks/wires or Create Simulation directly",
+  "SubsystemTab.BannerReconstructed": "Subsystem: {0}{1} (reconstructed from demo_main.py — Save & Update to enable full source_project)",
+  "SubsystemTab.BtnApply": "Save & Update Subsystem",
+  "SubsystemTab.BtnClose": "Close Tab",
+  "SubsystemTab.MenuCloseTab": "Close Subsystem Tab",
+  "SubsystemTab.MenuCloseAllSubsystems": "Close All Subsystem Tabs",
+  "SubsystemTab.MsgUnsavedClose": "Subsystem '{0}' has unsaved changes.\n\nYes: Save & Update Subsystem before closing\nNo: Discard changes\nCancel: Stay on tab",
+  "SubsystemTab.MsgUpdatedSuccess": "Updated subsystem '{0}' (v{1}), refreshed palette, and synced {2} instance(s) across open tabs."
 }

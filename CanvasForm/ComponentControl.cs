@@ -38,7 +38,44 @@ namespace PowerSimBuilder
         /// コンポーネント記述子
         /// 注意点: タイプ、パラメータ、ポート情報を含む
         /// </summary>
-        public ComponentDescriptor Descriptor { get; }
+        public ComponentDescriptor Descriptor { get; private set; }
+
+        /// <summary>
+        /// Replaces this component's descriptor after an internal subsystem edit
+        /// while keeping compatible parameter overrides and recalculating size.
+        /// </summary>
+        internal void ApplyUpdatedDescriptor(ComponentDescriptor updated)
+        {
+            if (updated == null) return;
+            Descriptor = updated;
+
+            var validNames = new HashSet<string>(StringComparer.Ordinal);
+            if (updated.Parameters != null)
+            {
+                foreach (var p in updated.Parameters)
+                {
+                    validNames.Add(p.Name);
+                    if (!Parameters.ContainsKey(p.Name))
+                    {
+                        Parameters[p.Name] = p.DefaultValue;
+                    }
+                }
+            }
+
+            var obsolete = new List<string>();
+            foreach (var key in Parameters.Keys)
+            {
+                if (!validNames.Contains(key))
+                    obsolete.Add(key);
+            }
+            foreach (var key in obsolete)
+            {
+                Parameters.Remove(key);
+            }
+
+            CalculateOptimalSize();
+            Invalidate();
+        }
 
         /// <summary>
         /// パラメータ辞書
@@ -463,6 +500,17 @@ namespace PowerSimBuilder
             using (var font = new Font("Arial", 8))
             {
                 e.Graphics.DrawString(InstanceName, font, Brushes.Black, 10, 10);
+            }
+
+            if (string.Equals(Descriptor?.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var subFont = new Font("Arial", 7f, FontStyle.Bold))
+                using (var subBrush = new SolidBrush(Color.FromArgb(30, 95, 165)))
+                {
+                    var badgeText = "[Sub]";
+                    var sz = e.Graphics.MeasureString(badgeText, subFont);
+                    e.Graphics.DrawString(badgeText, subFont, subBrush, Width - sz.Width - 6, 8);
+                }
             }
 
             // 選択状態を描画

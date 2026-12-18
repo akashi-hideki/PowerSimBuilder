@@ -601,5 +601,14 @@
   "PlotSignals.YLabel": "Y 轴:",
   "PlotSignals.MaximizedLabel": "最大化窗口",
   "DesignCanvas.MenuPlotSignal": "绘制信号: {0}",
-  "DesignCanvas.MenuPlotSignals": "绘制信号"
+  "DesignCanvas.MenuPlotSignals": "绘制信号",
+  "SubsystemTab.RootTitle": "主工程",
+  "SubsystemTab.BannerTitle": "子系统: {0}{1}  (v{2}) — 可直接编辑内部模块/连线或运行仿真",
+  "SubsystemTab.BannerReconstructed": "子系统: {0}{1}（由 demo_main.py 重建 — 点击“保存并更新子系统”即可保存完整内部工程）",
+  "SubsystemTab.BtnApply": "保存并更新子系统",
+  "SubsystemTab.BtnClose": "关闭标签页",
+  "SubsystemTab.MenuCloseTab": "关闭子系统标签页",
+  "SubsystemTab.MenuCloseAllSubsystems": "关闭所有子系统标签页",
+  "SubsystemTab.MsgUnsavedClose": "子系统“{0}”存在未保存的更改。\n\n是(Y)：关闭前保存并更新子系统\n否(N)：放弃更改并关闭\n取消(C)：保留当前标签页",
+  "SubsystemTab.MsgUpdatedSuccess": "已更新子系统“{0}”(v{1})，刷新组件面板，并同步到 {2} 个已打开画布实例。"
 }
