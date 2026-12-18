@@ -29,6 +29,79 @@ def parse_live_packet(line: str) -> dict[str, Any] | None:
         return None
 
 
+def _get_dict_ci(mapping: dict[str, Any], key: str) -> Any:
+    if key in mapping:
+        return mapping[key]
+    low = key.lower()
+    for k, v in mapping.items():
+        if str(k).lower() == low:
+            return v
+    return None
+
+
+def _resolve_component_obj(components: dict[str, Any], comp_path: str) -> Any:
+    """Resolve top-level (`pid`) or hierarchical subsystem path (`sub/pid`)."""
+    if not comp_path or not isinstance(components, dict):
+        return None
+    if "/" not in comp_path:
+        return _get_dict_ci(components, comp_path)
+    parts = [p for p in comp_path.split("/") if p]
+    if not parts:
+        return None
+    cur = _get_dict_ci(components, parts[0])
+    for part in parts[1:]:
+        if cur is None:
+            return None
+        if isinstance(cur, dict):
+            sub = cur.get("_sub")
+            cur = _get_dict_ci(sub, part) if isinstance(sub, dict) else _get_dict_ci(cur, part)
+            continue
+        target_low = part.lower()
+        found = None
+        for val in vars(cur).values():
+            cid = getattr(val, "id", None)
+            if cid is not None and str(cid).lower() == target_low:
+                found = val
+                break
+        cur = found
+    return cur
+
+
+def snapshot_component(comp: Any, depth: int = 0) -> dict[str, Any]:
+    """Snapshot component inputs/outputs/parameters plus nested subsystem children."""
+    entry: dict[str, Any] = {
+        "inputs": comp.inputs.copy(),
+        "outputs": comp.outputs.copy(),
+        "parameters": comp.parameters.copy(),
+    }
+    if depth < 4:
+        sub_map: dict[str, Any] = {}
+        try:
+            for val in vars(comp).values():
+                cid = getattr(val, "id", None)
+                if cid is not None and hasattr(val, "inputs") and hasattr(val, "outputs"):
+                    sub_map[str(cid).lower()] = snapshot_component(val, depth + 1)
+        except Exception:
+            pass
+        if sub_map:
+            entry["_sub"] = sub_map
+    return entry
+
+
+def lookup_logged_signal(
+    comp_logs: dict[str, Any],
+    comp_path: str,
+    port_name: str,
+    section_name: str = "outputs",
+) -> Any:
+    """Lookup a logged signal by top-level (`comp`) or hierarchical (`sub/child`) path."""
+    comp_data = _resolve_component_obj(comp_logs, comp_path)
+    if not isinstance(comp_data, dict):
+        return 0
+    port_map = comp_data.get(section_name, comp_data.get("outputs", {}))
+    return port_map.get(port_name, 0) if isinstance(port_map, dict) else 0
+
+
 def _is_truthy_env(name: str, default: bool) -> bool:
     raw = os.environ.get(name, "").strip().lower()
     if not raw:
@@ -137,7 +210,7 @@ class LivePlotSession:
             comp_id = sig.get("component", "")
             port = sig.get("port", "")
             section = str(sig.get("section", "outputs") or "outputs")
-            comp = components.get(comp_id)
+            comp = _resolve_component_obj(components, comp_id)
             raw_val: Any = 0.0
             if comp is not None:
                 port_map = getattr(comp, section, None)

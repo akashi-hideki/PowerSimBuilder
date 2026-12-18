@@ -624,6 +624,7 @@ def generate_subsystem_py(
     L = [
         f'"""{doc_desc}"""',
         "from __future__ import annotations",
+        "from typing import Any",
         "from python_runtime import Component, SimulationData",
         "",
     ]
@@ -663,10 +664,12 @@ def generate_subsystem_py(
         "        super().__init__(comp_id, comp_type)",
         "",
         "        # Boundary ports",
-        "        self.inputs = {}",
+        "        self.inputs = _BoundaryInputDict()",
     ]
     for m in in_maps:
         L.append(f"        self.inputs[{py_str(m.external)}] = 0.0")
+    if in_maps:
+        L.append("        self.inputs._written.clear()")
     L.append("        self.outputs = {}")
     for m in out_maps:
         L.append(f"        self.outputs[{py_str(m.external)}] = 0.0")
@@ -706,6 +709,12 @@ def generate_subsystem_py(
     for c in sub.components:
         st = comp_class_map.get(c.instance_name) or re.sub(r"[^a-zA-Z0-9_]", "", c.comp_type)
         L.append(f"        self._{v(c.instance_name)} = {st}({py_str(c.instance_name)})")
+    if sub.components:
+        L.append("        self._init_child_inputs = {")
+        for c in sub.components:
+            cv = v(c.instance_name)
+            L.append(f"            {py_str(cv)}: dict(self._{cv}.inputs),")
+        L.append("        }")
 
     by_comp: dict[str, list[ParameterBinding]] = {}
     for b in bindings:
@@ -737,11 +746,16 @@ def generate_subsystem_py(
                 f"self.parameters.get({py_str(b.ext_key)}, {py_literal(b.default)})"
             )
     if in_maps:
-        L.append("        # Feed boundary inputs")
+        L.append("        # Feed boundary inputs (preserve internal defaults when unwired)")
+        L.append('        _written_in = getattr(self.inputs, "_written", None)')
         for m in in_maps:
             inst, port = m.internal.split(".", 1)
             L.append(
-                f"        self._{v(inst)}.inputs[{py_str(port)}] = self.inputs[{py_str(m.external)}]"
+                f"        if (_written_in is None or {py_str(m.external)} in _written_in) "
+                f"and self.inputs.get({py_str(m.external)}) is not None:"
+            )
+            L.append(
+                f"            self._{v(inst)}.inputs[{py_str(port)}] = self.inputs[{py_str(m.external)}]"
             )
     if sub.connections:
         L.append("        # Propagate internal connections (previous step outputs)")
@@ -767,12 +781,35 @@ def generate_subsystem_py(
         "    def reset(self) -> None:",
         '        """Reset boundary I/O and internal components."""',
         "        for k in list(self.inputs.keys()):",
-        "            self.inputs[k] = 0.0",
+        "            dict.__setitem__(self.inputs, k, 0.0)",
+        '        if hasattr(self.inputs, "_written"):',
+        "            self.inputs._written.clear()",
         "        for k in list(self.outputs.keys()):",
         "            self.outputs[k] = 0.0",
     ]
     for c in sub.components:
-        L.append(f"        self._{v(c.instance_name)}.reset()")
+        cv = v(c.instance_name)
+        L.append(f"        self._{cv}.reset()")
+        L.append(f"        if hasattr(self, '_init_child_inputs') and {py_str(cv)} in self._init_child_inputs:")
+        L.append(f"            self._{cv}.inputs.clear()")
+        L.append(f"            self._{cv}.inputs.update(self._init_child_inputs[{py_str(cv)}])")
+    L += [
+        "",
+        "",
+        "class _BoundaryInputDict(dict):",
+        '    """Tracks external writes so unwired boundary inputs preserve internal defaults."""',
+        "",
+        "    def __init__(self) -> None:",
+        "        super().__init__()",
+        "        self._written: set[str] = set()",
+        "",
+        "    def __setitem__(self, key: str, value: Any) -> None:",
+        "        super().__setitem__(key, value)",
+        "        self._written.add(key)",
+        "",
+        "    def copy(self) -> dict[str, Any]:",
+        "        return dict(self)",
+    ]
     L.append("")
     return "\n".join(L)
 

@@ -219,11 +219,27 @@ namespace PowerSimBuilder
                 {
                     var subName = comp.Descriptor.Name;
                     var destSub = Path.Combine(UserComponentsDir, subName);
-                    if (!Directory.Exists(destSub))
+                    var srcSub = FindExistingSubdir(new[] { cwd, repoRoot }, Path.Combine("user_components", subName));
+                    if (!string.IsNullOrEmpty(srcSub))
                     {
-                        var srcSub = FindExistingSubdir(new[] { cwd, repoRoot }, Path.Combine("user_components", subName));
-                        if (!string.IsNullOrEmpty(srcSub))
-                            CopyDirectoryRecursive(srcSub, destSub, false);
+                        bool shouldCopy = !Directory.Exists(destSub);
+                        if (!shouldCopy)
+                        {
+                            var srcPy = Path.Combine(srcSub, "subsystem.py");
+                            var dstPy = Path.Combine(destSub, "subsystem.py");
+                            try
+                            {
+                                if (File.Exists(srcPy) && File.Exists(dstPy) &&
+                                    File.ReadAllText(srcPy).Contains("_BoundaryInputDict") &&
+                                    !File.ReadAllText(dstPy).Contains("_BoundaryInputDict"))
+                                {
+                                    shouldCopy = true;
+                                }
+                            }
+                            catch { }
+                        }
+                        if (shouldCopy)
+                            CopyDirectoryRecursive(srcSub, destSub, true);
                     }
                 }
 
@@ -246,6 +262,20 @@ namespace PowerSimBuilder
                     }
                 }
             }
+        }
+
+        public void RefreshLocalizedSubsystem(string subsystemName, string sourceSubsystemDir)
+        {
+            if (string.IsNullOrWhiteSpace(subsystemName) || string.IsNullOrWhiteSpace(sourceSubsystemDir))
+                return;
+            if (!Directory.Exists(sourceSubsystemDir))
+                return;
+
+            EnsureDirectories();
+            var destSub = Path.Combine(UserComponentsDir, subsystemName);
+            if (PathsEqual(sourceSubsystemDir, destSub))
+                return;
+            CopyDirectoryRecursive(sourceSubsystemDir, destSub, true);
         }
 
         public RunManifest LoadManifest()

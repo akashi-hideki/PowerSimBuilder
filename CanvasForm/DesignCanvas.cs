@@ -74,6 +74,7 @@ namespace PowerSimBuilder
         public event EventHandler<PlotSignalToggleEventArgs> PlotSignalToggleRequested;
 
         private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
+        private List<BoundaryPortBadgeInfo> _boundaryPortBadges = new List<BoundaryPortBadgeInfo>();
         private string _focusedPlotComp;
         private string _focusedPlotPort;
         private string _focusedPlotSection = "outputs";
@@ -3774,6 +3775,23 @@ private void ClearCanvas()
             Invalidate();
         }
 
+        public void SetBoundaryPortBadges(List<BoundaryPortBadgeInfo> badges)
+        {
+            _boundaryPortBadges = badges != null
+                ? badges.Where(b => b != null).ToList()
+                : new List<BoundaryPortBadgeInfo>();
+            foreach (Control ctrl in Controls)
+            {
+                if (!(ctrl is ComponentControl cc)) continue;
+                var name = cc.InstanceName ?? "";
+                var matching = _boundaryPortBadges
+                    .Where(b => string.Equals(b.Component, name, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                cc.SetBoundaryPortBadges(matching);
+            }
+            Invalidate();
+        }
+
         public void SetFocusedPlotSignal(string componentName, string portName, string section, Color highlightColor)
         {
             _focusedPlotComp = componentName ?? "";
@@ -3781,11 +3799,15 @@ private void ClearCanvas()
             _focusedPlotSection = string.IsNullOrEmpty(section) ? "outputs" : section.ToLowerInvariant();
             _focusedPlotColor = highlightColor.IsEmpty ? Color.Gold : highlightColor;
 
+            var topCompName = _focusedPlotComp.Contains('/')
+                ? _focusedPlotComp.Split('/')[0]
+                : _focusedPlotComp;
+
             ComponentControl targetComp = null;
             foreach (Control ctrl in Controls)
             {
                 if (ctrl is ComponentControl cc &&
-                    string.Equals(cc.InstanceName, _focusedPlotComp, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(cc.InstanceName, topCompName, StringComparison.OrdinalIgnoreCase))
                 {
                     targetComp = cc;
                     break;
@@ -3811,15 +3833,21 @@ private void ClearCanvas()
 
         private void PushPlotStateToComponents()
         {
+            var topFocusedComp = !string.IsNullOrEmpty(_focusedPlotComp) && _focusedPlotComp.Contains('/')
+                ? _focusedPlotComp.Split('/')[0]
+                : _focusedPlotComp;
+
             foreach (Control ctrl in Controls)
             {
                 if (!(ctrl is ComponentControl cc)) continue;
                 var name = cc.InstanceName ?? "";
+                var prefix = name + "/";
                 var matching = _activePlotBadges
-                    .Where(b => string.Equals(b.Component, name, StringComparison.OrdinalIgnoreCase))
+                    .Where(b => string.Equals(b.Component, name, StringComparison.OrdinalIgnoreCase) ||
+                                (!string.IsNullOrEmpty(b.Component) && b.Component.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
                     .ToList();
                 string focusKey = null;
-                if (!string.IsNullOrEmpty(_focusedPlotComp) &&
+                if (!string.IsNullOrEmpty(topFocusedComp) &&
                     !string.IsNullOrEmpty(_focusedPlotPort) &&
                     string.Equals(_focusedPlotComp, name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -3965,6 +3993,27 @@ private void ClearCanvas()
                 }
             }
 
+            if (_boundaryPortBadges != null && _boundaryPortBadges.Count > 0)
+            {
+                foreach (var b in _boundaryPortBadges)
+                {
+                    if (b == null || string.IsNullOrWhiteSpace(b.Component) || string.IsNullOrWhiteSpace(b.Port))
+                        continue;
+                    foreach (Control ctrl in Controls)
+                    {
+                        if (ctrl is ComponentControl cc &&
+                            string.Equals(cc.InstanceName, b.Component, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var pt = GetPortPoint(cc, b.Port, !b.IsInput);
+                            var tag = (b.IsInput ? "IN" : "OUT") + (string.IsNullOrEmpty(b.TestSummary) ? "" : " " + b.TestSummary);
+                            var anchor = new Point(b.IsInput ? cc.Left - 28 : cc.Right + 28, pt.Y + 5);
+                            DrawBoundaryPortPill(g, tag, b.IsInput, anchor);
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (_activePlotBadges != null)
             {
                 foreach (var badge in _activePlotBadges)
@@ -3991,20 +4040,45 @@ private void ClearCanvas()
 
             if (!string.IsNullOrEmpty(_focusedPlotComp) && !string.IsNullOrEmpty(_focusedPlotPort))
             {
+                bool isNestedFocus = _focusedPlotComp.Contains('/');
+                var topFocusedComp = isNestedFocus ? _focusedPlotComp.Split('/')[0] : _focusedPlotComp;
                 foreach (Control ctrl in Controls)
                 {
                     if (ctrl is ComponentControl cc &&
-                        string.Equals(cc.InstanceName, _focusedPlotComp, StringComparison.OrdinalIgnoreCase))
+                        string.Equals(cc.InstanceName, topFocusedComp, StringComparison.OrdinalIgnoreCase))
                     {
-                        var pt = GetPortPoint(cc, _focusedPlotPort, _focusedPlotSection != "inputs");
-                        using var ringPen = new Pen(Color.OrangeRed, 3f);
-                        g.DrawEllipse(ringPen, pt.X - 11, pt.Y - 11, 22, 22);
-                        using var outerPen = new Pen(Color.Gold, 2f);
-                        g.DrawEllipse(outerPen, pt.X - 15, pt.Y - 15, 30, 30);
+                        if (isNestedFocus)
+                        {
+                            using var subFocusPen = new Pen(Color.OrangeRed, 3f);
+                            g.DrawRectangle(subFocusPen, cc.Left - 4, cc.Top - 4, cc.Width + 8, cc.Height + 8);
+                        }
+                        else
+                        {
+                            var pt = GetPortPoint(cc, _focusedPlotPort, _focusedPlotSection != "inputs");
+                            using var ringPen = new Pen(Color.OrangeRed, 3f);
+                            g.DrawEllipse(ringPen, pt.X - 11, pt.Y - 11, 22, 22);
+                            using var outerPen = new Pen(Color.Gold, 2f);
+                            g.DrawEllipse(outerPen, pt.X - 15, pt.Y - 15, 30, 30);
+                        }
                         break;
                     }
                 }
             }
+        }
+
+        private static void DrawBoundaryPortPill(Graphics g, string text, bool isInput, Point center)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            using var font = new Font("Arial", 7.0F, FontStyle.Bold);
+            var sz = g.MeasureString(text, font);
+            int w = Math.Max(26, (int)Math.Ceiling(sz.Width) + 8);
+            int h = 14;
+            var rect = new Rectangle(center.X - w / 2, center.Y - h / 2, w, h);
+            using var bg = new SolidBrush(isInput ? Color.FromArgb(40, 145, 75) : Color.FromArgb(0, 125, 165));
+            using var border = new Pen(Color.FromArgb(180, Color.Black), 1f);
+            g.FillRectangle(bg, rect);
+            g.DrawRectangle(border, rect);
+            g.DrawString(text, font, Brushes.White, rect.X + 4, rect.Y + 1);
         }
 
         private static void DrawCanvasWireBadge(Graphics g, CanvasPlotBadgeInfo badge, Point center)

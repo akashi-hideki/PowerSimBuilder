@@ -13,7 +13,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from python_runtime import Component  # noqa: E402
-from python_runtime.live_plot import LivePlotSession, parse_live_packet  # noqa: E402
+from python_runtime.live_plot import LivePlotSession, _split_sizes, parse_live_packet  # noqa: E402
 
 
 class _DummyComp(Component):
@@ -440,3 +440,87 @@ def test_live_plot_supports_input_section_and_disabled_signals() -> None:
     c.outputs["z"] = 999.0
     vals = sess._sample_signals(0.5, {"c": c})
     assert vals == {"out_y": 12.25, "in_u": 42.5}
+
+
+def test_live_plot_resolves_nested_subsystem_child_signals() -> None:
+    from python_runtime.live_plot import lookup_logged_signal, snapshot_component
+
+    inner = _DummyComp("PID Controller")
+    inner.inputs = {"setpoint": 200.0}
+    inner.outputs = {"control": 0.75}
+
+    outer = _DummyComp("oven_sub")
+    outer.outputs = {"temp": 145.0}
+    outer._pid_controller = inner
+
+    cfg = {
+        "signals": [
+            {"name": "top_out", "component": "oven_sub", "port": "temp", "section": "outputs", "enabled": True},
+            {
+                "name": "inner_ctrl",
+                "component": "oven_sub/pid controller",
+                "port": "control",
+                "section": "outputs",
+                "enabled": True,
+            },
+            {
+                "name": "inner_sp",
+                "component": "oven_sub/pid controller",
+                "port": "setpoint",
+                "section": "inputs",
+                "enabled": True,
+            },
+        ]
+    }
+    sess = LivePlotSession(cfg, t_end=2.0, stream=False, live_mpl=False, interval_s=0.0)
+    vals = sess._sample_signals(0.5, {"oven_sub": outer})
+    assert vals == {"top_out": 145.0, "inner_ctrl": 0.75, "inner_sp": 200.0}
+
+    snap = {"oven_sub": snapshot_component(outer)}
+    assert lookup_logged_signal(snap, "oven_sub/pid controller", "control", "outputs") == 0.75
+    assert lookup_logged_signal(snap, "oven_sub/pid controller", "setpoint", "inputs") == 200.0
+
+
+def test_live_plot_four_mixed_subsystem_signals_stay_in_single_multiaxis_graph(monkeypatch) -> None:
+    """Four enabled signals (mix of top-level & sub/child) stay in 1 multiaxis graph ([4])."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+
+    class _DummyChild:
+        def __init__(self, cid: str, val: float) -> None:
+            self.id = cid
+            self.inputs = {}
+            self.outputs = {"heater_top_duty": val}
+            self.parameters = {}
+
+    class _DummySub:
+        def __init__(self) -> None:
+            self.id = "oven"
+            self.inputs = {}
+            self.outputs = {
+                "Controller Box.heater_middle_duty": 0.25,
+                "Controller Box.heater_bottom_duty": 0.50,
+                "Controller Box.fan_duty": 0.75,
+            }
+            self.parameters = {}
+            self._cbox = _DummyChild("Controller Box", 0.90)
+
+    cfg = {
+        "signals": [
+            {"name": "oven_mid", "component": "oven", "port": "Controller Box.heater_middle_duty", "enabled": True},
+            {"name": "oven_bot", "component": "oven", "port": "Controller Box.heater_bottom_duty", "enabled": True},
+            {"name": "oven_fan", "component": "oven", "port": "Controller Box.fan_duty", "enabled": True},
+            {"name": "inner_top", "component": "oven/controller box", "port": "heater_top_duty", "enabled": True},
+        ],
+        "global_settings": {"layout": "multiaxis", "max_per_graph": 4, "balance_graphs": False},
+    }
+    sess = LivePlotSession(cfg, t_end=1.0, stream=True, live_mpl=False, interval_s=0.0)
+    assert _split_sizes(len(sess.enabled_signals), 4, False) == [4]
+    vals = sess._sample_signals(0.5, {"oven": _DummySub()})
+    assert vals == {
+        "oven_mid": 0.25,
+        "oven_bot": 0.50,
+        "oven_fan": 0.75,
+        "inner_top": 0.90,
+    }

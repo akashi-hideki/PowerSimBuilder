@@ -22,9 +22,14 @@ namespace PowerSimBuilder
         public string InstanceLabel { get; set; } = "";
         public bool OpenedFromReconstruction { get; set; }
         public CanvasTabSession ParentSession { get; set; }
+        public ComponentControl SourceComponent { get; set; }
+        public List<BoundaryTestInputConfig> BoundaryTestInputs { get; set; } = new List<BoundaryTestInputConfig>();
 
         public Panel HeaderBanner { get; set; }
+        public FlowLayoutPanel BreadcrumbPanel { get; set; }
         public Label HeaderInfoLabel { get; set; }
+        public Button BtnBoundaryInputs { get; set; }
+        public Button BtnSyncFromParent { get; set; }
         public Button BtnApplySubsystem { get; set; }
         public Button BtnCloseTab { get; set; }
 

@@ -117,6 +117,8 @@ namespace PowerSimBuilder
         public List<PlotSignalConfig> PlotSignals { get; set; }
         /// <summary>Optional user-configured global plot settings (null = defaults).</summary>
         public PlotSettingsConfig PlotSettings { get; set; }
+        /// <summary>Optional standalone boundary test excitations (for subsystem tabs).</summary>
+        public List<BoundaryTestInputConfig> BoundaryInputs { get; set; }
         public Dictionary<string, List<string>> CodeSections { get; private set; }
 
         #endregion
@@ -826,17 +828,75 @@ namespace PowerSimBuilder
             AddLineToSection("function_def", "");
         }
 
+        private bool HasHierarchicalPlotSignals()
+        {
+            return PlotSignals != null && PlotSignals.Any(s =>
+                s != null && s.Enabled && !string.IsNullOrEmpty(s.Component) && s.Component.Contains('/'));
+        }
+
+        private void AddBoundaryInputInjectionLines()
+        {
+            if (BoundaryInputs == null || BoundaryInputs.Count == 0) return;
+            var active = BoundaryInputs.Where(b =>
+                b != null && b.Enabled &&
+                !string.IsNullOrWhiteSpace(b.InternalComponent) &&
+                !string.IsNullOrWhiteSpace(b.Port)).ToList();
+            if (active.Count == 0) return;
+
+            AddLineToSection("function_def", "        # Subsystem boundary test inputs");
+            foreach (var b in active)
+            {
+                var cid = EscapePythonSingleQuoted(b.InternalComponent.ToLowerInvariant());
+                var port = EscapePythonSingleQuoted(b.Port);
+                string rhs;
+                if (string.Equals(b.Mode, "step", StringComparison.OrdinalIgnoreCase))
+                {
+                    rhs = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0:G} if t >= {1:G} else {2:G}",
+                        b.Value,
+                        b.StepTime,
+                        b.InitialValue);
+                }
+                else
+                {
+                    rhs = string.Format(CultureInfo.InvariantCulture, "{0:G}", b.Value);
+                }
+                AddLineToSection("function_def", $"        if '{cid}' in components:");
+                AddLineToSection("function_def", $"            components['{cid}'].inputs['{port}'] = {rhs}");
+            }
+        }
+
         /// <summary>
         /// 関数内でシミュレーションループを追加する
         /// </summary>
         private void AddSimulationLoopInFunction()
         {
+            bool hierarchicalLogs = HasHierarchicalPlotSignals();
+            if (hierarchicalLogs)
+            {
+                AddLineToSection("function_def", "    def _psb_snapshot_comp(comp_obj, depth=0):");
+                AddLineToSection("function_def", "        entry = {\"inputs\": comp_obj.inputs.copy(), \"outputs\": comp_obj.outputs.copy(), \"parameters\": comp_obj.parameters.copy()}");
+                AddLineToSection("function_def", "        if depth < 4:");
+                AddLineToSection("function_def", "            sub = {}");
+                AddLineToSection("function_def", "            for child in vars(comp_obj).values():");
+                AddLineToSection("function_def", "                cid_attr = getattr(child, \"id\", None)");
+                AddLineToSection("function_def", "                if cid_attr is not None and hasattr(child, \"inputs\") and hasattr(child, \"outputs\"):");
+                AddLineToSection("function_def", "                    sub[str(cid_attr).lower()] = _psb_snapshot_comp(child, depth + 1)");
+                AddLineToSection("function_def", "            if sub:");
+                AddLineToSection("function_def", "                entry[\"_sub\"] = sub");
+                AddLineToSection("function_def", "        return entry");
+                AddLineToSection("function_def", "");
+            }
+
             AddLineToSection("function_def", "    _live = LivePlotSession(plot_config, t_end)");
             // シミュレーションループ開始
             foreach (var line in SimulationLoopStartCodeTable)
             {
                 AddLineToSection("function_def", line);
             }
+
+            AddBoundaryInputInjectionLines();
 
             // コンポーネント更新ループ
             foreach (var line in ComponentUpdateCodeTable)
@@ -853,9 +913,19 @@ namespace PowerSimBuilder
             AddLineToSection("function_def", "");
 
             // ロギングセクション
-            foreach (var line in LoggingCodeTable)
+            if (hierarchicalLogs)
             {
-                AddLineToSection("function_def", line);
+                AddLineToSection("function_def", "        sim_data.logs.append({");
+                AddLineToSection("function_def", "            \"time\": t,");
+                AddLineToSection("function_def", "            \"components\": {cid: _psb_snapshot_comp(comp) for cid, comp in components.items()}");
+                AddLineToSection("function_def", "        })");
+            }
+            else
+            {
+                foreach (var line in LoggingCodeTable)
+                {
+                    AddLineToSection("function_def", line);
+                }
             }
             AddLineToSection("function_def", "        _live.update(t, components)");
             AddLineToSection("function_def", "        if _live.aborted:");
@@ -999,6 +1069,17 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "    # Filter to valid signals only");
             AddLineToSection("plotting_functions", "    enabled_signals = [s for s in plot_config['signals'] if s['enabled']]");
             AddLineToSection("plotting_functions", "");
+            AddLineToSection("plotting_functions", "    def _lookup_comp_log(comp_logs, path_key):");
+            AddLineToSection("plotting_functions", "        if '/' not in path_key:");
+            AddLineToSection("plotting_functions", "            return comp_logs.get(path_key, {})");
+            AddLineToSection("plotting_functions", "        parts = [p for p in path_key.split('/') if p]");
+            AddLineToSection("plotting_functions", "        cur = comp_logs.get(parts[0], {}) if parts else {}");
+            AddLineToSection("plotting_functions", "        for part in parts[1:]:");
+            AddLineToSection("plotting_functions", "            if not isinstance(cur, dict):");
+            AddLineToSection("plotting_functions", "                return {}");
+            AddLineToSection("plotting_functions", "            cur = cur.get('_sub', {}).get(part, {})");
+            AddLineToSection("plotting_functions", "        return cur if isinstance(cur, dict) else {}");
+            AddLineToSection("plotting_functions", "");
             AddLineToSection("plotting_functions", "    # Collect data for each signal");
             AddLineToSection("plotting_functions", "    series = []");
             AddLineToSection("plotting_functions", "    for signal in enabled_signals:");
@@ -1013,7 +1094,7 @@ namespace PowerSimBuilder
             AddLineToSection("plotting_functions", "        # Collect data at each time step");
             AddLineToSection("plotting_functions", "        for log in sim_data.logs:");
             AddLineToSection("plotting_functions", "            time = log['time']");
-            AddLineToSection("plotting_functions", "            comp_data = log['components'].get(comp_name, {})");
+            AddLineToSection("plotting_functions", "            comp_data = _lookup_comp_log(log['components'], comp_name)");
             AddLineToSection("plotting_functions", "            port_map = comp_data.get(section_name, comp_data.get('outputs', {}))");
             AddLineToSection("plotting_functions", "            value = port_map.get(port_name, 0)");
             AddLineToSection("plotting_functions", "");

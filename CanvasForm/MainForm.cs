@@ -1568,7 +1568,7 @@ namespace PowerSimBuilder
                     .FirstOrDefault(d => string.Equals(d.Name, dlg.SubsystemName, StringComparison.Ordinal));
                 if (refreshedDesc != null)
                 {
-                    SyncSubsystemDescriptorAcrossTabs(refreshedDesc);
+                    SyncSubsystemDescriptorAcrossTabs(refreshedDesc, outDir);
                 }
                 if (_activeTab != null && !_activeTab.IsRoot &&
                     string.Equals(_activeTab.SubsystemName, dlg.SubsystemName, StringComparison.Ordinal))
@@ -2233,6 +2233,9 @@ namespace PowerSimBuilder
                 builder.TEnd = _currentTEnd;
                 builder.PlotSignals = _canvasManager.PlotSignals;
                 builder.PlotSettings = _canvasManager.PlotSettings;
+                builder.BoundaryInputs = (_activeTab != null && !_activeTab.IsRoot)
+                    ? _activeTab.BoundaryTestInputs
+                    : null;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;
@@ -2758,9 +2761,11 @@ namespace PowerSimBuilder
             ws.EnsureDirectories();
             ws.LocalizeProjectDependencies(_canvasManager);
 
+            bool hasActiveBoundaryTests = _activeTab != null && !_activeTab.IsRoot &&
+                _activeTab.BoundaryTestInputs != null && _activeTab.BoundaryTestInputs.Any(b => b != null && b.Enabled);
             string file_path = "";
             bool reuseExisting = false;
-            if (File.Exists(ws.MainScriptPath))
+            if (!hasActiveBoundaryTests && File.Exists(ws.MainScriptPath))
             {
                 ws.ShouldReuseSavedScript(_canvasManager, _currentTEnd, out bool canvasChanged, out bool hasLocalEdits);
                 if (!canvasChanged)
@@ -3089,6 +3094,9 @@ namespace PowerSimBuilder
                 builder.TEnd = _currentTEnd;
                 builder.PlotSignals = manager.PlotSignals;
                 builder.PlotSettings = manager.PlotSettings;
+                builder.BoundaryInputs = (_activeTab != null && !_activeTab.IsRoot && ReferenceEquals(_activeTab.Manager, manager))
+                    ? _activeTab.BoundaryTestInputs
+                    : null;
                 builder.Components = components;
                 builder.ComponentInstances = componentInstances;
                 builder.Connections = connections;

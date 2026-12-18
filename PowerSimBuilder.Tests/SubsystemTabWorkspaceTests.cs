@@ -353,6 +353,277 @@ namespace PowerSimBuilder.Tests
             }
         }
 
+        [Fact]
+        public void SubsystemPhase2A_BoundaryTestInputs_Breadcrumb_And_ParamSync_ExecuteCleanly()
+        {
+            var prevCwd = Directory.GetCurrentDirectory();
+            var tmpRoot = Path.Combine(Path.GetTempPath(), "psb_sub_p2a_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmpRoot);
+
+            try
+            {
+                var gainDesc = new ComponentDescriptor
+                {
+                    Name = "Gain",
+                    Type = "Gain",
+                    InputPorts = new[] { "input" },
+                    OutputPorts = new[] { "output" },
+                    Parameters = new List<ParameterDescriptor>
+                    {
+                        new ParameterDescriptor { Name = "gain", Type = "float", DefaultValue = 2.0 },
+                    },
+                };
+
+                var srcProjPath = Path.Combine(tmpRoot, "gain_only.psbproj");
+                StaTestRunner.Run(() =>
+                {
+                    using var dCanvas = new DesignCanvas();
+                    using var dPalette = new ComponentPalette();
+                    var mgr = new CanvasManager(dCanvas, dPalette);
+                    mgr.AddComponent(gainDesc, new Point(50, 50));
+                    var g = mgr.GetAllComponents()[0];
+                    g.InstanceName = "gain1";
+                    g.Parameters["gain"] = 2.0;
+                    var v2 = mgr.SaveModel().FromCanvasModel("GainSub");
+                    v2.Metadata.TEnd = 0.05;
+                    ProjectArchive.Save(srcProjPath, v2, new ProjectArchive.ArchiveOptions
+                    {
+                        IncludeComponents = false,
+                        IncludeGenerated = false,
+                        IncludeFmu = false,
+                        IncludeRunHistory = false,
+                    });
+                });
+
+                var exportedDir = Path.Combine(tmpRoot, "user_components", "GainSubP2");
+                SubsystemExporter.Export(srcProjPath, "GainSubP2", exportedDir, version: "1.0.0", description: "Phase2A");
+                Directory.SetCurrentDirectory(tmpRoot);
+
+                StaTestRunner.Run(() =>
+                {
+                    // BoundaryTestInputsForm UI check
+                    using var dlg = new BoundaryTestInputsForm(
+                        "GainSubP2",
+                        new List<SubsystemExporter.SubsystemPortSpec>
+                        {
+                            new SubsystemExporter.SubsystemPortSpec
+                            {
+                                Direction = "input",
+                                InternalPort = "gain1.input",
+                                ExternalPort = "gain1.input",
+                            },
+                        });
+                    dlg.Show();
+                    var grid = Assert.IsType<DataGridView>(dlg.Controls.Find("gridBoundaryInputs", true)[0]);
+                    Assert.Equal(1, grid.Rows.Count);
+                    grid.Rows[0].Cells["colEnabled"].Value = true;
+                    grid.Rows[0].Cells["colMode"].Value = "step";
+                    grid.Rows[0].Cells["colInit"].Value = "1";
+                    grid.Rows[0].Cells["colValue"].Value = "5";
+                    grid.Rows[0].Cells["colStepTime"].Value = "0.02";
+                    var okBtn = Assert.IsType<Button>(dlg.Controls.Find("btnBoundaryInputsOk", true)[0]);
+                    okBtn.PerformClick();
+                    Assert.Single(dlg.ResultInputs);
+                    Assert.True(dlg.ResultInputs[0].Enabled);
+                    Assert.Equal("step", dlg.ResultInputs[0].Mode);
+                    Assert.Equal(5.0, dlg.ResultInputs[0].Value, 6);
+
+                    using var form = new MainForm { Test_SuppressModalDialogs = true };
+                    var onLoad = typeof(MainForm).GetMethod("OnLoad", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    onLoad!.Invoke(form, new object[] { EventArgs.Empty });
+
+                    var palette = GetField<ComponentPalette>(form, "componentPalette1");
+                    var subDesc = palette.AvailableComponents.FirstOrDefault(d => d.Name == "GainSubP2");
+                    Assert.NotNull(subDesc);
+
+                    var rootCanvas = GetField<DesignCanvas>(form, "designCanvas1");
+                    rootCanvas.AddComponent(subDesc, new Point(100, 100));
+                    var subInst = Assert.Single(rootCanvas.Components);
+                    subInst.InstanceName = "sub_p2a";
+                    subInst.Parameters["gain"] = 9.25;
+
+                    form.Test_DoubleClickComponent(subInst);
+                    Assert.False(form.Test_IsActiveTabRoot());
+
+                    var crumbs = form.Test_GetActiveBreadcrumbLabels();
+                    Assert.Contains("GainSubP2", crumbs);
+                    Assert.True(crumbs.Count >= 2);
+
+                    Assert.True(form.Test_SyncParamsFromParent());
+                    var subMgr = GetField<CanvasManager>(form, "_canvasManager");
+                    var innerGain = subMgr.GetAllComponents().First(c => c.InstanceName == "gain1");
+                    Assert.Equal(9.25, Convert.ToDouble(innerGain.Parameters["gain"]), 6);
+
+                    form.Test_SetBoundaryTestInputs(new List<BoundaryTestInputConfig>
+                    {
+                        new BoundaryTestInputConfig
+                        {
+                            InternalComponent = "gain1",
+                            Port = "input",
+                            ExternalPort = "gain1.input",
+                            Enabled = true,
+                            Mode = "step",
+                            InitialValue = 1.0,
+                            Value = 5.0,
+                            StepTime = 0.02,
+                        },
+                    });
+
+                    var outPy = Path.Combine(tmpRoot, "sub_step_sim.py");
+                    form.Test_GenerateSimulation(outPy);
+                    var pyCode = File.ReadAllText(outPy);
+                    Assert.Contains("5 if t >= 0.02 else 1", pyCode);
+                    Assert.Contains("components['gain1'].inputs['input']", pyCode);
+
+                    var exec = new PythonExecutor { SilentMode = true };
+                    Assert.True(exec.Run(outPy));
+                    Assert.True(exec.WaitForExit(30000), $"Python step boundary simulation failed: {exec.LastOutput}");
+                    Assert.True(File.Exists(Path.Combine(tmpRoot, "simulation_signals.png")));
+
+                    Assert.True(form.Test_CloseActiveSubsystemTab(forceDiscard: true));
+                });
+            }
+            finally
+            {
+                Directory.SetCurrentDirectory(prevCwd);
+                try { Directory.Delete(tmpRoot, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void SubsystemPhase2B_HierarchicalPlotSignals_DiscoveredGeneratedAndExecutedInParent()
+        {
+            var prevCwd = Directory.GetCurrentDirectory();
+            var tmpRoot = Path.Combine(Path.GetTempPath(), "psb_hier_plot_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmpRoot);
+
+            try
+            {
+                var gainDesc = new ComponentDescriptor
+                {
+                    Name = "Gain",
+                    Type = "Gain",
+                    InputPorts = new[] { "input" },
+                    OutputPorts = new[] { "output" },
+                    Parameters = new List<ParameterDescriptor>
+                    {
+                        new ParameterDescriptor { Name = "gain", Type = "float", DefaultValue = 2.0 },
+                    },
+                };
+                var lagDesc = new ComponentDescriptor
+                {
+                    Name = "FirstOrderLag",
+                    Type = "FirstOrderLag",
+                    InputPorts = new[] { "input" },
+                    OutputPorts = new[] { "output" },
+                    Parameters = new List<ParameterDescriptor>
+                    {
+                        new ParameterDescriptor { Name = "time_constant", Type = "float", DefaultValue = 1.0 },
+                        new ParameterDescriptor { Name = "initial_output", Type = "float", DefaultValue = 0.0 },
+                    },
+                };
+
+                var srcProjPath = Path.Combine(tmpRoot, "hier_sub.psbproj");
+                StaTestRunner.Run(() =>
+                {
+                    using var dCanvas = new DesignCanvas();
+                    using var dPalette = new ComponentPalette();
+                    var mgr = new CanvasManager(dCanvas, dPalette);
+                    mgr.AddComponent(gainDesc, new Point(50, 50));
+                    mgr.AddComponent(lagDesc, new Point(260, 50));
+                    var comps = mgr.GetAllComponents();
+                    comps[0].InstanceName = "gain_inner";
+                    comps[0].Parameters["gain"] = 3.0;
+                    comps[1].InstanceName = "lag_inner";
+                    mgr.AddConnection(comps[0], "output", comps[1], "input");
+
+                    var v2 = mgr.SaveModel().FromCanvasModel("HierSub");
+                    v2.Metadata.TEnd = 0.05;
+                    ProjectArchive.Save(srcProjPath, v2, new ProjectArchive.ArchiveOptions
+                    {
+                        IncludeComponents = false,
+                        IncludeGenerated = false,
+                        IncludeFmu = false,
+                        IncludeRunHistory = false,
+                    });
+                });
+
+                var subDir = Path.Combine(tmpRoot, "user_components", "HierSub");
+                SubsystemExporter.Export(srcProjPath, "HierSub", subDir, version: "1.0.0", description: "Hier plot sub");
+                Directory.SetCurrentDirectory(tmpRoot);
+
+                StaTestRunner.Run(() =>
+                {
+                    using var parentCanvas = new DesignCanvas();
+                    using var parentPalette = new ComponentPalette();
+                    foreach (var sd in SubsystemComponentScanner.LoadSubsystemDescriptors(tmpRoot))
+                        parentPalette.AddComponent(sd);
+                    var subDesc = parentPalette.AvailableComponents.First(d => d.Name == "HierSub");
+
+                    var parentMgr = new CanvasManager(parentCanvas, parentPalette);
+                    parentMgr.AddComponent(subDesc, new Point(160, 120));
+                    var subInst = Assert.Single(parentMgr.GetAllComponents());
+                    subInst.InstanceName = "outer_sub";
+
+                    var candidates = PlotSignalCatalog.BuildSelectableCandidates(parentMgr, null, includeInputs: true);
+                    var innerOut = candidates.FirstOrDefault(c =>
+                        c.IsSubsystemInternal &&
+                        c.Config.Component == "outer_sub/lag_inner" &&
+                        c.Config.Port == "output" &&
+                        c.Config.Section == "outputs");
+                    Assert.NotNull(innerOut);
+                    Assert.False(innerOut.Config.Enabled);
+
+                    var innerIn = candidates.FirstOrDefault(c =>
+                        c.IsSubsystemInternal &&
+                        c.Config.Component == "outer_sub/gain_inner" &&
+                        c.Config.Port == "input" &&
+                        c.Config.Section == "inputs");
+                    Assert.NotNull(innerIn);
+
+                    innerOut.Config.Enabled = true;
+                    parentMgr.PlotSignals = candidates.Select(c => c.Config).ToList();
+
+                    // Canvas badge count picks up hierarchical internal signal on subsystem control
+                    var badges = PlotSignalCatalog.BuildCanvasBadges(parentMgr);
+                    parentCanvas.SetActivePlotBadges(badges);
+                    parentCanvas.SetFocusedPlotSignal("outer_sub/lag_inner", "output", "outputs", Color.Gold);
+                    using (var bmp = new Bitmap(600, 400))
+                        parentCanvas.DrawToBitmap(bmp, new Rectangle(0, 0, 600, 400));
+
+                    var simPath = Path.Combine(tmpRoot, "parent_hier_sim.py");
+                    var builder = new PythonSimulationMainBuilder
+                    {
+                        FilePath = simPath,
+                        TEnd = 0.05,
+                        Components = parentMgr.UsedComponentDescriptors,
+                        ComponentInstances = parentMgr.GetAllComponents(),
+                        Connections = parentMgr.Connections,
+                        PlotSignals = parentMgr.PlotSignals,
+                    };
+                    builder.BuildPythonSimulationFile();
+
+                    var code = File.ReadAllText(simPath);
+                    Assert.Contains("_psb_snapshot_comp", code);
+                    Assert.Contains("_lookup_comp_log", code);
+                    Assert.Contains("'component': 'outer_sub/lag_inner'", code);
+
+                    var exec = new PythonExecutor { SilentMode = true };
+                    var livePackets = new List<string>();
+                    exec.LivePacketReceived += p => livePackets.Add(p);
+                    Assert.True(exec.Run(simPath));
+                    Assert.True(exec.WaitForExit(30000), $"Hierarchical parent simulation failed: {exec.LastOutput}");
+                    Assert.True(livePackets.Count >= 1);
+                    Assert.True(File.Exists(Path.Combine(tmpRoot, "simulation_signals.png")));
+                });
+            }
+            finally
+            {
+                Directory.SetCurrentDirectory(prevCwd);
+                try { Directory.Delete(tmpRoot, true); } catch { }
+            }
+        }
+
         private static T GetField<T>(object obj, string fieldName) where T : class
         {
             var f = obj.GetType().GetField(

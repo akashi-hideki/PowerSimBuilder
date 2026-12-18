@@ -13,6 +13,7 @@ namespace PowerSimBuilder
     {
         public PlotSignalConfig Config { get; set; } = new PlotSignalConfig();
         public bool IsWired { get; set; }
+        public bool IsSubsystemInternal { get; set; }
     }
 
     public sealed class CanvasPlotBadgeInfo
@@ -43,6 +44,39 @@ namespace PowerSimBuilder
         {
             var sec = string.IsNullOrEmpty(section) ? "outputs" : section.ToLowerInvariant();
             return (comp ?? "").ToLowerInvariant() + "|" + sec + "|" + (port ?? "");
+        }
+
+        public static bool AreEquivalentSubsystemAlias(PlotSignalConfig a, PlotSignalConfig b)
+        {
+            if (a == null || b == null) return false;
+            var secA = string.IsNullOrWhiteSpace(a.Section) ? "outputs" : a.Section.Trim();
+            var secB = string.IsNullOrWhiteSpace(b.Section) ? "outputs" : b.Section.Trim();
+            if (!string.Equals(secA, secB, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return IsBoundaryMatchForInternal(a, b) || IsBoundaryMatchForInternal(b, a);
+        }
+
+        private static bool IsBoundaryMatchForInternal(PlotSignalConfig boundary, PlotSignalConfig internalSig)
+        {
+            var subComp = (boundary.Component ?? "").Trim();
+            var subPort = (boundary.Port ?? "").Trim();
+            var childComp = (internalSig.Component ?? "").Trim();
+            var childPort = (internalSig.Port ?? "").Trim();
+            if (string.IsNullOrEmpty(subComp) || string.IsNullOrEmpty(subPort) ||
+                string.IsNullOrEmpty(childComp) || string.IsNullOrEmpty(childPort))
+                return false;
+
+            var prefix = subComp + "/";
+            if (!childComp.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var remainder = childComp.Substring(prefix.Length).Trim('/');
+            if (string.IsNullOrEmpty(remainder))
+                return false;
+
+            var expectedPort = remainder.Replace('/', '.') + "." + childPort;
+            return string.Equals(subPort, expectedPort, StringComparison.OrdinalIgnoreCase);
         }
 
         public static List<PlotSignalConfig> BuildAutoSignals(
@@ -163,21 +197,21 @@ namespace PowerSimBuilder
             var allPortsByKey = new Dictionary<string, PlotSignalCandidate>(StringComparer.OrdinalIgnoreCase);
             int colorIdx = 0;
 
-            void RegisterCandidate(string compName, string section, string portName)
+            void RegisterCandidate(string compName, string section, string portName, bool isSubInternal = false, bool? forceWired = null)
             {
                 if (string.IsNullOrWhiteSpace(compName) || string.IsNullOrWhiteSpace(portName)) return;
                 var compLower = compName.ToLowerInvariant();
                 var key = MakeKey(compLower, section, portName);
                 if (allPortsByKey.ContainsKey(key)) return;
 
-                bool isWired = wiredKeys.Contains(key);
+                bool isWired = forceWired ?? wiredKeys.Contains(key);
                 var cfg = new PlotSignalConfig
                 {
                     Name = $"{compLower}_{portName}",
                     Component = compLower,
                     Port = portName,
                     Section = section,
-                    Enabled = isWired && string.Equals(section, "outputs", StringComparison.OrdinalIgnoreCase),
+                    Enabled = !isSubInternal && isWired && string.Equals(section, "outputs", StringComparison.OrdinalIgnoreCase),
                     Color = DefaultPalette[colorIdx % DefaultPalette.Length],
                     LineStyle = "-",
                 };
@@ -186,6 +220,7 @@ namespace PowerSimBuilder
                 {
                     Config = cfg,
                     IsWired = isWired,
+                    IsSubsystemInternal = isSubInternal,
                 };
             }
 
@@ -224,6 +259,25 @@ namespace PowerSimBuilder
                 }
             }
 
+            // Phase 2B: Recursively discover internal signals inside Subsystem blocks
+            var subModelCache = new Dictionary<string, CanvasModel>(StringComparer.OrdinalIgnoreCase);
+            var availableDescs = manager.Palette?.AvailableComponents;
+            foreach (var comp in comps)
+            {
+                if (comp?.Descriptor == null || string.IsNullOrEmpty(comp.InstanceName)) continue;
+                if (!string.Equals(comp.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                RegisterSubsystemInternalCandidates(
+                    comp.InstanceName,
+                    comp.Descriptor.Name,
+                    comp.Descriptor.SubsystemDir,
+                    availableDescs,
+                    subModelCache,
+                    includeInputs,
+                    depth: 0,
+                    RegisterCandidate);
+            }
+
             // If existingSelection is provided, preserve user's order and settings for matching ports
             var addedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (existingSelection != null && existingSelection.Count > 0)
@@ -236,14 +290,15 @@ namespace PowerSimBuilder
                         continue;
 
                     var key = MakeKey(sel.Component, sec, sel.Port);
-                    if (!allPortsByKey.ContainsKey(key)) continue;
+                    if (!allPortsByKey.TryGetValue(key, out var discovered)) continue;
                     if (!addedKeys.Add(key)) continue;
 
                     var cloned = sel.Clone();
                     candidates.Add(new PlotSignalCandidate
                     {
                         Config = cloned,
-                        IsWired = wiredKeys.Contains(key),
+                        IsWired = discovered.IsWired,
+                        IsSubsystemInternal = discovered.IsSubsystemInternal,
                     });
                 }
             }
@@ -253,7 +308,7 @@ namespace PowerSimBuilder
                 if (addedKeys.Add(kv.Key))
                 {
                     // If user already curated selection explicitly, leave newly discovered unwired/extra ports unchecked unless auto
-                    if (existingSelection != null && !kv.Value.IsWired)
+                    if (existingSelection != null && (!kv.Value.IsWired || kv.Value.IsSubsystemInternal))
                         kv.Value.Config.Enabled = false;
                     candidates.Add(kv.Value);
                 }
@@ -265,7 +320,8 @@ namespace PowerSimBuilder
                 var seenComp = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var c in candidates)
                 {
-                    if (string.Equals(c.Config.Section, "outputs", StringComparison.OrdinalIgnoreCase) &&
+                    if (!c.IsSubsystemInternal &&
+                        string.Equals(c.Config.Section, "outputs", StringComparison.OrdinalIgnoreCase) &&
                         seenComp.Add(c.Config.Component))
                     {
                         c.Config.Enabled = true;
@@ -274,6 +330,117 @@ namespace PowerSimBuilder
             }
 
             return candidates;
+        }
+
+        private static void RegisterSubsystemInternalCandidates(
+            string prefixPath,
+            string subsystemName,
+            string subsystemDir,
+            IEnumerable<ComponentDescriptor> availableDescriptors,
+            Dictionary<string, CanvasModel> cache,
+            bool includeInputs,
+            int depth,
+            Action<string, string, string, bool, bool?> registerFn)
+        {
+            if (depth >= 4 || string.IsNullOrWhiteSpace(subsystemName) || string.IsNullOrWhiteSpace(prefixPath))
+                return;
+
+            CanvasModel internalModel = LoadInternalSubsystemModel(subsystemName, subsystemDir, availableDescriptors, cache);
+            if (internalModel?.Components == null || internalModel.Components.Count == 0)
+                return;
+
+            var innerWired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (internalModel.Connections != null)
+            {
+                foreach (var c in internalModel.Connections)
+                {
+                    if (c == null) continue;
+                    if (c.StartComponentIndex >= 0 && c.StartComponentIndex < internalModel.Components.Count &&
+                        !string.IsNullOrEmpty(c.StartPort))
+                    {
+                        var sc = internalModel.Components[c.StartComponentIndex];
+                        if (!string.IsNullOrEmpty(sc?.InstanceName))
+                            innerWired.Add(MakeKey(sc.InstanceName, "outputs", c.StartPort));
+                    }
+                    if (c.EndComponentIndex >= 0 && c.EndComponentIndex < internalModel.Components.Count &&
+                        !string.IsNullOrEmpty(c.EndPort))
+                    {
+                        var dc = internalModel.Components[c.EndComponentIndex];
+                        if (!string.IsNullOrEmpty(dc?.InstanceName))
+                            innerWired.Add(MakeKey(dc.InstanceName, "inputs", c.EndPort));
+                    }
+                }
+            }
+
+            foreach (var child in internalModel.Components)
+            {
+                if (child?.Descriptor == null || string.IsNullOrEmpty(child.InstanceName))
+                    continue;
+
+                var childPath = prefixPath + "/" + child.InstanceName;
+                if (child.Descriptor.OutputPorts != null)
+                {
+                    foreach (var p in child.Descriptor.OutputPorts)
+                    {
+                        bool wired = innerWired.Contains(MakeKey(child.InstanceName, "outputs", p));
+                        registerFn(childPath, "outputs", p, true, wired);
+                    }
+                }
+                if (includeInputs && child.Descriptor.InputPorts != null)
+                {
+                    foreach (var p in child.Descriptor.InputPorts)
+                    {
+                        bool wired = innerWired.Contains(MakeKey(child.InstanceName, "inputs", p));
+                        registerFn(childPath, "inputs", p, true, wired);
+                    }
+                }
+
+                if (string.Equals(child.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+                {
+                    RegisterSubsystemInternalCandidates(
+                        childPath,
+                        child.Descriptor.Name,
+                        child.Descriptor.SubsystemDir,
+                        availableDescriptors,
+                        cache,
+                        includeInputs,
+                        depth + 1,
+                        registerFn);
+                }
+            }
+        }
+
+        private static CanvasModel LoadInternalSubsystemModel(
+            string subsystemName,
+            string subsystemDir,
+            IEnumerable<ComponentDescriptor> availableDescriptors,
+            Dictionary<string, CanvasModel> cache)
+        {
+            var cacheKey = $"{subsystemName}|{subsystemDir}";
+            if (cache.TryGetValue(cacheKey, out var hit))
+                return hit;
+
+            CanvasModel loaded = null;
+            try
+            {
+                var resolution = SubsystemSourceResolver.Resolve(subsystemName, subsystemDir);
+                if (resolution.HasSourceProject)
+                {
+                    var (v2, _, _) = ProjectArchive.LoadWithManifest(resolution.SourceProjectPath, extractArtifacts: false);
+                    loaded = v2?.ToCanvasModel();
+                }
+                else if (resolution.HasDemoMainFallback)
+                {
+                    SubsystemSourceResolver.TryReconstructCanvasModelFromDemoMain(
+                        resolution.DemoMainPath, availableDescriptors, out loaded, out _, out _);
+                }
+            }
+            catch
+            {
+                loaded = null;
+            }
+            cache[cacheKey] = loaded;
+            return loaded;
         }
 
         public static List<int> ComputeSplitSizes(int count, int maxPerGraph = 4, bool balance = false)
@@ -1319,7 +1486,39 @@ namespace PowerSimBuilder
             var colName = _grid.Columns[e.ColumnIndex].Name;
             if (colName == "colEnabled")
             {
-                cand.Config.Enabled = Convert.ToBoolean(row.Cells["colEnabled"].Value ?? false);
+                bool enabled = Convert.ToBoolean(row.Cells["colEnabled"].Value ?? false);
+                cand.Config.Enabled = enabled;
+                if (enabled)
+                {
+                    var disabledSet = new HashSet<PlotSignalCandidate>();
+                    foreach (var otherItem in _items)
+                    {
+                        if (otherItem == null || ReferenceEquals(otherItem, cand)) continue;
+                        if (otherItem.Config.Enabled &&
+                            PlotSignalCatalog.AreEquivalentSubsystemAlias(cand.Config, otherItem.Config))
+                        {
+                            otherItem.Config.Enabled = false;
+                            disabledSet.Add(otherItem);
+                        }
+                    }
+
+                    if (disabledSet.Count > 0)
+                    {
+                        _populating = true;
+                        try
+                        {
+                            foreach (DataGridViewRow otherRow in _grid.Rows)
+                            {
+                                if (otherRow.Tag is PlotSignalCandidate otherCand && disabledSet.Contains(otherCand))
+                                    otherRow.Cells["colEnabled"].Value = false;
+                            }
+                        }
+                        finally
+                        {
+                            _populating = false;
+                        }
+                    }
+                }
                 UpdateGroupLabels();
             }
             else if (colName == "colLabel")
@@ -1607,12 +1806,12 @@ namespace PowerSimBuilder
             {
                 if (wiredOnly)
                 {
-                    item.Config.Enabled = item.IsWired &&
+                    item.Config.Enabled = !item.IsSubsystemInternal && item.IsWired &&
                         string.Equals(item.Config.Section, "outputs", StringComparison.OrdinalIgnoreCase);
                 }
                 else if (enableAllOutputs)
                 {
-                    item.Config.Enabled =
+                    item.Config.Enabled = !item.IsSubsystemInternal &&
                         string.Equals(item.Config.Section, "outputs", StringComparison.OrdinalIgnoreCase);
                 }
                 else

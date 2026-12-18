@@ -89,6 +89,9 @@ namespace PowerSimBuilder
         private string _instanceName = "comp";
         private readonly Dictionary<string, CanvasPlotBadgeInfo> _plotBadges =
             new Dictionary<string, CanvasPlotBadgeInfo>(StringComparer.OrdinalIgnoreCase);
+        private int _subsystemChildPlotCount;
+        private readonly Dictionary<string, BoundaryPortBadgeInfo> _boundaryBadges =
+            new Dictionary<string, BoundaryPortBadgeInfo>(StringComparer.OrdinalIgnoreCase);
         private string _focusedPortKey;
         private Color _focusedPortColor = Color.Gold;
 
@@ -274,11 +277,17 @@ namespace PowerSimBuilder
             Color? focusedColor = null)
         {
             _plotBadges.Clear();
+            _subsystemChildPlotCount = 0;
             if (badges != null)
             {
                 foreach (var b in badges)
                 {
                     if (b == null || string.IsNullOrWhiteSpace(b.Port)) continue;
+                    if (!string.IsNullOrEmpty(b.Component) && b.Component.Contains('/'))
+                    {
+                        _subsystemChildPlotCount++;
+                        continue;
+                    }
                     var sec = string.IsNullOrEmpty(b.Section) ? "outputs" : b.Section.ToLowerInvariant();
                     _plotBadges[sec + "|" + b.Port] = b;
                 }
@@ -286,6 +295,21 @@ namespace PowerSimBuilder
             _focusedPortKey = focusedPortKey;
             if (focusedColor.HasValue)
                 _focusedPortColor = focusedColor.Value;
+            Invalidate();
+        }
+
+        internal void SetBoundaryPortBadges(IEnumerable<BoundaryPortBadgeInfo> badges)
+        {
+            _boundaryBadges.Clear();
+            if (badges != null)
+            {
+                foreach (var b in badges)
+                {
+                    if (b == null || string.IsNullOrWhiteSpace(b.Port)) continue;
+                    var sec = b.IsInput ? "inputs" : "outputs";
+                    _boundaryBadges[sec + "|" + b.Port] = b;
+                }
+            }
             Invalidate();
         }
 
@@ -537,6 +561,10 @@ namespace PowerSimBuilder
                     _plotBadges.TryGetValue(inKey, out var inBadge);
                     bool inFocused = string.Equals(_focusedPortKey, inKey, StringComparison.OrdinalIgnoreCase);
 
+                    if (inBadge != null || _boundaryBadges.ContainsKey(inKey))
+                    {
+                        // Highlight boundary input ports with subtle green ring when not plotted
+                    }
                     if (inFocused)
                     {
                         using (var focusPen = new Pen(_focusedPortColor, 3f))
@@ -550,6 +578,15 @@ namespace PowerSimBuilder
                     {
                         using (var badgePen = new Pen(inBadge.Color, 2.2f))
                             e.Graphics.DrawEllipse(badgePen,
+                                portCenter.X - PortRadius - 2,
+                                portCenter.Y - PortRadius - 2,
+                                (PortRadius + 2) * 2,
+                                (PortRadius + 2) * 2);
+                    }
+                    else if (_boundaryBadges.ContainsKey(inKey))
+                    {
+                        using (var extInPen = new Pen(Color.FromArgb(40, 145, 75), 2.2f))
+                            e.Graphics.DrawEllipse(extInPen,
                                 portCenter.X - PortRadius - 2,
                                 portCenter.Y - PortRadius - 2,
                                 (PortRadius + 2) * 2,
@@ -613,6 +650,15 @@ namespace PowerSimBuilder
                                 (PortRadius + 2) * 2,
                                 (PortRadius + 2) * 2);
                     }
+                    else if (_boundaryBadges.ContainsKey(outKey))
+                    {
+                        using (var extOutPen = new Pen(Color.FromArgb(0, 125, 165), 2.2f))
+                            e.Graphics.DrawEllipse(extOutPen,
+                                portCenter.X - PortRadius - 2,
+                                portCenter.Y - PortRadius - 2,
+                                (PortRadius + 2) * 2,
+                                (PortRadius + 2) * 2);
+                    }
 
                     using (var brush = new SolidBrush(isHovered ? Color.Cyan : Color.Green))
                     {
@@ -640,6 +686,19 @@ namespace PowerSimBuilder
                     float textX = Width - textSize.Width - 30;
                     e.Graphics.DrawString(displayName, Font, Brushes.Black,
                         textX, yPos - 7);
+                }
+            }
+
+            if (_subsystemChildPlotCount > 0)
+            {
+                using (var tagFont = new Font("Arial", 6.8f, FontStyle.Bold))
+                using (var tagBg = new SolidBrush(Color.FromArgb(30, 102, 185)))
+                {
+                    var text = $"SubPlots:{_subsystemChildPlotCount}";
+                    var sz = e.Graphics.MeasureString(text, tagFont);
+                    var rect = new RectangleF(8, Height - sz.Height - 4, sz.Width + 6, sz.Height + 1);
+                    e.Graphics.FillRectangle(tagBg, rect);
+                    e.Graphics.DrawString(text, tagFont, Brushes.White, rect.X + 3, rect.Y + 1);
                 }
             }
         }

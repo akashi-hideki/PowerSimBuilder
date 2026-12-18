@@ -590,6 +590,56 @@ class TestP2_PortRenamingAndMetadata:
             sub.update(step * 0.01, 0.01, sim_data)
         assert sub.outputs["Feedback"] > 0.0
 
+    def test_unwired_boundary_input_preserves_internal_default_setpoint(self, tmp_path):
+        comps = [
+            _component(
+                "pid",
+                "PIDController",
+                ["measured", "setpoint"],
+                ["control", "error", "p_term", "i_term", "d_term", "saturated"],
+                params={"kp": 0.05, "ki": 0.0, "kd": 0.0, "out_min": 0.0, "out_max": 1.0, "setpoint": 200.0},
+            ),
+            _component(
+                "oven",
+                "OvenChamber",
+                ["heater_top_duty", "heater_bottom_duty", "fan_duty"],
+                ["oven_current_temp", "thermistor_top"],
+                params={"initial_temperature": 25.0, "ambient_temperature": 25.0},
+            ),
+        ]
+        conns = [
+            _connection("pid", "control", "oven", "heater_top_duty"),
+            _connection("oven", "oven_current_temp", "pid", "measured"),
+        ]
+        proj = tmp_path / "oven_pid.psbproj"
+        _write_psbproj(proj, comps, conns)
+        outdir = tmp_path / "OvenLoopSub"
+        _run_export(proj, "OvenLoopSub", outdir)
+
+        from python_runtime import SimulationData
+
+        cls = _import_subsystem_class(outdir, "OvenLoopSub")
+        sim_data = SimulationData(time_step=0.01)
+
+        # Case 1: Unwired on Main Canvas -> internal PID parameter setpoint=200 drives positive error/heating
+        sub_unwired = cls("s_unwired")
+        for step in range(50):
+            sub_unwired.update(step * 0.01, 0.01, sim_data)
+        assert sub_unwired.outputs["pid.error"] > 100.0
+        assert sub_unwired._oven.outputs["oven_current_temp"] > 25.0
+        assert sub_unwired.outputs["oven.thermistor_top"] > 25.0
+
+        # Case 2: Explicitly wired/written 0.0 overrides setpoint to 0.0 (error becomes negative -25)
+        sub_zero = cls("s_zero")
+        sub_zero.inputs["pid.setpoint"] = 0.0
+        sub_zero.update(0.0, 0.01, sim_data)
+        assert sub_zero.outputs["pid.error"] == pytest.approx(-25.0)
+
+        # Case 3: reset() clears driven state so unwired default applies again
+        sub_zero.reset()
+        sub_zero.update(0.0, 0.01, sim_data)
+        assert sub_zero.outputs["pid.error"] > 100.0
+
     def test_rejects_duplicate_and_empty_external_port_names(self, tmp_path):
         comps = [
             _component("G1", "Gain", ["input"], ["output"]),

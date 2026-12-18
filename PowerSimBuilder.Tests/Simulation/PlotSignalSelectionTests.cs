@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using PowerSimBuilder;
 using Xunit;
 
@@ -735,6 +736,157 @@ namespace PowerSimBuilder.Tests.Simulation
                 var toggleItem = Assert.IsType<System.Windows.Forms.ToolStripMenuItem>(menu.Items["MenuTogglePlotSignal"]);
                 Assert.NotNull(toggleItem);
             });
+        }
+
+        [Fact]
+        public void AreEquivalentSubsystemAlias_And_PlotSignalsForm_DeduplicatesBoundaryInternalAlias()
+        {
+            Assert.True(PlotSignalCatalog.AreEquivalentSubsystemAlias(
+                new PlotSignalConfig { Component = "oven", Port = "Controller Box.heater_middle_duty", Section = "outputs" },
+                new PlotSignalConfig { Component = "oven/controller box", Port = "heater_middle_duty", Section = "outputs" }));
+            Assert.True(PlotSignalCatalog.AreEquivalentSubsystemAlias(
+                new PlotSignalConfig { Component = "outer/mid/leaf", Port = "output", Section = "outputs" },
+                new PlotSignalConfig { Component = "outer", Port = "mid.leaf.output", Section = "outputs" }));
+            Assert.False(PlotSignalCatalog.AreEquivalentSubsystemAlias(
+                new PlotSignalConfig { Component = "oven", Port = "Controller Box.heater_middle_duty", Section = "outputs" },
+                new PlotSignalConfig { Component = "oven/controller box", Port = "heater_top_duty", Section = "outputs" }));
+            Assert.False(PlotSignalCatalog.AreEquivalentSubsystemAlias(
+                new PlotSignalConfig { Component = "oven", Port = "Controller Box.heater_middle_duty", Section = "inputs" },
+                new PlotSignalConfig { Component = "oven/controller box", Port = "heater_middle_duty", Section = "outputs" }));
+
+            var tmpRoot = Path.Combine(Path.GetTempPath(), "psb_alias_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmpRoot);
+            var prevCwd = Directory.GetCurrentDirectory();
+            try
+            {
+                var gainDesc = new ComponentDescriptor
+                {
+                    Name = "Gain",
+                    Type = "Gain",
+                    InputPorts = new[] { "input" },
+                    OutputPorts = new[] { "output" },
+                    Parameters = new List<ParameterDescriptor>
+                    {
+                        new ParameterDescriptor { Name = "gain", Type = "float", DefaultValue = 2.0 },
+                    },
+                };
+                var srcProjPath = Path.Combine(tmpRoot, "alias_sub.psbproj");
+                StaTestRunner.Run(() =>
+                {
+                    using var dc = new DesignCanvas();
+                    using var dp = new ComponentPalette();
+                    var mgr = new CanvasManager(dc, dp);
+                    mgr.AddComponent(gainDesc, new Point(40, 40));
+                    mgr.AddComponent(gainDesc, new Point(220, 40));
+                    var comps = mgr.GetAllComponents();
+                    comps[0].InstanceName = "gain_a";
+                    comps[1].InstanceName = "gain_b";
+                    var v2 = mgr.SaveModel().FromCanvasModel("AliasSub");
+                    ProjectArchive.Save(srcProjPath, v2, new ProjectArchive.ArchiveOptions
+                    {
+                        IncludeComponents = false,
+                        IncludeGenerated = false,
+                        IncludeFmu = false,
+                        IncludeRunHistory = false,
+                    });
+                });
+
+                var subDir = Path.Combine(tmpRoot, "user_components", "AliasSub");
+                SubsystemExporter.Export(srcProjPath, "AliasSub", subDir, version: "1.0.0", description: "Alias sub");
+                Directory.SetCurrentDirectory(tmpRoot);
+
+                StaTestRunner.Run(() =>
+                {
+                    using var parentCanvas = new DesignCanvas();
+                    using var parentPalette = new ComponentPalette();
+                    foreach (var sd in SubsystemComponentScanner.LoadSubsystemDescriptors(tmpRoot))
+                        parentPalette.AddComponent(sd);
+                    var subDesc = parentPalette.AvailableComponents.First(d => d.Name == "AliasSub");
+
+                    var parentMgr = new CanvasManager(parentCanvas, parentPalette);
+                    parentMgr.AddComponent(subDesc, new Point(100, 100));
+                    parentMgr.GetAllComponents()[0].InstanceName = "sub1";
+
+                    // Boundary port sub1|gain_a.output is auto-checked on unwired subsystem.
+                    // Toggling sub1/gain_a|output ON in PlotSignalsForm must automatically uncheck the duplicate boundary row.
+                    using var dlg = new PlotSignalsForm(parentMgr, null, new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4 });
+                    dlg.Show();
+
+                    var grid = Assert.IsType<System.Windows.Forms.DataGridView>(dlg.Controls.Find("gridSignals", true)[0]);
+                    int boundaryRowIdx = -1;
+                    int internalRowIdx = -1;
+                    for (int i = 0; i < grid.Rows.Count; i++)
+                    {
+                        var comp = Convert.ToString(grid.Rows[i].Cells["colComp"].Value);
+                        var port = Convert.ToString(grid.Rows[i].Cells["colPort"].Value);
+                        if (comp == "sub1" && port == "gain_a.output")
+                            boundaryRowIdx = i;
+                        if (comp == "sub1/gain_a" && port == "output")
+                            internalRowIdx = i;
+                    }
+                    Assert.True(boundaryRowIdx >= 0);
+                    Assert.True(internalRowIdx >= 0);
+                    Assert.True(Convert.ToBoolean(grid.Rows[boundaryRowIdx].Cells["colEnabled"].Value));
+
+                    grid.Rows[internalRowIdx].Cells["colEnabled"].Value = true;
+                    Assert.False(Convert.ToBoolean(grid.Rows[boundaryRowIdx].Cells["colEnabled"].Value));
+
+                    // Even if another output is enabled, total distinct signals stays <= 4 on G1
+                    int okIdx = grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>()
+                        .First(r => Convert.ToString(r.Cells["colComp"].Value) == "sub1" &&
+                                    Convert.ToString(r.Cells["colPort"].Value) == "gain_b.output").Index;
+                    grid.Rows[okIdx].Cells["colEnabled"].Value = true;
+
+                    var okBtn = Assert.IsType<System.Windows.Forms.Button>(dlg.Controls.Find("btnPlotSignalsOk", true)[0]);
+                    okBtn.PerformClick();
+                    Assert.Equal(2, dlg.ResultSignals!.Count(s => s.Enabled));
+                });
+            }
+            finally
+            {
+                Directory.SetCurrentDirectory(prevCwd);
+                try { Directory.Delete(tmpRoot, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void FourMixedSubsystemSignals_KeepSingleMultiAxisGraphAcrossLiveAndPngRender()
+        {
+            var sizes = PlotSignalCatalog.ComputeSplitSizes(4, 4, false);
+            Assert.Single(sizes);
+            Assert.Equal(4, sizes[0]);
+
+            var groups = LivePlotMonitorForm.SplitGroups(4, LivePlotMonitorForm.MaxSignalsPerGraph, false);
+            Assert.Single(groups);
+            Assert.Equal(new[] { 0, 1, 2, 3 }, groups[0]);
+
+            using var dCanvas = new DesignCanvas();
+            using var dPalette = new ComponentPalette();
+            var manager = new CanvasManager(dCanvas, dPalette);
+
+            var fourMixedSignals = new List<PlotSignalConfig>
+            {
+                new PlotSignalConfig { Name = "oven_top", Component = "oven", Port = "Controller Box.heater_middle_duty", Enabled = true, Color = "#FF5733" },
+                new PlotSignalConfig { Name = "oven_bot", Component = "oven", Port = "Controller Box.heater_bottom_duty", Enabled = true, Color = "#33FF57" },
+                new PlotSignalConfig { Name = "oven_fan", Component = "oven", Port = "Controller Box.fan_duty", Enabled = true, Color = "#3357FF" },
+                new PlotSignalConfig { Name = "inner_top", Component = "oven/controller box", Port = "heater_top_duty", Enabled = true, Color = "#F333FF" },
+            };
+
+            var badges = PlotSignalCatalog.BuildCanvasBadges(manager, fourMixedSignals, new PlotSettingsConfig());
+            Assert.Equal(4, badges.Count);
+            Assert.All(badges, b => Assert.StartsWith("G1#", b.BadgeText));
+
+            var tmpPng = Path.Combine(Path.GetTempPath(), "psb_4sig_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".png");
+            try
+            {
+                using var monitor = new LivePlotMonitorForm("4-mixed");
+                monitor.ApplyPlotConfig(new PlotSettingsConfig { Layout = "multiaxis", MaxPerGraph = 4, BalanceGraphs = false }, fourMixedSignals);
+                monitor.PushLiveJson("{\"t\":0.0,\"t_end\":1.0,\"pct\":0,\"signals\":{\"oven_top\":0.1,\"oven_bot\":0.2,\"oven_fan\":0.3,\"inner_top\":0.4}}", refreshUi: false);
+                monitor.PushLiveJson("{\"t\":1.0,\"t_end\":1.0,\"pct\":100,\"signals\":{\"oven_top\":0.8,\"oven_bot\":0.5,\"oven_fan\":0.9,\"inner_top\":1.0}}", refreshUi: false);
+                Assert.True(monitor.SaveWaveformPng(tmpPng, 800, 400));
+                Assert.True(new FileInfo(tmpPng).Length > 1000);
+            }
+            finally { try { File.Delete(tmpPng); } catch { } }
         }
     }
 }

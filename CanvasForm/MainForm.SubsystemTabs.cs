@@ -134,6 +134,8 @@ namespace PowerSimBuilder
         {
             if (session == null) return;
             RefreshTabTitle(session);
+            if (!session.IsRoot)
+                RefreshSubsystemBoundaryBadges(session);
             if (ReferenceEquals(_activeTab, session))
             {
                 CanvasManager_CanvasModified(this, EventArgs.Empty);
@@ -184,6 +186,13 @@ namespace PowerSimBuilder
                 UpdateEditingTitle(_editingSubsystemName);
                 RefreshTabTitle(target);
                 RefreshCanvasPlotBadges();
+                if (!target.IsRoot)
+                {
+                    RebuildBreadcrumb(target);
+                    RefreshSubsystemBoundaryBadges(target);
+                    if (target.BtnSyncFromParent != null)
+                        target.BtnSyncFromParent.Enabled = ResolveParentSourceComponent(target) != null;
+                }
             }
             finally
             {
@@ -238,7 +247,6 @@ namespace PowerSimBuilder
 
                 if (e.Button == MouseButtons.Left)
                 {
-                    // Trailing close glyph ('×') hit area in tab header
                     var closeZone = new Rectangle(rect.Right - 22, rect.Top, 22, rect.Height);
                     if (closeZone.Contains(e.Location))
                     {
@@ -270,10 +278,14 @@ namespace PowerSimBuilder
                 string.Equals(t.SubsystemName, subsystemName, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
-                if (sourceComponent != null && !string.IsNullOrWhiteSpace(sourceComponent.InstanceName))
+                if (sourceComponent != null)
                 {
-                    existing.InstanceLabel = sourceComponent.InstanceName;
+                    existing.SourceComponent = sourceComponent;
+                    if (!string.IsNullOrWhiteSpace(sourceComponent.InstanceName))
+                        existing.InstanceLabel = sourceComponent.InstanceName;
+                    if (parent != null) existing.ParentSession = parent;
                     UpdateSubsystemBannerText(existing);
+                    RebuildBreadcrumb(existing);
                 }
                 SwitchToTab(existing);
                 return;
@@ -306,9 +318,19 @@ namespace PowerSimBuilder
             var banner = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 36,
+                Height = 40,
                 BackColor = Color.FromArgb(236, 243, 252),
-                Padding = new Padding(8, 5, 8, 5),
+                Padding = new Padding(8, 6, 8, 6),
+            };
+            var breadcrumbPanel = new FlowLayoutPanel
+            {
+                Name = "pnlSubsystemBreadcrumb",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                Padding = new Padding(0, 4, 4, 0),
+                Margin = new Padding(0),
             };
             var lblInfo = new Label
             {
@@ -324,9 +346,9 @@ namespace PowerSimBuilder
                 AccessibleName = "btnCloseSubsystemTab",
                 Text = T("SubsystemTab.BtnClose", "Close Tab"),
                 Dock = DockStyle.Right,
-                Width = 96,
+                Width = 86,
                 UseVisualStyleBackColor = true,
-                Margin = new Padding(6, 0, 0, 0),
+                Margin = new Padding(4, 0, 0, 0),
             };
             var btnApply = new Button
             {
@@ -334,14 +356,36 @@ namespace PowerSimBuilder
                 AccessibleName = "btnApplySubsystemTab",
                 Text = T("SubsystemTab.BtnApply", "Save & Update Subsystem"),
                 Dock = DockStyle.Right,
-                Width = 178,
+                Width = 172,
                 BackColor = Color.FromArgb(30, 102, 185),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font(this.Font.FontFamily, this.Font.Size, FontStyle.Bold),
             };
+            var btnSyncParent = new Button
+            {
+                Name = "btnSyncSubsystemParams",
+                AccessibleName = "btnSyncSubsystemParams",
+                Text = T("SubsystemTab.BtnSyncParams", "Sync Params"),
+                Dock = DockStyle.Right,
+                Width = 96,
+                UseVisualStyleBackColor = true,
+                Enabled = sourceComponent != null,
+            };
+            var btnTestInputs = new Button
+            {
+                Name = "btnBoundaryTestInputs",
+                AccessibleName = "btnBoundaryTestInputs",
+                Text = T("SubsystemTab.BtnTestInputs", "Test Inputs..."),
+                Dock = DockStyle.Right,
+                Width = 108,
+                UseVisualStyleBackColor = true,
+            };
 
             banner.Controls.Add(lblInfo);
+            banner.Controls.Add(breadcrumbPanel);
+            banner.Controls.Add(btnTestInputs);
+            banner.Controls.Add(btnSyncParent);
             banner.Controls.Add(btnApply);
             banner.Controls.Add(btnClose);
 
@@ -362,13 +406,19 @@ namespace PowerSimBuilder
                 InstanceLabel = sourceComponent?.InstanceName ?? "",
                 OpenedFromReconstruction = !resolution.HasSourceProject,
                 ParentSession = parent,
+                SourceComponent = sourceComponent,
                 HeaderBanner = banner,
+                BreadcrumbPanel = breadcrumbPanel,
                 HeaderInfoLabel = lblInfo,
+                BtnBoundaryInputs = btnTestInputs,
+                BtnSyncFromParent = btnSyncParent,
                 BtnApplySubsystem = btnApply,
                 BtnCloseTab = btnClose,
             };
             subPage.Tag = session;
 
+            btnTestInputs.Click += (_, __) => ShowBoundaryTestInputsDialog(session);
+            btnSyncParent.Click += (_, __) => SyncParamsFromParentInstance(session, showToast: true);
             btnApply.Click += (_, __) => ApplySubsystemTab(session, showSuccessToast: true);
             btnClose.Click += (_, __) => CloseSubsystemTab(session);
 
@@ -394,10 +444,229 @@ namespace PowerSimBuilder
             }
 
             session.Manager.IsModified = false;
+            RebuildBreadcrumb(session);
             UpdateSubsystemBannerText(session);
+            RefreshSubsystemBoundaryBadges(session);
             RefreshTabTitle(session);
             UpdateSaveStatus();
             UpdateEditingTitle(session.SubsystemName);
+        }
+
+        private void RebuildBreadcrumb(CanvasTabSession session)
+        {
+            if (session == null || session.IsRoot || session.BreadcrumbPanel == null) return;
+            var chain = new List<CanvasTabSession>();
+            var visited = new HashSet<CanvasTabSession>();
+            var cur = session;
+            while (cur != null && visited.Add(cur))
+            {
+                chain.Add(cur);
+                if (cur.IsRoot) break;
+                cur = cur.ParentSession;
+                if (cur != null && !_tabs.Contains(cur))
+                    cur = _rootTab;
+            }
+            chain.Reverse();
+
+            session.BreadcrumbPanel.SuspendLayout();
+            try
+            {
+                session.BreadcrumbPanel.Controls.Clear();
+                for (int i = 0; i < chain.Count; i++)
+                {
+                    var node = chain[i];
+                    var label = node.IsRoot
+                        ? T("SubsystemTab.RootTitle", "Main Project")
+                        : node.SubsystemName;
+                    bool isCurrent = ReferenceEquals(node, session);
+
+                    if (isCurrent)
+                    {
+                        var curLbl = new Label
+                        {
+                            AutoSize = true,
+                            Text = label,
+                            Font = new Font(this.Font.FontFamily, this.Font.Size, FontStyle.Bold),
+                            ForeColor = Color.FromArgb(24, 62, 110),
+                            Margin = new Padding(0, 2, 2, 0),
+                        };
+                        session.BreadcrumbPanel.Controls.Add(curLbl);
+                    }
+                    else
+                    {
+                        var targetNode = node;
+                        var link = new LinkLabel
+                        {
+                            AutoSize = true,
+                            Text = label,
+                            LinkColor = Color.FromArgb(25, 92, 175),
+                            Margin = new Padding(0, 2, 2, 0),
+                        };
+                        link.LinkClicked += (_, __) => SwitchToTab(targetNode);
+                        session.BreadcrumbPanel.Controls.Add(link);
+                    }
+
+                    var sep = new Label
+                    {
+                        AutoSize = true,
+                        Text = isCurrent ? " |" : " > ",
+                        ForeColor = Color.DimGray,
+                        Margin = new Padding(1, 2, 1, 0),
+                    };
+                    session.BreadcrumbPanel.Controls.Add(sep);
+                }
+            }
+            finally
+            {
+                session.BreadcrumbPanel.ResumeLayout(true);
+            }
+        }
+
+        private void RefreshSubsystemBoundaryBadges(CanvasTabSession session)
+        {
+            if (session == null || session.IsRoot || session.Canvas == null || session.Manager == null)
+                return;
+
+            var ports = CollectBoundaryPorts(session.Manager);
+            var activeTests = new Dictionary<string, BoundaryTestInputConfig>(StringComparer.OrdinalIgnoreCase);
+            if (session.BoundaryTestInputs != null)
+            {
+                foreach (var b in session.BoundaryTestInputs)
+                {
+                    if (b == null || !b.Enabled || string.IsNullOrEmpty(b.InternalComponent) || string.IsNullOrEmpty(b.Port))
+                        continue;
+                    activeTests[$"{b.InternalComponent}.{b.Port}"] = b;
+                }
+            }
+
+            var badges = new List<BoundaryPortBadgeInfo>();
+            foreach (var p in ports)
+            {
+                if (string.IsNullOrEmpty(p.InternalPort)) continue;
+                int dot = p.InternalPort.IndexOf('.');
+                if (dot <= 0 || dot >= p.InternalPort.Length - 1) continue;
+                var compName = p.InternalPort.Substring(0, dot);
+                var portName = p.InternalPort.Substring(dot + 1);
+                bool isInput = string.Equals(p.Direction, "input", StringComparison.OrdinalIgnoreCase);
+                string testSummary = "";
+                if (isInput && activeTests.TryGetValue(p.InternalPort, out var cfg))
+                    testSummary = cfg.FormatShortSummary();
+
+                badges.Add(new BoundaryPortBadgeInfo
+                {
+                    Component = compName,
+                    Port = portName,
+                    IsInput = isInput,
+                    ExternalPort = p.ExternalPort ?? p.InternalPort,
+                    TestSummary = testSummary,
+                });
+            }
+            session.Canvas.SetBoundaryPortBadges(badges);
+        }
+
+        private ComponentControl ResolveParentSourceComponent(CanvasTabSession session)
+        {
+            if (session == null || session.IsRoot) return null;
+            var parent = session.ParentSession != null && _tabs.Contains(session.ParentSession)
+                ? session.ParentSession
+                : _rootTab;
+            if (parent?.Manager == null) return null;
+            var comps = parent.Manager.GetAllComponents();
+            if (session.SourceComponent != null && comps.Contains(session.SourceComponent))
+                return session.SourceComponent;
+            return comps.FirstOrDefault(c =>
+                c?.Descriptor != null &&
+                string.Equals(c.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(c.Descriptor.Name, session.SubsystemName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private bool SyncParamsFromParentInstance(CanvasTabSession session, bool showToast)
+        {
+            if (session == null || session.IsRoot || session.Manager == null) return false;
+            var srcComp = ResolveParentSourceComponent(session);
+            if (srcComp?.Parameters == null || srcComp.Parameters.Count == 0)
+            {
+                if (showToast && !Test_IsTestMode())
+                {
+                    MessageBox.Show(this,
+                        T("SubsystemTab.MsgNoParentParams", "No parent instance parameters were found to synchronize."),
+                        I18n.T("Common.MsgTitleInfo"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return false;
+            }
+
+            int updated = 0;
+            var children = session.Manager.GetAllComponents();
+            foreach (var kv in srcComp.Parameters)
+            {
+                var pKey = kv.Key ?? "";
+                foreach (var child in children)
+                {
+                    if (child?.Parameters == null) continue;
+                    string targetKey = null;
+                    if (child.Parameters.ContainsKey(pKey))
+                    {
+                        targetKey = pKey;
+                    }
+                    else
+                    {
+                        var normPrefix = NormalizeParamPrefix(child.InstanceName) + "_";
+                        if (pKey.StartsWith(normPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var stripped = pKey.Substring(normPrefix.Length);
+                            if (child.Parameters.ContainsKey(stripped))
+                                targetKey = stripped;
+                        }
+                    }
+
+                    if (targetKey != null)
+                    {
+                        child.Parameters[targetKey] = kv.Value;
+                        updated++;
+                    }
+                }
+            }
+
+            if (updated > 0)
+            {
+                session.Manager.IsModified = true;
+                RefreshTabTitle(session);
+                if (ReferenceEquals(_activeTab, session))
+                {
+                    UpdateSaveStatus();
+                    propertyGrid1?.Refresh();
+                }
+            }
+
+            if (showToast && !Test_IsTestMode())
+            {
+                MessageBox.Show(this,
+                    string.Format(T("SubsystemTab.MsgSyncedParams", "Applied {0} parameter value(s) from parent instance '{1}'."),
+                        updated, srcComp.InstanceName),
+                    T("Common.MsgTitleSuccess", "Success"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            return updated > 0;
+        }
+
+        private static string NormalizeParamPrefix(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "";
+            var chars = name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray();
+            return new string(chars).Trim('_');
+        }
+
+        private void ShowBoundaryTestInputsDialog(CanvasTabSession session)
+        {
+            if (session == null || session.IsRoot || session.Manager == null) return;
+            var ports = CollectBoundaryPorts(session.Manager);
+            using var dlg = new BoundaryTestInputsForm(session.SubsystemName, ports, session.BoundaryTestInputs);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            session.BoundaryTestInputs = dlg.ResultInputs ?? new List<BoundaryTestInputConfig>();
+            RefreshSubsystemBoundaryBadges(session);
+            UpdateSubsystemBannerText(session);
         }
 
         private void UpdateSubsystemBannerText(CanvasTabSession session)
@@ -410,17 +679,20 @@ namespace PowerSimBuilder
             var instNote = string.IsNullOrWhiteSpace(session.InstanceLabel)
                 ? ""
                 : $" [{session.InstanceLabel}]";
+            int activeTestCount = session.BoundaryTestInputs?.Count(b => b != null && b.Enabled) ?? 0;
+            var testNote = activeTestCount > 0 ? $"  [TestIn:{activeTestCount}]" : "";
+
             if (session.OpenedFromReconstruction)
             {
                 session.HeaderInfoLabel.Text = string.Format(
-                    T("SubsystemTab.BannerReconstructed", "Subsystem: {0}{1} (reconstructed from demo_main.py — Save & Update to enable full source_project)"),
-                    session.SubsystemName, instNote);
+                    T("SubsystemTab.BannerReconstructed", "v{1}{0}{2} (reconstructed from demo_main.py)"),
+                    instNote, ver, testNote);
             }
             else
             {
                 session.HeaderInfoLabel.Text = string.Format(
-                    T("SubsystemTab.BannerTitle", "Subsystem: {0}{1}  (v{2}) — Edit blocks/wires or Create Simulation directly"),
-                    session.SubsystemName, instNote, ver);
+                    T("SubsystemTab.BannerTitle", "v{1}{0}{2}"),
+                    instNote, ver, testNote);
             }
         }
 
@@ -500,7 +772,7 @@ namespace PowerSimBuilder
                 var refreshedDesc = componentPalette1?.AvailableComponents
                     .FirstOrDefault(d => string.Equals(d.Name, session.SubsystemName, StringComparison.Ordinal));
                 int syncedInstances = refreshedDesc != null
-                    ? SyncSubsystemDescriptorAcrossTabs(refreshedDesc)
+                    ? SyncSubsystemDescriptorAcrossTabs(refreshedDesc, targetDir)
                     : 0;
 
                 if (ReferenceEquals(_activeTab, session))
@@ -539,7 +811,7 @@ namespace PowerSimBuilder
             }
         }
 
-        private int SyncSubsystemDescriptorAcrossTabs(ComponentDescriptor updatedDescriptor)
+        private int SyncSubsystemDescriptorAcrossTabs(ComponentDescriptor updatedDescriptor, string updatedSourceDir = null)
         {
             if (updatedDescriptor == null) return 0;
             int updatedCount = 0;
@@ -561,7 +833,10 @@ namespace PowerSimBuilder
                 }
                 if (touched)
                 {
-                    tab.Workspace?.LocalizeProjectDependencies(tab.Manager);
+                    if (!string.IsNullOrWhiteSpace(updatedSourceDir))
+                        tab.Workspace?.RefreshLocalizedSubsystem(updatedDescriptor.Name, updatedSourceDir);
+                    else
+                        tab.Workspace?.LocalizeProjectDependencies(tab.Manager);
                     tab.Canvas.UpdateAllConnectionVisuals();
                     tab.Canvas.Invalidate();
                     if (ReferenceEquals(tab, _activeTab) && propertyGrid1 != null)
@@ -644,6 +919,26 @@ namespace PowerSimBuilder
         internal bool Test_CloseActiveSubsystemTab(bool forceDiscard = false)
             => _activeTab != null && !_activeTab.IsRoot && CloseSubsystemTab(_activeTab, forceDiscard);
         internal void Test_SwitchToRootTab() => SwitchToTab(_rootTab);
+        internal void Test_SetBoundaryTestInputs(List<BoundaryTestInputConfig> inputs)
+        {
+            if (_activeTab == null || _activeTab.IsRoot) return;
+            _activeTab.BoundaryTestInputs = inputs ?? new List<BoundaryTestInputConfig>();
+            RefreshSubsystemBoundaryBadges(_activeTab);
+            UpdateSubsystemBannerText(_activeTab);
+        }
+        internal bool Test_SyncParamsFromParent()
+            => _activeTab != null && !_activeTab.IsRoot && SyncParamsFromParentInstance(_activeTab, showToast: false);
+        internal IReadOnlyList<string> Test_GetActiveBreadcrumbLabels()
+        {
+            if (_activeTab?.BreadcrumbPanel == null) return Array.Empty<string>();
+            var list = new List<string>();
+            foreach (Control c in _activeTab.BreadcrumbPanel.Controls)
+            {
+                if ((c is LinkLabel || c is Label) && !string.IsNullOrWhiteSpace(c.Text) && c.Text.Trim() != ">" && c.Text.Trim() != "|")
+                    list.Add(c.Text.Trim());
+            }
+            return list;
+        }
         internal void Test_DoubleClickComponent(ComponentControl comp)
         {
             if (comp == null) return;
