@@ -67,6 +67,7 @@ namespace PowerSimBuilder
         private readonly List<string> _signalOrder = new List<string>();
         private readonly Dictionary<string, double> _latestValues = new Dictionary<string, double>(StringComparer.Ordinal);
         private readonly List<LiveEventMarker> _eventMarkers = new List<LiveEventMarker>();
+        private readonly Dictionary<string, int> _irqLabelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly ListBox _lstEventLog;
 
         private double _lastTime;
@@ -493,6 +494,14 @@ namespace PowerSimBuilder
                 {
                     foreach (var ev in pkt.Events)
                     {
+                        bool isState = string.Equals(ev.Kind, "state", StringComparison.OrdinalIgnoreCase);
+                        if (!isState)
+                        {
+                            _irqLabelCounts.TryGetValue(ev.Label, out int cnt);
+                            _irqLabelCounts[ev.Label] = cnt + 1;
+                            // Avoid solid wall of markers from high-frequency periodic IRQs (e.g. 50ms ADC EOC)
+                            if (cnt >= 3) continue;
+                        }
                         if (_eventMarkers.Count < 200)
                             _eventMarkers.Add(ev);
                     }
@@ -548,6 +557,7 @@ namespace PowerSimBuilder
                 _signalOrder.Clear();
                 _latestValues.Clear();
                 _eventMarkers.Clear();
+                _irqLabelCounts.Clear();
                 _lastTime = 0.0;
                 _lastPct = 0.0;
                 _stride = 1;
