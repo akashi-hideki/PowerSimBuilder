@@ -845,31 +845,6 @@ public void RefreshEditPanel()
             btnAiPrompt.Click += (s, e) => ShowAiPromptDialog();
             _aiPromptAvailable = true;
             panelTop.Controls.Add(btnAiPrompt);
-            if (btnEventSchedule == null)
-            {
-                btnEventSchedule = new Button
-                {
-                    Name = "btnEventSchedule",
-                    Text = "Event Schedule...",
-                    Width = 126,
-                    Height = btnAiPrompt.Height,
-                    Location = new System.Drawing.Point(Math.Max(290, btnAiPrompt.Left - 134), btnAiPrompt.Top),
-                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                    FlatStyle = FlatStyle.System,
-                };
-                btnEventSchedule.Click += (s, e) =>
-                {
-                    using var dlg = new EventScheduleForm(EventSchedule, null, SimTime > 0 ? SimTime : 300.0);
-                    if (dlg.ShowDialog(this) == DialogResult.OK)
-                    {
-                        EventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
-                        if (_executor != null) _executor.EventSchedule = EventSchedule;
-                        if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
-                            _liveMonitorForm.SetLiveEventButtons(EventSchedule);
-                    }
-                };
-                panelTop.Controls.Add(btnEventSchedule);
-            }
         }
 
         private void EnsureMcuAssistantButton()
@@ -937,6 +912,33 @@ public void RefreshEditPanel()
             };
             btnPlotSignals.Click += (_, __) => ShowPlotSignalsDialog();
             panel1.Controls.Add(btnPlotSignals);
+
+            if (btnEventSchedule == null)
+            {
+                btnEventSchedule = new Button
+                {
+                    Name = "btnEventSchedule",
+                    AccessibleName = "btnEventSchedule",
+                    Text = "Event Schedule...",
+                    Size = new System.Drawing.Size(140, 24),
+                    Location = new System.Drawing.Point(354, 14),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                    UseVisualStyleBackColor = true,
+                    Visible = enableRunButtons,
+                };
+                btnEventSchedule.Click += (_, __) =>
+                {
+                    using var dlg = new EventScheduleForm(EventSchedule, null, SimTime > 0 ? SimTime : 300.0);
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        EventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
+                        if (_executor != null) _executor.EventSchedule = EventSchedule;
+                        if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
+                            _liveMonitorForm.SetLiveEventButtons(EventSchedule);
+                    }
+                };
+                panel1.Controls.Add(btnEventSchedule);
+            }
         }
 
         private void ApplyMonitorConfiguration(LivePlotMonitorForm form)
