@@ -146,5 +146,47 @@ finally:
                 Assert.Equal(2, dlg.ResultEntries.Count);
             });
         }
+
+        [Fact]
+        public void LivePlotMonitorForm_ZeroLiveButtons_InitialIrqLogVisible_And_ComboBoxTrigger()
+        {
+            GuiSta.Run(() =>
+            {
+                using var mon = new LivePlotMonitorForm("test.py");
+                mon.Show();
+
+                // 1) IRQ Log listbox must be visible immediately on startup
+                var lst = mon.Controls.Find("lstLiveIrqEvents", searchAllChildren: true).FirstOrDefault();
+                Assert.NotNull(lst);
+                Assert.True(lst.Visible, "IRQ Log panel should be visible from startup.");
+
+                // 2) When user unchecks LiveBtn on all entries, quick button host must have EXACTLY 0 buttons
+                mon.SetLiveEventButtons(new[]
+                {
+                    new EventScheduleEntry { TimeSeconds = 120.0, Kind = "event", Layer = "DriverInput", EventName = "DOOR_OPEN", Enabled = true, LiveButton = false },
+                });
+                var pnl = mon.Controls.Find("pnlLiveEventControls", searchAllChildren: true).FirstOrDefault();
+                Assert.NotNull(pnl);
+                var host = pnl.Controls.OfType<FlowLayoutPanel>().FirstOrDefault();
+                Assert.NotNull(host);
+                Assert.Empty(host.Controls.OfType<Button>());
+
+                // 3) ComboBox trigger selector must be populated and fire LiveEventRequested
+                var cmb = mon.Controls.Find("cmbCustomLiveEvent", searchAllChildren: true).OfType<ComboBox>().FirstOrDefault();
+                Assert.NotNull(cmb);
+                Assert.True(cmb.Items.Count >= 3);
+                cmb.SelectedItem = "MwOven:OV_STOP";
+
+                string gotLayer = null, gotEvent = null;
+                mon.LiveEventRequested += (l, e) => { gotLayer = l; gotEvent = e; };
+                var btnTrigger = pnl.Controls.OfType<Button>().FirstOrDefault(b => b.Text == "Trigger");
+                Assert.NotNull(btnTrigger);
+                typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(btnTrigger, new object[] { EventArgs.Empty });
+
+                Assert.Equal("MwOven", gotLayer);
+                Assert.Equal("OV_STOP", gotEvent);
+            });
+        }
     }
 }
