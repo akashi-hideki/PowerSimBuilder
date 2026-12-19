@@ -1058,20 +1058,40 @@ namespace PowerSimBuilder
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Dock = DockStyle.Fill,
             };
-            var mcuProfiles = new (string Label, string[] Types)[]
+            var mcuProfiles = new List<(string Label, string[] Types)>
             {
                 (T("Palette.McuProfileAll", "All MCU Peripherals"), null),
-                ("ARM Cortex-M (STM32 / GD32 / AT32)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
-                ("Renesas RX (MTU)", new[] { "MtuTimeBase", "MtuCompareMatch", "MtuInputCapture", "McuAdc", "McuExtIrq" }),
+                ("GD32F3 / GD32F4 (China - GigaDevice)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("AT32F4 (China - Artery)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("CH32V3 / CH32F2 (China - WCH)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("STM32F4 / STM32G4 (Europe - STMicro)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("LPC / i.MX RT (Europe - NXP)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("XMC4000 (Europe - Infineon)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("TI C2000 / MSPM0 (USA - TI)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("SAM / PIC32 (USA - Microchip)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
                 ("Simple Timer / ADC / INT", new[] { "McuSysTick", "McuAdc", "McuExtIrq" }),
             };
+            // Dynamically append any external Vendor Pack profiles
+            try
+            {
+                var vendorProfiles = McuVendorPackLoader.GetAllProfiles(
+                    McuVendorPackLoader.LoadAllPacks(Directory.GetCurrentDirectory()));
+                foreach (var vp in vendorProfiles)
+                {
+                    if (vp == null || string.IsNullOrWhiteSpace(vp.DisplayName)) continue;
+                    if (mcuProfiles.Any(m => string.Equals(m.Label, vp.DisplayName, StringComparison.OrdinalIgnoreCase))) continue;
+                    mcuProfiles.Add((vp.DisplayName + " [Pack]", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }));
+                }
+            }
+            catch { }
+
             foreach (var mp in mcuProfiles)
                 cmbMcuProfile.Items.Add(mp.Label);
             cmbMcuProfile.SelectedIndex = 0;
             cmbMcuProfile.SelectedIndexChanged += (_, __) =>
             {
                 int idx = cmbMcuProfile.SelectedIndex;
-                if (idx >= 0 && idx < mcuProfiles.Length)
+                if (idx >= 0 && idx < mcuProfiles.Count)
                     componentPalette1?.SetMcuProfileFilter(mcuProfiles[idx].Types);
             };
             mcuProfileRow.Controls.Add(cmbMcuProfile);

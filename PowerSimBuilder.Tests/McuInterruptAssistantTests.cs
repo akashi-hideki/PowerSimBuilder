@@ -712,8 +712,10 @@ class MwOvenController(StaTableControllerBase):
                 paletteTab.SelectedIndex = 1;
                 var cmbMcu = Assert.IsType<System.Windows.Forms.ComboBox>(form.Controls.Find("cmbPaletteMcuProfile", true).First());
                 Assert.True(cmbMcu.Items.Count >= 4);
-                // Select "Simple Timer / ADC / INT" (index 3) -> excludes Advanced Timer 4Ch
-                cmbMcu.SelectedIndex = 3;
+                // Select "Simple Timer / ADC / INT" -> excludes Advanced Timer 4Ch
+                int simpleIdx = cmbMcu.Items.IndexOf("Simple Timer / ADC / INT");
+                Assert.True(simpleIdx >= 0);
+                cmbMcu.SelectedIndex = simpleIdx;
                 var simpleBtns = palette.Controls.OfType<System.Windows.Forms.Button>().Select(b => b.Text).ToList();
                 Assert.Contains(simpleBtns, t => t.IndexOf("MCU ADC", StringComparison.OrdinalIgnoreCase) >= 0);
                 Assert.DoesNotContain(simpleBtns, t => t.IndexOf("Advanced Timer 4Ch", StringComparison.OrdinalIgnoreCase) >= 0);
