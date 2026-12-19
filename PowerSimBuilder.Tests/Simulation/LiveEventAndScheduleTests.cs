@@ -304,5 +304,221 @@ finally:
                 if (File.Exists(tmpPy)) File.Delete(tmpPy);
             }
         }
+
+        [Fact]
+        public void LiveEventDispatcher_SourceOutputOverride_UpdatesPlottedSignalAndPropagatesDownstream()
+        {
+            string repoRoot = FindRepoRoot();
+            string script = @"
+import json, tempfile, os, sys
+sys.path.insert(0, 'user_components/OvenMcuUnit')
+from subsystem import OvenMcuUnit
+from python_runtime import SimulationData
+from python_runtime.components import StepPulseSource, OvenChamber, PIDController
+from python_runtime.live_events import LiveEventDispatcher
+
+door = StepPulseSource('Door Open Switch')
+door.parameters['step_time_s'] = 100.0
+door.parameters['high_value'] = 1.0
+pid = PIDController('PID Controller')
+pid.parameters['kp'] = 0.02; pid.parameters['ki'] = 0.001; pid.parameters['out_min'] = 0.0; pid.parameters['out_max'] = 1.0; pid.parameters['setpoint'] = 150.0
+oven = OvenChamber('OvenChamber')
+oven.parameters['ambient_temp'] = 25.0; oven.parameters['initial_temp'] = 25.0
+mcu = OvenMcuUnit('OvenMcuUnit')
+mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['auto_events'] = 'demo_oven'
+mcu.parameters['gate_layer'] = 'DriverInput'
+mcu.parameters['gate_states'] = 'InIdle'
+mcu.parameters['gate_input_port'] = 'heater_command'
+mcu.parameters['gate_output_port'] = 'heater_top_duty'
+
+comps = {
+    'door open switch': door,
+    'pid controller': pid,
+    'ovenchamber': oven,
+    'ovenmcuunit': mcu,
+}
+sd = SimulationData(0.5)
+
+with tempfile.NamedTemporaryFile('w', suffix='.events', delete=False, encoding='utf-8') as tf:
+    qpath = tf.name
+
+try:
+    disp = LiveEventDispatcher(schedule=[], queue_file=qpath)
+    door_sig_before = -1.0
+    door_sig_after_on = -1.0
+    door_sig_after_off = -1.0
+    duty_before = -1.0
+    duty_after_on = -1.0
+
+    for step in range(120):
+        t = step * 0.5
+        if step == 40:  # t = 20.0s: override Door Open Switch.value = 1 (before its own t=100s step!)
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'input', 'target': 'Door Open Switch', 'port': 'value', 'value': 1.0}) + '\n')
+        if step == 80:  # t = 40.0s: override Door Open Switch.value = 0
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'input', 'target': 'Door Open Switch', 'port': 'value', 'value': 0.0}) + '\n')
+
+        disp.step(t, comps)
+        for c in comps.values():
+            c.update(t, 0.5, sd)
+        disp.apply_outputs(comps)
+
+        # Propagate connections (same order as PythonSimulationMainBuilder)
+        pid.inputs['measured'] = oven.outputs['oven_current_temp']
+        mcu.inputs['heater_command'] = pid.outputs['control']
+        mcu.inputs['oven_current_temp'] = oven.outputs['oven_current_temp']
+        mcu.inputs['door_pin'] = door.outputs['value']
+        oven.inputs['heater_top_duty'] = mcu.outputs['heater_top_duty']
+
+        if step == 30:
+            door_sig_before = float(door.outputs['value'])
+            duty_before = float(mcu.outputs['heater_top_duty'])
+        elif step == 50:
+            door_sig_after_on = float(door.outputs['value'])
+            duty_after_on = float(mcu.outputs['heater_top_duty'])
+        elif step == 90:
+            door_sig_after_off = float(door.outputs['value'])
+
+    print(json.dumps({
+        'door_sig_before': door_sig_before,
+        'door_sig_after_on': door_sig_after_on,
+        'door_sig_after_off': door_sig_after_off,
+        'duty_before': duty_before,
+        'duty_after_on': duty_after_on,
+    }))
+finally:
+    if os.path.exists(qpath):
+        os.remove(qpath)
+";
+            string tmpPy = Path.Combine(Path.GetTempPath(), $"psb_src_ovr_{Guid.NewGuid():N}.py");
+            File.WriteAllText(tmpPy, script, new UTF8Encoding(false));
+            try
+            {
+                var psi = new ProcessStartInfo("python", $"\"{tmpPy}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                psi.Environment["PYTHONPATH"] = Path.Combine(repoRoot, "src");
+                using var proc = Process.Start(psi);
+                Assert.NotNull(proc);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                Assert.True(proc.WaitForExit(30000));
+                Assert.True(proc.ExitCode == 0, $"stderr:\n{stderr}");
+
+                using var doc = JsonDocument.Parse(stdout.Trim());
+                var root = doc.RootElement;
+                Assert.Equal(0.0, root.GetProperty("door_sig_before").GetDouble());
+                Assert.Equal(1.0, root.GetProperty("door_sig_after_on").GetDouble());
+                Assert.Equal(0.0, root.GetProperty("door_sig_after_off").GetDouble());
+                Assert.True(root.GetProperty("duty_before").GetDouble() > 0.0);
+                Assert.Equal(0.0, root.GetProperty("duty_after_on").GetDouble());
+            }
+            finally
+            {
+                if (File.Exists(tmpPy)) File.Delete(tmpPy);
+            }
+        }
+
+        [Fact]
+        public void LiveEventDispatcher_SwGlobalOverride_And_Long300sStressCycle()
+        {
+            string repoRoot = FindRepoRoot();
+            string script = @"
+import json, tempfile, os, sys
+sys.path.insert(0, 'user_components/OvenMcuUnit')
+from subsystem import OvenMcuUnit
+from python_runtime import SimulationData
+from python_runtime.live_events import LiveEventDispatcher
+
+mcu = OvenMcuUnit('OvenMcuUnit')
+mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['auto_events'] = 'demo_oven'
+mcu.parameters['gate_layer'] = 'DriverInput'
+mcu.parameters['gate_states'] = 'InIdle'
+mcu.parameters['gate_input_port'] = 'heater_command'
+mcu.parameters['gate_output_port'] = 'heater_top_duty'
+
+comps = {'ovenmcuunit': mcu}
+sd = SimulationData(0.5)
+
+with tempfile.NamedTemporaryFile('w', suffix='.events', delete=False, encoding='utf-8') as tf:
+    qpath = tf.name
+
+try:
+    sched = [
+        {'time': 25.0, 'kind': 'global', 'port': 'stage_mode', 'value': 3.0, 'enabled': True},
+        {'time': 50.0, 'kind': 'event', 'layer': 'DriverInput', 'event': 'DOOR_OPEN', 'enabled': True},
+        {'time': 100.0, 'kind': 'event', 'layer': 'DriverInput', 'event': 'DOOR_CLOSE', 'enabled': True},
+    ]
+    disp = LiveEventDispatcher(schedule=sched, queue_file=qpath)
+    duties = {}
+
+    for step in range(600):
+        t = step * 0.5
+        if step == 300:  # t = 150.0s live DOOR_OPEN
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'event', 'layer': 'DriverInput', 'event': 'DOOR_OPEN'}) + '\n')
+        if step == 400:  # t = 200.0s live DOOR_CLOSE
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'event', 'layer': 'DriverInput', 'event': 'DOOR_CLOSE'}) + '\n')
+
+        disp.step(t, comps)
+        mcu.inputs['heater_command'] = 1.0
+        mcu.inputs['oven_current_temp'] = 60.0
+        mcu.update(t, 0.5, sd)
+        disp.apply_outputs(comps)
+
+        if step in (40, 120, 220, 320, 420):
+            duties[str(step)] = float(mcu.outputs['heater_top_duty'])
+
+    rt = mcu._comp._runtime
+    stage_mode = float(rt.globals.get('stage_mode', -1.0)) if rt and hasattr(rt, 'globals') else -1.0
+    print(json.dumps({'stage_mode': stage_mode, 'duties': duties}))
+finally:
+    if os.path.exists(qpath):
+        os.remove(qpath)
+";
+            string tmpPy = Path.Combine(Path.GetTempPath(), $"psb_stress_{Guid.NewGuid():N}.py");
+            File.WriteAllText(tmpPy, script, new UTF8Encoding(false));
+            try
+            {
+                var psi = new ProcessStartInfo("python", $"\"{tmpPy}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                psi.Environment["PYTHONPATH"] = Path.Combine(repoRoot, "src");
+                using var proc = Process.Start(psi);
+                Assert.NotNull(proc);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                Assert.True(proc.WaitForExit(30000));
+                Assert.True(proc.ExitCode == 0, $"stderr:\n{stderr}");
+
+                using var doc = JsonDocument.Parse(stdout.Trim());
+                var root = doc.RootElement;
+                Assert.Equal(3.0, root.GetProperty("stage_mode").GetDouble());
+                var duties = root.GetProperty("duties");
+                Assert.Equal(1.0, duties.GetProperty("40").GetDouble());   // t=20s heating
+                Assert.Equal(0.0, duties.GetProperty("120").GetDouble());  // t=60s after sched DOOR_OPEN
+                Assert.Equal(1.0, duties.GetProperty("220").GetDouble());  // t=110s after sched DOOR_CLOSE
+                Assert.Equal(0.0, duties.GetProperty("320").GetDouble());  // t=160s after live DOOR_OPEN
+                Assert.Equal(1.0, duties.GetProperty("420").GetDouble());  // t=210s after live DOOR_CLOSE
+            }
+            finally
+            {
+                if (File.Exists(tmpPy)) File.Delete(tmpPy);
+            }
+        }
     }
 }

@@ -1648,7 +1648,15 @@ namespace PowerSimBuilder
             {
                 string cname = comp?.Descriptor?.Name ?? "";
                 if (string.IsNullOrWhiteSpace(cname)) continue;
-                foreach (var p in comp.Descriptor.InputPorts ?? Array.Empty<string>())
+                var inPorts = comp.Descriptor.InputPorts ?? Array.Empty<string>();
+                var outPorts = comp.Descriptor.OutputPorts ?? Array.Empty<string>();
+                // Include source output ports (e.g. Door Open Switch.value) first so plotted signals move directly
+                if (inPorts.Length == 0)
+                {
+                    foreach (var p in outPorts)
+                        Add($"{cname}.{p}");
+                }
+                foreach (var p in inPorts)
                     Add($"{cname}.{p}");
             }
             Add("[VAR] stage_mode");

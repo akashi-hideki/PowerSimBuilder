@@ -208,7 +208,7 @@ class ControllerBox(Component):
         prev: dict[str, str] = getattr(self, "_prev_layer_states", {})
         if not hasattr(self, "_prev_layer_states"):
             self._prev_layer_states = prev
-        for layer in self._runtime.layers:
+        for layer in getattr(self._runtime, "layers", ()):
             lname = layer.layer_name
             cur_state = str(layer.state)
             old_state = prev.get(lname)

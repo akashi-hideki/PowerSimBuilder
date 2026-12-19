@@ -178,11 +178,25 @@ class LiveEventDispatcher:
         for cmd in self._poll_queue_file():
             self._apply_command(cmd, components, t, "LIVE")
 
-        # Apply latched input overrides
+        # Apply latched input overrides (and output overrides for source blocks)
         for (target, port), val in self._latched_inputs.items():
             for cid, comp in components.items():
-                if cid.lower() == target.lower() and hasattr(comp, "inputs"):
-                    comp.inputs[port] = val
+                if cid.lower() == target.lower():
+                    if hasattr(comp, "inputs") and port in comp.inputs:
+                        comp.inputs[port] = val
+                    if hasattr(comp, "outputs") and port in comp.outputs:
+                        comp.outputs[port] = val
+
+    def apply_outputs(self, components: dict[str, Any]) -> None:
+        """Re-apply latched output-port overrides after comp.update()."""
+        for (target, port), val in self._latched_inputs.items():
+            for cid, comp in components.items():
+                if (
+                    cid.lower() == target.lower()
+                    and hasattr(comp, "outputs")
+                    and port in comp.outputs
+                ):
+                    comp.outputs[port] = val
 
     def drain_recent_events(self) -> list[dict[str, Any]]:
         if not self._recent_events:

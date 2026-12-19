@@ -912,6 +912,7 @@ namespace PowerSimBuilder
             {
                 AddLineToSection("function_def", line);
             }
+            AddLineToSection("function_def", "        _live_events.apply_outputs(components)");
             AddLineToSection("function_def", "");
 
             // 接続更新ループ
