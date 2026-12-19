@@ -76,6 +76,7 @@ namespace PowerSimBuilder
         public event EventHandler<ComponentControl> McuInterruptSetupRequested;
         public event EventHandler<ComponentControl> ConnectIrqIsrRequested;
         public event EventHandler<(ComponentControl Source, string SourcePort, ComponentControl TargetController)> QuickIrqConnectRequested;
+        public event EventHandler PortsChanged;
 
         private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
         private List<BoundaryPortBadgeInfo> _boundaryPortBadges = new List<BoundaryPortBadgeInfo>();
@@ -88,6 +89,7 @@ namespace PowerSimBuilder
         private ToolStripMenuItem _connectIrqMenuItem;
 
         internal IReadOnlyList<CanvasPlotBadgeInfo> ActivePlotBadges => _activePlotBadges;
+        internal IReadOnlyList<BoundaryPortBadgeInfo> BoundaryPortBadges => _boundaryPortBadges;
         internal string FocusedPlotComponent => _focusedPlotComp;
         internal string FocusedPlotPort => _focusedPlotPort;
 
@@ -3731,11 +3733,10 @@ private void ClearCanvas()
                     generatedPath,
                     null,
                     selIn,
-                    selOut);
+                    selOut,
+                    includeDirectIrqPorts: true);
 
-                var d = SelectedComponent.Descriptor;
-                d.InputPorts  = rebuilt.InputPorts;
-                d.OutputPorts = rebuilt.OutputPorts;
+                SelectedComponent.ApplyUpdatedDescriptor(rebuilt);
 
                 if (SelectedComponent.Parameters != null)
                 {
@@ -3743,7 +3744,10 @@ private void ClearCanvas()
                     SelectedComponent.Parameters["selected_output_ports"] = string.Join(",", selOut);
                 }
 
+                UpdateComponentConnections(SelectedComponent);
                 SelectedComponent.Invalidate();
+                Invalidate();
+                PortsChanged?.Invoke(this, EventArgs.Empty);
                 EditLogEvent("PortsSelected",
                     ("instance", SelectedComponent.InstanceName ?? ""),
                     ("inputs",  string.Join(",", selIn)),

@@ -737,5 +737,66 @@ class MwOvenController(StaTableControllerBase):
                 Assert.DoesNotContain(simpleBtns, t => t.IndexOf("Advanced Timer 4Ch", StringComparison.OrdinalIgnoreCase) >= 0);
             });
         }
+
+        [Fact]
+        public void SubsystemBoundaryBadges_ExactCountAndNoOrphanBadges_AfterPortShrink()
+        {
+            StaTestRunner.Run(() =>
+            {
+                using var form = new MainForm();
+                form.Show();
+                form.Hide();
+
+                var largeDesc = new ComponentDescriptor
+                {
+                    Name = "TestMcuCtrl",
+                    Type = "ControllerBox",
+                    Category = "Control",
+                    InputPorts = new[] { "in1", "in2", "in3", "in4", "in5", "in6", "in7", "in8", "irq_A", "irq_B" },
+                    OutputPorts = new[] { "out1", "out2", "out3", "out4", "out5", "out6" },
+                    Parameters = new System.Collections.Generic.List<ParameterDescriptor>(),
+                };
+                form.CreateNewMcuSubsystemTab("QuantBadgeTest", largeDesc);
+
+                var canvasTabs = form.Controls.Find("canvasTabControl", true).OfType<System.Windows.Forms.TabControl>().First();
+                var subPage = canvasTabs.SelectedTab;
+                var subCanvas = subPage.Controls.OfType<DesignCanvas>().First();
+                var cb = subCanvas.Controls.OfType<ComponentControl>().First(c => c.Descriptor.Type == "ControllerBox");
+                int initialHeight = cb.Height;
+
+                // Shrink ports (simulating Select Ports... deselecting most ports)
+                var smallDesc = new ComponentDescriptor
+                {
+                    Name = "TestMcuCtrl",
+                    Type = "ControllerBox",
+                    Category = "Control",
+                    InputPorts = new[] { "in1", "in2", "irq_A" },
+                    OutputPorts = new[] { "out1", "out2" },
+                    Parameters = new System.Collections.Generic.List<ParameterDescriptor>(),
+                };
+                cb.ApplyUpdatedDescriptor(smallDesc);
+                // Trigger PortsChanged via internal helper / OnTabCanvasModified
+                var portsChangedField = typeof(DesignCanvas).GetField("PortsChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var del = portsChangedField?.GetValue(subCanvas) as EventHandler;
+                del?.Invoke(subCanvas, EventArgs.Empty);
+
+                // Quantitative invariants:
+                // 1) Component height must shrink
+                Assert.True(cb.Height < initialHeight, $"Expected height < {initialHeight}, got {cb.Height}");
+
+                // 2) Exact IN/OUT badge counts match current unconnected ports (0 orphan badges)
+                var badges = subCanvas.BoundaryPortBadges;
+                var inBadges = badges.Where(b => b.IsInput).ToList();
+                var outBadges = badges.Where(b => !b.IsInput).ToList();
+                Assert.Equal(3, inBadges.Count);
+                Assert.Equal(2, outBadges.Count);
+
+                // 3) Every badge port name exists in current Descriptor
+                foreach (var b in inBadges)
+                    Assert.Contains(b.Port, cb.Descriptor.InputPorts);
+                foreach (var b in outBadges)
+                    Assert.Contains(b.Port, cb.Descriptor.OutputPorts);
+            });
+        }
     }
 }

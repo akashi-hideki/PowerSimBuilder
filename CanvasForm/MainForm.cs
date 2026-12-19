@@ -3264,6 +3264,8 @@ namespace PowerSimBuilder
                     {
                         existingOnCanvas.ApplyUpdatedDescriptor(descriptor);
                         existingOnCanvas.Parameters["generated_path"] = genPath;
+                        if (_activeTab != null && !_activeTab.IsRoot)
+                            RefreshSubsystemBoundaryBadges(_activeTab);
                     }
                     else
                     {
