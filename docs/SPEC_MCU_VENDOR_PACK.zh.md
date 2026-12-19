@@ -90,7 +90,23 @@ VendorMcuPack_v1.0.0.zip
 
 ---
 
-## 5. 厂商包验收测试流程
+## 5. 独立制作与校验工具（`tools/mcu_vendor_pack_tool.py`）与验收流程
+
+针对内部私有包或外部芯片厂商离线供包，项目内置了零第三方依赖的独立工具（仅使用 Python 3.10+ 标准库，单独复制 `tools/mcu_vendor_pack_tool.py` 亦可脱离主工程独立运行）：
+
+- **启动独立 GUI 工具**（也可双击 `tools/mcu_vendor_pack_studio.bat`）：
+  ```powershell
+  python tools\mcu_vendor_pack_tool.py
+  ```
+- **命令行流程（`init` → `validate` → `package` → `install`）**：
+  ```powershell
+  python tools\mcu_vendor_pack_tool.py init my_private_pack --pack-id acme_m4 --vendor "Private Team" --custom-component AcmePwmTimer
+  python tools\mcu_vendor_pack_tool.py validate my_private_pack
+  python tools\mcu_vendor_pack_tool.py package my_private_pack --out dist\
+  python tools\mcu_vendor_pack_tool.py install dist\acme_m4_v1.0.0.zip --scope user
+  ```
+
+### GUI 验收测试流程
 1. 打开 **StaTable Import → `MCU / TIM & IRQ...`**（或右键 `ControllerBox` → **MCU / TIM & Interrupt Assistant...**）。
 2. 通过 **`Import Vendor Pack (.json/.zip)...`** 导入厂商 `.json` 或 `.zip`。
 3. 选中导入的芯片配置，验证主频/分频/标签切换正常、画布模块自动放置连线与全流程仿真运行通过。

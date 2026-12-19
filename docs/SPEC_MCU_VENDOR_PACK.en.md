@@ -90,7 +90,23 @@ VendorMcuPack_v1.0.0.zip
 
 ---
 
-## 5. Vendor Acceptance Checklist
+## 5. Standalone Pack Builder Tool (`tools/mcu_vendor_pack_tool.py`) & Acceptance
+
+For private/in-house MCU packs or offline external silicon-vendor authoring, PowerSimBuilder includes a zero-dependency standalone builder (Python 3.10+ stdlib only — `tools/mcu_vendor_pack_tool.py` also runs standalone when copied outside the repository):
+
+- **Launch Standalone GUI Studio** (or double-click `tools/mcu_vendor_pack_studio.bat`):
+  ```powershell
+  python tools\mcu_vendor_pack_tool.py
+  ```
+- **CLI Workflow (`init` -> `validate` -> `package` -> `install`)**:
+  ```powershell
+  python tools\mcu_vendor_pack_tool.py init my_private_pack --pack-id acme_m4 --vendor "Private Team" --custom-component AcmePwmTimer
+  python tools\mcu_vendor_pack_tool.py validate my_private_pack
+  python tools\mcu_vendor_pack_tool.py package my_private_pack --out dist\
+  python tools\mcu_vendor_pack_tool.py install dist\acme_m4_v1.0.0.zip --scope user
+  ```
+
+### GUI Acceptance Checklist
 1. Open **StaTable Import -> `MCU / TIM & IRQ...`** (or right-click `ControllerBox` -> **MCU / TIM & Interrupt Assistant...**).
 2. Import the vendor `.json` or `.zip` via **`Import Vendor Pack (.json/.zip)...`**.
 3. Select the imported chip profile and verify clock/prescaler/label updates, block auto-placement, and clean end-to-end simulation execution.

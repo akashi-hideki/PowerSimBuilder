@@ -52,6 +52,8 @@ DOCS = [
     "MANUAL_STATABLE_MCU_EVALUATION.zh.md",
     "TUTORIAL_AI_PROMPT_FREEPLAN.en.md",
     "TUTORIAL_AI_PROMPT_FREEPLAN.zh.md",
+    "SPEC_MCU_VENDOR_PACK.en.md",
+    "SPEC_MCU_VENDOR_PACK.zh.md",
 ]
 RUNTIME_TOOLS = [
     "export_subsystem.py",
@@ -59,6 +61,8 @@ RUNTIME_TOOLS = [
     "role_function_assistant.py",
     "ai_prompt_assistant.py",
     "gemini_subsystem_assistant.py",
+    "mcu_vendor_pack_tool.py",
+    "mcu_vendor_pack_studio.bat",
 ]
 
 SETUP_PS1 = r'''# Run once after extracting. Requires Python 3.10+ on PATH.
