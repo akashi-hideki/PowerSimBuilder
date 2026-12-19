@@ -520,5 +520,49 @@ finally:
                 if (File.Exists(tmpPy)) File.Delete(tmpPy);
             }
         }
+
+        [Fact]
+        public void EventScheduleForm_LoadDoorSwitchSample_PrefersSourceValueOverDownstreamPin()
+        {
+            var candidates = new[]
+            {
+                "Door Open Switch.value",
+                "OvenMcuUnit.door_pin",
+                "OvenMcuUnit.heater_command",
+            };
+            using var dlg = new EventScheduleForm(new System.Collections.Generic.List<EventScheduleEntry>(), candidates, 300.0);
+            dlg.Show();
+            try
+            {
+                Button sampleBtn = null;
+                foreach (Control c in dlg.Controls)
+                {
+                    if (c is FlowLayoutPanel flp)
+                    {
+                        foreach (Control child in flp.Controls)
+                        {
+                            if (child is Button b && b.Text.IndexOf("Sample", StringComparison.OrdinalIgnoreCase) >= 0)
+                                sampleBtn = b;
+                        }
+                    }
+                }
+                Assert.NotNull(sampleBtn);
+                sampleBtn.PerformClick();
+                var okBtn = dlg.AcceptButton as Button;
+                Assert.NotNull(okBtn);
+                okBtn.PerformClick();
+                Assert.Equal(2, dlg.ResultEntries.Count);
+                Assert.Equal("Door Open Switch", dlg.ResultEntries[0].TargetComponent);
+                Assert.Equal("value", dlg.ResultEntries[0].PortName);
+                Assert.Equal(1.0, dlg.ResultEntries[0].Value);
+                Assert.Equal("Door Open Switch", dlg.ResultEntries[1].TargetComponent);
+                Assert.Equal("value", dlg.ResultEntries[1].PortName);
+                Assert.Equal(0.0, dlg.ResultEntries[1].Value);
+            }
+            finally
+            {
+                dlg.Close();
+            }
+        }
     }
 }

@@ -308,12 +308,15 @@ namespace PowerSimBuilder
                 }
                 _timelinePanel.Invalidate();
             };
-            var btnSample = new Button { Text = "Load HW Door Pin Sample", Width = 175, Height = 26 };
+            var btnSample = new Button { Text = "Load Door Switch Sample", Width = 175, Height = 26 };
             btnSample.Click += (_, __) =>
             {
                 _grid.Rows.Clear();
-                string doorTarget = _targetCandidates.FirstOrDefault(c => c.EndsWith(".door_pin", StringComparison.OrdinalIgnoreCase))
-                    ?? "OvenMcuUnit.door_pin";
+                string doorTarget = _targetCandidates.FirstOrDefault(c =>
+                        c.IndexOf("door", StringComparison.OrdinalIgnoreCase) >= 0
+                        && c.EndsWith(".value", StringComparison.OrdinalIgnoreCase))
+                    ?? _targetCandidates.FirstOrDefault(c => c.EndsWith(".door_pin", StringComparison.OrdinalIgnoreCase))
+                    ?? "Door Open Switch.value";
                 AddRow(EventScheduleEntry.FromUnifiedTarget(doorTarget, 1.0, Math.Round(_tEnd * 0.25, 2), true, true));
                 AddRow(EventScheduleEntry.FromUnifiedTarget(doorTarget, 0.0, Math.Round(_tEnd * 0.65, 2), true, true));
                 _timelinePanel.Invalidate();
