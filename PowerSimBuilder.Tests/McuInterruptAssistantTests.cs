@@ -657,6 +657,7 @@ class MwOvenController(StaTableControllerBase):
                 form.CreateNewMcuSubsystemTab("OvenMcuUnit");
                 Assert.Equal(2, canvasTabs.TabPages.Count);
                 Assert.Equal(1, paletteTab.SelectedIndex);
+                Assert.Single(form.Controls.Find("btnBannerAddTestHarness", true));
                 Assert.Single(form.Controls.Find("btnBannerImportStaTable", true));
                 Assert.Single(form.Controls.Find("btnBannerRegisterMcuSubsystem", true));
 
@@ -664,6 +665,19 @@ class MwOvenController(StaTableControllerBase):
                 canvasTabs.SelectedIndex = 0;
                 Assert.Equal(0, paletteTab.SelectedIndex);
             });
+        }
+
+        [Fact]
+        public void LivePlotMonitor_ParsesIrqAndStateTransitionEvents()
+        {
+            const string json = @"{""t"":100.0,""t_end"":300.0,""pct"":33.3,""done"":false,""aborted"":false,""signals"":{""temp"":190.5},""events"":[{""t"":100.0,""kind"":""irq"",""label"":""irq_ext -> MwOven:OV_STOP""},{""t"":100.0,""kind"":""state"",""label"":""MwOven: PidHeating -> OvIdle""}]}";
+            var pkt = LivePlotMonitorForm.ParsePacket(json);
+            Assert.NotNull(pkt);
+            Assert.Equal(2, pkt.Events.Count);
+            Assert.Equal("irq", pkt.Events[0].Kind);
+            Assert.Contains("OV_STOP", pkt.Events[0].Label);
+            Assert.Equal("state", pkt.Events[1].Kind);
+            Assert.Contains("OvIdle", pkt.Events[1].Label);
         }
     }
 }

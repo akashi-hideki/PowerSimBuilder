@@ -144,13 +144,16 @@ class ControllerBox(Component):
             self._globals["g_system_tick"] = int(round(t * 1000.0))
 
         # 2.5) Dispatch bound IRQ input pulses -> StaTable layer events
-        self._dispatch_irq_bindings()
+        self._dispatch_irq_bindings(t)
 
         # 2.6) Auto-fire events (demo driver) BEFORE tick, so transitions run this tick
         self._fire_auto_events()
 
         # 3) Tick the StaTable runtime (drives all 7 layers)
         self._runtime.tick(t, dt, sim_data)
+
+        # 3.1) Record StaTable layer state transitions for live waveform markers
+        self._record_state_transitions(t)
 
         # 3.5) Optional interlock: if gate_input_port is wired, pass its value to
         # gate_output_port only when gate_layer.state is in gate_states; else 0.
@@ -181,8 +184,39 @@ class ControllerBox(Component):
             "door_fired": False,
         }
         self._prev_irq_inputs = {}
+        self._prev_layer_states: dict[str, str] = {}
+        self._recent_events: list[dict[str, Any]] = []
 
-    def _dispatch_irq_bindings(self) -> None:
+    def _push_event(self, t: float, kind: str, label: str) -> None:
+        buf: list[dict[str, Any]] = getattr(self, "_recent_events", [])
+        if not hasattr(self, "_recent_events"):
+            self._recent_events = buf
+        if len(buf) < 64:
+            buf.append({"t": round(float(t), 4), "kind": kind, "label": label})
+
+    def drain_recent_events(self) -> list[dict[str, Any]]:
+        """Drain IRQ fire and StaTable state-transition events recorded since last call."""
+        buf: list[dict[str, Any]] = getattr(self, "_recent_events", [])
+        if not buf:
+            return []
+        self._recent_events = []
+        return buf
+
+    def _record_state_transitions(self, t: float) -> None:
+        if self._runtime is None:
+            return
+        prev: dict[str, str] = getattr(self, "_prev_layer_states", {})
+        if not hasattr(self, "_prev_layer_states"):
+            self._prev_layer_states = prev
+        for layer in self._runtime.layers:
+            lname = layer.layer_name
+            cur_state = str(layer.state)
+            old_state = prev.get(lname)
+            if old_state is not None and old_state != cur_state:
+                self._push_event(t, "state", f"{lname}: {old_state} -> {cur_state}")
+            prev[lname] = cur_state
+
+    def _dispatch_irq_bindings(self, t: float = 0.0) -> None:
         """Fire StaTable events when bound IRQ input ports see a rising edge."""
         raw = str(self.parameters.get("irq_bindings", "") or "").strip()
         if not raw or self._runtime is None:
@@ -205,6 +239,7 @@ class ControllerBox(Component):
             prev_high = self._prev_irq_inputs.get(port_name, False)
             self._prev_irq_inputs[port_name] = cur_high
             if cur_high and not prev_high and layer_name and event_name:
+                self._push_event(t, "irq", f"{port_name} -> {layer_name}:{event_name}")
                 if mode == "queue":
                     self._runtime.queue_event(layer_name, event_name)
                 else:

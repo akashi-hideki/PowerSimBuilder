@@ -450,9 +450,15 @@ class LivePlotSession:
             except Exception:
                 pass
 
-    def _emit_stream(self, t: float, vals: dict[str, float], done: bool = False) -> None:
+    def _emit_stream(
+        self,
+        t: float,
+        vals: dict[str, float],
+        done: bool = False,
+        events: list[dict[str, Any]] | None = None,
+    ) -> None:
         pct = min(100.0, max(0.0, (float(t) / self.t_end) * 100.0)) if not done else 100.0
-        pkt = {
+        pkt: dict[str, Any] = {
             "t": round(float(t), 6),
             "t_end": self.t_end,
             "pct": round(pct, 2),
@@ -460,6 +466,8 @@ class LivePlotSession:
             "aborted": self.aborted,
             "signals": {k: round(float(v), 6) for k, v in vals.items()},
         }
+        if events:
+            pkt["events"] = events
         sys.stdout.write(LIVE_PREFIX + json.dumps(pkt, separators=(",", ":")) + "\n")
         sys.stdout.flush()
 
@@ -558,7 +566,14 @@ class LivePlotSession:
 
         self._last_wall = now
         if self.stream_enabled:
-            self._emit_stream(t, vals, done=False)
+            events: list[dict[str, Any]] = []
+            for comp in components.values():
+                drain = getattr(comp, "drain_recent_events", None)
+                if callable(drain):
+                    ev_list = drain()
+                    if ev_list:
+                        events.extend(ev_list)
+            self._emit_stream(t, vals, done=False, events=events or None)
         if self.live_mpl_enabled:
             self._refresh_mpl(t)
         return True

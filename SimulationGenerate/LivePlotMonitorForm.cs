@@ -27,6 +27,14 @@ namespace PowerSimBuilder
             public bool Done { get; set; }
             public bool Aborted { get; set; }
             public Dictionary<string, double> Signals { get; set; } = new Dictionary<string, double>(StringComparer.Ordinal);
+            public List<LiveEventMarker> Events { get; set; } = new List<LiveEventMarker>();
+        }
+
+        public sealed class LiveEventMarker
+        {
+            public double Time { get; set; }
+            public string Kind { get; set; } = "irq";
+            public string Label { get; set; } = "";
         }
 
         private sealed class DoubleBufferedPlotPanel : Panel
@@ -58,6 +66,8 @@ namespace PowerSimBuilder
         private readonly Dictionary<string, List<double>> _series = new Dictionary<string, List<double>>(StringComparer.Ordinal);
         private readonly List<string> _signalOrder = new List<string>();
         private readonly Dictionary<string, double> _latestValues = new Dictionary<string, double>(StringComparer.Ordinal);
+        private readonly List<LiveEventMarker> _eventMarkers = new List<LiveEventMarker>();
+        private readonly ListBox _lstEventLog;
 
         private double _lastTime;
         private double _tEnd = 1.0;
@@ -356,7 +366,17 @@ namespace PowerSimBuilder
             };
             _plotPanel.Paint += OnPaintWaveforms;
 
+            _lstEventLog = new ListBox
+            {
+                Name = "lstLiveIrqEvents",
+                Dock = DockStyle.Bottom,
+                Height = 84,
+                Font = new Font("Consolas", 8.5F),
+                Visible = false,
+            };
+
             Controls.Add(_plotPanel);
+            Controls.Add(_lstEventLog);
             Controls.Add(topBar);
             Controls.Add(footerBar);
         }
@@ -388,6 +408,18 @@ namespace PowerSimBuilder
                 {
                     if (prop.Value.TryGetDouble(out var v))
                         pkt.Signals[prop.Name] = v;
+                }
+            }
+            if (root.TryGetProperty("events", out var evEl) && evEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in evEl.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    double et = item.TryGetProperty("t", out var etEl) && etEl.TryGetDouble(out var d) ? d : pkt.Time;
+                    string kind = item.TryGetProperty("kind", out var kEl) ? (kEl.GetString() ?? "irq") : "irq";
+                    string label = item.TryGetProperty("label", out var lEl) ? (lEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(label))
+                        pkt.Events.Add(new LiveEventMarker { Time = et, Kind = kind, Label = label });
                 }
             }
             return pkt;
@@ -457,6 +489,36 @@ namespace PowerSimBuilder
                         }
                     }
                 }
+                if (pkt.Events != null && pkt.Events.Count > 0)
+                {
+                    foreach (var ev in pkt.Events)
+                    {
+                        if (_eventMarkers.Count < 200)
+                            _eventMarkers.Add(ev);
+                    }
+                }
+            }
+
+            if (pkt.Events != null && pkt.Events.Count > 0 && IsHandleCreated && !_isClosing && !IsDisposed)
+            {
+                var batch = pkt.Events.ToList();
+                Action appendLog = () =>
+                {
+                    if (_isClosing || IsDisposed || _lstEventLog == null) return;
+                    if (!_lstEventLog.Visible) _lstEventLog.Visible = true;
+                    foreach (var ev in batch)
+                    {
+                        if (_lstEventLog.Items.Count < 200)
+                        {
+                            string tag = string.Equals(ev.Kind, "state", StringComparison.OrdinalIgnoreCase) ? "STATE" : "IRQ  ";
+                            _lstEventLog.Items.Add($"[t={ev.Time:F3}s] [{tag}] {ev.Label}");
+                        }
+                    }
+                    if (_lstEventLog.Items.Count > 0)
+                        _lstEventLog.TopIndex = _lstEventLog.Items.Count - 1;
+                };
+                if (InvokeRequired) BeginInvoke(appendLog);
+                else appendLog();
             }
 
             if (refreshUi && IsHandleCreated && !_isClosing && !IsDisposed)
@@ -485,6 +547,7 @@ namespace PowerSimBuilder
                 _series.Clear();
                 _signalOrder.Clear();
                 _latestValues.Clear();
+                _eventMarkers.Clear();
                 _lastTime = 0.0;
                 _lastPct = 0.0;
                 _stride = 1;
@@ -504,6 +567,7 @@ namespace PowerSimBuilder
                     _lblTimeProgress.ForeColor = SystemColors.ControlText;
                     _lblTimeProgress.Text = T("LivePlot.Starting", "Starting simulation...");
                     _lblFooterValues.Text = T("LivePlot.WaitingPackets", "Waiting for live telemetry packets...");
+                    if (_lstEventLog != null) { _lstEventLog.Items.Clear(); _lstEventLog.Visible = false; }
                     _plotPanel.Invalidate();
                 };
                 if (InvokeRequired) BeginInvoke(act);
@@ -783,6 +847,38 @@ namespace PowerSimBuilder
 
             g.DrawString("0 s", Font, axisBrush, plotRect.Left, plotRect.Bottom + 2f);
             g.DrawString($"{xMax:G4} s", Font, axisBrush, Math.Max(plotRect.Left + 40f, plotRect.Right - 48f), plotRect.Bottom + 2f);
+            DrawEventMarkers(g, plotRect, xMin, xMax);
+        }
+
+        private void DrawEventMarkers(Graphics g, RectangleF rect, double xMin, double xMax)
+        {
+            if (xMax <= xMin) return;
+            List<LiveEventMarker> snapshot;
+            lock (_dataLock)
+            {
+                if (_eventMarkers.Count == 0) return;
+                snapshot = _eventMarkers.ToList();
+            }
+
+            using var irqPen = new Pen(Color.FromArgb(180, 220, 80, 20), 1.2f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+            using var statePen = new Pen(Color.FromArgb(180, 20, 140, 110), 1.2f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
+            using var irqBrush = new SolidBrush(Color.FromArgb(200, 190, 50, 10));
+            using var stateBrush = new SolidBrush(Color.FromArgb(200, 15, 110, 85));
+
+            float lastLabelX = -1000f;
+            foreach (var ev in snapshot)
+            {
+                if (ev.Time < xMin || ev.Time > xMax) continue;
+                float x = rect.Left + (float)((ev.Time - xMin) / (xMax - xMin)) * rect.Width;
+                bool isState = string.Equals(ev.Kind, "state", StringComparison.OrdinalIgnoreCase);
+                g.DrawLine(isState ? statePen : irqPen, x, rect.Top, x, rect.Bottom);
+                if (x - lastLabelX >= 75f)
+                {
+                    string shortLabel = ev.Label.Length > 26 ? ev.Label.Substring(0, 26) + ".." : ev.Label;
+                    g.DrawString(shortLabel, Font, isState ? stateBrush : irqBrush, x + 2f, rect.Top + (isState ? 14f : 2f));
+                    lastLabelX = x;
+                }
+            }
         }
 
         private void DrawMultiAxisGroup(
@@ -904,6 +1000,7 @@ namespace PowerSimBuilder
 
             g.DrawString("0 s", Font, axisBrush, plotRect.Left, plotRect.Bottom + 2f);
             g.DrawString($"{xMax:G4} s", Font, axisBrush, Math.Max(plotRect.Left + 40f, plotRect.Right - 48f), plotRect.Bottom + 2f);
+            DrawEventMarkers(g, plotRect, xMin, xMax);
         }
 
         private void DrawSingleSubplot(

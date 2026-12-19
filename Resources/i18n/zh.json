@@ -770,6 +770,7 @@
   "Palette.BtnMcuWizard": "外设 / TIM / MTU 配置向导...",
   "McuSubsystem.BannerHint": "MCU 子系统: 1) 导入 StaTable -> 2) 连接片内外设/IRQ -> 3) 注册子系统。",
   "McuSubsystem.NoControllerBoxHint": "当前标签页中没有 ControllerBox。请先使用「新建 MCU 子系统 (导入 StaTable)...」。",
+  "McuSubsystem.BtnTestHarness": "添加测试输入",
   "DesignCanvas.MenuConnectIrqIsr": "连接外设中断 IRQ -> ISR...",
   "IrqConnector.Title": "将外设中断 IRQ 连接到 StaTable ISR",
   "IrqConnector.Target": "目标 ControllerBox:",

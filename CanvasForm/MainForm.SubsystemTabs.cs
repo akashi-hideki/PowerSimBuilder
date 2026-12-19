@@ -284,6 +284,17 @@ namespace PowerSimBuilder
                 UseVisualStyleBackColor = true,
             };
             btnImportStaTable.Click += staTableImportButton_Click;
+            var btnTestHarness = new Button
+            {
+                Name = "btnBannerAddTestHarness",
+                Text = T("McuSubsystem.BtnTestHarness", "Add Test Inputs"),
+                Dock = DockStyle.Right,
+                Width = 125,
+                Margin = new Padding(0, 0, 6, 0),
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Regular),
+                UseVisualStyleBackColor = true,
+            };
+            btnTestHarness.Click += (_, __) => AttachStandaloneMcuTestInputs(subManager);
             var btnRegister = new Button
             {
                 Name = "btnBannerRegisterMcuSubsystem",
@@ -295,6 +306,7 @@ namespace PowerSimBuilder
             };
             btnRegister.Click += registerSubsystemMenuItem_Click;
             banner.Controls.Add(lblHint);
+            banner.Controls.Add(btnTestHarness);
             banner.Controls.Add(btnImportStaTable);
             banner.Controls.Add(btnRegister);
 
@@ -326,6 +338,47 @@ namespace PowerSimBuilder
             }
 
             SwitchToTab(session);
+        }
+
+        internal int AttachStandaloneMcuTestInputs(CanvasManager manager)
+        {
+            if (manager == null) return 0;
+            if (!ComponentDescriptorDictionary.Descriptors.TryGetValue("Step / Pulse", out var stepDesc))
+                return 0;
+
+            var existingConns = manager.Connections;
+            int added = 0;
+            int offsetY = 40;
+            foreach (var comp in manager.GetAllComponents().ToList())
+            {
+                if (comp?.Descriptor == null) continue;
+                string targetPort = null;
+                if (string.Equals(comp.Descriptor.Type, "McuExtIrq", StringComparison.Ordinal))
+                    targetPort = "pin";
+                else if (string.Equals(comp.Descriptor.Type, "McuAdc", StringComparison.Ordinal))
+                    targetPort = "vin";
+                else if (string.Equals(comp.Descriptor.Type, "MtuInputCapture", StringComparison.Ordinal))
+                    targetPort = "pin_in";
+
+                if (targetPort == null) continue;
+                bool alreadyWired = existingConns.Any(c =>
+                    ReferenceEquals(c.EndComponent, comp) &&
+                    string.Equals(c.EndPort, targetPort, StringComparison.Ordinal));
+                if (alreadyWired) continue;
+
+                int x = Math.Max(20, comp.Left - 220);
+                int y = Math.Max(20, comp.Top + (added * 30));
+                manager.AddComponent(stepDesc, new Point(x, y));
+                var src = manager.GetAllComponents().Last();
+                src.Parameters["step_time_s"] = 2.0 + added * 1.0;
+                src.Parameters["duration_s"] = 0.0;
+                src.Parameters["initial_value"] = 0.0;
+                src.Parameters["high_value"] = targetPort == "vin" ? 2.5 : 1.0;
+                manager.AddConnection(src, "value", comp, targetPort);
+                added++;
+                offsetY += 60;
+            }
+            return added;
         }
 
         private void RefreshTabTitle(CanvasTabSession session)

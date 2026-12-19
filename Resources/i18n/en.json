@@ -770,6 +770,7 @@
   "Palette.BtnMcuWizard": "Peripheral / TIM / MTU Wizard...",
   "McuSubsystem.BannerHint": "MCU Subsystem: 1) Import StaTable -> 2) Wire Peripherals/IRQ -> 3) Register Subsystem.",
   "McuSubsystem.NoControllerBoxHint": "No ControllerBox on this tab. Use New MCU Subsystem (Import StaTable)... first.",
+  "McuSubsystem.BtnTestHarness": "Add Test Inputs",
   "DesignCanvas.MenuConnectIrqIsr": "Connect Peripheral IRQ -> ISR...",
   "IrqConnector.Title": "Connect Peripheral IRQ to StaTable ISR",
   "IrqConnector.Target": "Target ControllerBox:",
