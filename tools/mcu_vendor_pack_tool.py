@@ -200,6 +200,7 @@ class {comp_name}(Component):
         self._sample_count = 0
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
+        # === [USER CODE HERE] ADC sampling & conversion logic ===
         self.outputs["eoc_irq"] = False
         if float(self.inputs.get("enable", 1)) < 0.5:
             return
@@ -259,6 +260,7 @@ class {comp_name}(Component):
         self._last_fire_t = -1e9
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
+        # === [USER CODE HERE] External IRQ edge/debounce logic ===
         self.outputs["irq_pulse"] = False
         if float(self.inputs.get("irq_clear", 0)) >= 0.5:
             self.outputs["pending_flag"] = False
@@ -310,6 +312,7 @@ class {comp_name}(Component):
         self._phase_s = 0.0
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
+        # === [USER CODE HERE] PWM duty / dead-time / BKIN logic ===
         self.outputs["uev_irq"] = False
         if float(self.inputs.get("bkin", 0)) >= 0.5:
             self.outputs["bkin_tripped"] = True
@@ -374,6 +377,7 @@ class {comp_name}(Component):
         self._last_edge_t = None
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
+        # === [USER CODE HERE] Input capture edge/period measurement ===
         self.outputs["capture_irq"] = False
         if float(self.inputs.get("enable", 1)) < 0.5:
             return
@@ -426,6 +430,7 @@ class {comp_name}(Component):
         self._tick_count = 0
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
+        # === [USER CODE HERE] Periodic timer / IRQ logic ===
         self.outputs["irq_pulse"] = False
         enabled = float(self.inputs.get("enable", 1)) >= 0.5
         self.outputs["active"] = enabled
@@ -1201,8 +1206,8 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
 
     root = tk.Tk()
     root.title("PowerSimBuilder MCU / TIM Vendor Pack Studio (Standalone)")
-    root.geometry("980x720")
-    root.minsize(820, 600)
+    root.geometry("1180x820")
+    root.minsize(920, 660)
 
     state: dict[str, Any] = {
         "pack": build_default_pack(),
@@ -1211,15 +1216,34 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     if initial_json and initial_json.is_file():
         state["pack"] = load_pack_json_text(initial_json.read_text(encoding="utf-8"))
 
-    # --- Top Metadata Frame ---
-    meta_lf = ttk.LabelFrame(root, text="Vendor Pack Metadata (schema_version: 1)", padding=8)
-    meta_lf.pack(fill="x", padx=10, pady=6)
-
     var_pack_id = tk.StringVar(value=state["pack"].get("pack_id", ""))
     var_vendor = tk.StringVar(value=state["pack"].get("vendor", ""))
     var_version = tk.StringVar(value=state["pack"].get("pack_version", "1.0.0"))
     var_hal_hints = tk.StringVar(value=", ".join(state["pack"].get("ai_hal_hints", [])))
     var_desc = tk.StringVar(value=state["pack"].get("description", ""))
+
+    # --- Compact 1-Row Top Summary Bar ---
+    top_bar = ttk.Frame(root, padding=(10, 6, 10, 2))
+    top_bar.pack(fill="x")
+    ttk.Label(top_bar, text="Pack ID:", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 3))
+    ttk.Entry(top_bar, textvariable=var_pack_id, width=22).pack(side="left", padx=(0, 10))
+    ttk.Label(top_bar, text="Vendor:", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 3))
+    ttk.Entry(top_bar, textvariable=var_vendor, width=24).pack(side="left", padx=(0, 10))
+    ttk.Label(top_bar, text="Ver:").pack(side="left", padx=(0, 3))
+    ttk.Entry(top_bar, textvariable=var_version, width=8).pack(side="left", padx=(0, 10))
+
+    # --- Main 2-Tab Notebook (Python Editor is Tab 1 / Primary View) ---
+    notebook = ttk.Notebook(root)
+    notebook.pack(fill="both", expand=True, padx=8, pady=(2, 4))
+
+    tab_editor = ttk.Frame(notebook, padding=4)
+    tab_profiles = ttk.Frame(notebook, padding=6)
+    notebook.add(tab_editor, text="  1. Peripheral Devices & Python Editor  ")
+    notebook.add(tab_profiles, text="  2. MCU Pack & Profiles  ")
+
+    # --- Tab 2: Metadata & Chip Profiles (compactly tucked away) ---
+    meta_lf = ttk.LabelFrame(tab_profiles, text="Vendor Pack Metadata (schema_version: 1)", padding=8)
+    meta_lf.pack(fill="x", padx=4, pady=4)
 
     def _add_labeled(parent: Any, r: int, c: int, lbl: str, var: tk.StringVar, w: int = 28) -> None:
         ttk.Label(parent, text=lbl).grid(row=r, column=c * 2, sticky="w", padx=4, pady=2)
@@ -1235,9 +1259,8 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     meta_lf.columnconfigure(1, weight=1)
     meta_lf.columnconfigure(3, weight=2)
 
-    # --- Middle Split: Profiles List + Profile Editor ---
-    mid_pane = ttk.Panedwindow(root, orient="horizontal")
-    mid_pane.pack(fill="both", expand=True, padx=10, pady=4)
+    mid_pane = ttk.Panedwindow(tab_profiles, orient="horizontal")
+    mid_pane.pack(fill="both", expand=True, padx=4, pady=4)
 
     left_f = ttk.LabelFrame(mid_pane, text="Chip Profiles", padding=6)
     mid_pane.add(left_f, weight=1)
@@ -1288,19 +1311,9 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         )
     right_f.columnconfigure(1, weight=1)
 
-    # --- Bundled Peripheral Devices & Python Code Editor ---
-    guide_lbl = ttk.Label(
-        root,
-        text="Step 1: Set Pack Info & MCU Profiles above   ->   Step 2: Add & Edit Bundled Peripheral Devices (Python) below   ->   Step 3: Validate / Export .zip / Install",
-        font=("Segoe UI", 9, "bold"),
-        foreground="#1a4e8a",
-    )
-    guide_lbl.pack(fill="x", padx=12, pady=(2, 2))
-
-    comp_lf = ttk.LabelFrame(
-        root, text="Step 2: Bundled MCU Peripheral Devices & Python Code Editor (subsystem.py)", padding=6
-    )
-    comp_lf.pack(fill="both", expand=True, padx=10, pady=4)
+    # --- Tab 1: Bundled Peripheral Devices & Full-Featured Python Code Editor ---
+    comp_lf = ttk.Frame(tab_editor)
+    comp_lf.pack(fill="both", expand=True)
 
     bundled_devices: list[dict[str, str]] = [
         {
@@ -1343,6 +1356,28 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     dev_btns = ttk.Frame(dev_left)
     dev_btns.pack(fill="x", pady=2)
 
+    # Code Outline (class / def jump list, matching PythonEditorForm)
+    ttk.Label(dev_left, text="Code Outline (click to jump):", font=("Segoe UI", 8, "bold")).pack(
+        anchor="w", pady=(8, 2)
+    )
+    lb_outline = tk.Listbox(dev_left, height=10, exportselection=False, font=("Consolas", 9))
+    lb_outline.pack(fill="both", expand=True)
+    outline_lines: list[int] = []
+
+    def _on_outline_select(_event: Any = None) -> None:
+        sel = lb_outline.curselection()
+        if not sel:
+            return
+        idx = int(sel[0])
+        if 0 <= idx < len(outline_lines):
+            ln = outline_lines[idx]
+            code_editor.mark_set("insert", f"{ln}.0")
+            code_editor.see(f"{ln}.0")
+            code_editor.focus_set()
+            _update_line_numbers_and_highlight()
+
+    lb_outline.bind("<<ListboxSelect>>", _on_outline_select)
+
     code_toolbar = ttk.Frame(dev_right)
     code_toolbar.pack(fill="x", pady=(0, 2))
     lbl_editing_dev = ttk.Label(code_toolbar, text="Editing: VendorAdc (adc)", font=("Segoe UI", 9, "bold"))
@@ -1350,29 +1385,35 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     lbl_cursor_pos = ttk.Label(code_toolbar, text="Ln 1, Col 1", foreground="#555555")
     lbl_cursor_pos.pack(side="left", padx=(12, 4))
 
-    # Find bar (toggled by Ctrl+F)
+    # Find & Replace bar (toggled by Ctrl+F / Ctrl+H)
     find_bar = ttk.Frame(dev_right)
     var_find = tk.StringVar(value="")
+    var_replace = tk.StringVar(value="")
     ttk.Label(find_bar, text="Find:").pack(side="left", padx=2)
-    ent_find = ttk.Entry(find_bar, textvariable=var_find, width=22)
+    ent_find = ttk.Entry(find_bar, textvariable=var_find, width=20)
     ent_find.pack(side="left", padx=2)
+    ttk.Label(find_bar, text="Replace:").pack(side="left", padx=(6, 2))
+    ent_replace = ttk.Entry(find_bar, textvariable=var_replace, width=20)
+    ent_replace.pack(side="left", padx=2)
 
     editor_frame = ttk.Frame(dev_right)
     editor_frame.pack(fill="both", expand=True)
 
     line_nums = tk.Text(
         editor_frame,
-        width=5,
+        width=7,
         padx=4,
         takefocus=0,
         border=0,
         background="#F0F0F0",
-        foreground="#666666",
+        foreground="#555555",
         font=("Consolas", 10),
         state="disabled",
         wrap="none",
+        cursor="hand2",
     )
     line_nums.pack(side="left", fill="y")
+    folded_headers: set[int] = set()
 
     v_scroll = ttk.Scrollbar(editor_frame, orient="vertical")
     h_scroll = ttk.Scrollbar(dev_right, orient="horizontal")
@@ -1413,6 +1454,11 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     code_editor.tag_configure("py_def", foreground="#006688", font=("Consolas", 10, "bold"))
     code_editor.tag_configure("cur_line", background="#EEF5FF")
     code_editor.tag_configure("find_hit", background="#FFE58F")
+    code_editor.tag_configure("indent_1", background="#F7F9FC")
+    code_editor.tag_configure("indent_2", background="#EDF2F8")
+    code_editor.tag_configure("indent_3", background="#E3EBF4")
+    code_editor.tag_configure("user_zone", background="#FFF8D6", foreground="#7A5200", font=("Consolas", 10, "bold"))
+    code_editor.tag_configure("folded", elide=True)
 
     _py_kw_re = re.compile(
         r"\b(from|import|as|class|def|return|if|elif|else|for|while|in|not|and|or|try|except|finally|with|pass|break|continue|True|False|None)\b"
@@ -1423,17 +1469,81 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     _py_str_re = re.compile(r'("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"[^"\n]*"|\'[^\'\n]*\')')
     _py_cmt_re = re.compile(r"#[^\n]*")
 
+    def _find_block_end(lines: list[str], hdr_ln: int) -> int:
+        hdr_indent = len(lines[hdr_ln - 1]) - len(lines[hdr_ln - 1].lstrip(" "))
+        end_ln = hdr_ln
+        for ln in range(hdr_ln + 1, len(lines) + 1):
+            raw = lines[ln - 1]
+            if not raw.strip():
+                end_ln = ln
+                continue
+            ind = len(raw) - len(raw.lstrip(" "))
+            if ind > hdr_indent:
+                end_ln = ln
+            else:
+                break
+        return end_ln
+
+    def _toggle_fold_at_header(hdr_ln: int) -> None:
+        lines = code_editor.get("1.0", "end-1c").splitlines()
+        if not (1 <= hdr_ln <= len(lines)):
+            return
+        if not lines[hdr_ln - 1].lstrip().startswith(("def ", "class ")):
+            return
+        end_ln = _find_block_end(lines, hdr_ln)
+        if end_ln <= hdr_ln:
+            return
+        body_start = f"{hdr_ln + 1}.0"
+        body_end = f"{end_ln}.end+1c"
+        if hdr_ln in folded_headers:
+            code_editor.tag_remove("folded", body_start, body_end)
+            folded_headers.discard(hdr_ln)
+            log_msg(f"[INFO] Unfolded block at line {hdr_ln}..{end_ln}")
+        else:
+            code_editor.tag_add("folded", body_start, body_end)
+            folded_headers.add(hdr_ln)
+            log_msg(f"[INFO] Folded block at line {hdr_ln}..{end_ln}")
+        _update_line_numbers_and_highlight()
+
+    def _on_gutter_click(event: Any) -> str:
+        idx_str = line_nums.index(f"@0,{event.y}")
+        clicked_ln = int(idx_str.split(".")[0])
+        _toggle_fold_at_header(clicked_ln)
+        return "break"
+
+    line_nums.bind("<Button-1>", _on_gutter_click)
+
     def _update_line_numbers_and_highlight(_event: Any = None) -> None:
         text = code_editor.get("1.0", "end-1c")
-        n_lines = max(1, text.count("\n") + 1)
+        raw_lines = text.splitlines() if text else [""]
+        n_lines = max(1, len(raw_lines))
+        gutter_rows: list[str] = []
+        for i in range(1, n_lines + 1):
+            stripped = raw_lines[i - 1].lstrip() if i - 1 < len(raw_lines) else ""
+            if stripped.startswith(("def ", "class ")):
+                mark = "+" if i in folded_headers else "-"
+            else:
+                mark = " "
+            gutter_rows.append(f"{i:>3} {mark}")
         line_nums.configure(state="normal")
         line_nums.delete("1.0", "end")
-        line_nums.insert("1.0", "\n".join(str(i) for i in range(1, n_lines + 1)))
+        line_nums.insert("1.0", "\n".join(gutter_rows))
         line_nums.configure(state="disabled")
         line_nums.yview_moveto(code_editor.yview()[0])
 
-        for tag in ("py_kw", "py_str", "py_comment", "py_num", "py_self", "py_def", "cur_line"):
+        for tag in ("py_kw", "py_str", "py_comment", "py_num", "py_self", "py_def", "cur_line", "indent_1", "indent_2", "indent_3", "user_zone"):
             code_editor.tag_remove(tag, "1.0", "end")
+
+        # Highlight indent levels (4-space visual guides) & [USER CODE HERE] markers
+        for idx_ln, raw_ln in enumerate(text.splitlines(), start=1):
+            lead = len(raw_ln) - len(raw_ln.lstrip(" "))
+            if lead >= 4:
+                for lvl in range(min(3, lead // 4)):
+                    c0 = lvl * 4
+                    c1 = c0 + 4
+                    code_editor.tag_add(f"indent_{lvl + 1}", f"{idx_ln}.{c0}", f"{idx_ln}.{c1}")
+            if "[USER CODE HERE]" in raw_ln:
+                code_editor.tag_add("user_zone", f"{idx_ln}.0", f"{idx_ln}.end+1c")
 
         # Highlight current line
         cur_idx = code_editor.index("insert")
@@ -1452,10 +1562,123 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         _apply_re(_py_str_re, "py_str")
         _apply_re(_py_cmt_re, "py_comment")
 
+        # Refresh Code Outline (class / def)
+        new_outline: list[tuple[int, str]] = []
+        for idx_ln, raw_ln in enumerate(text.splitlines(), start=1):
+            stripped = raw_ln.strip()
+            if stripped.startswith("class ") or stripped.startswith("def "):
+                label = stripped.split(":", 1)[0]
+                prefix = "  " if stripped.startswith("def ") else ""
+                new_outline.append((idx_ln, f"{prefix}{label}  (:{idx_ln})"))
+        if [x[0] for x in new_outline] != outline_lines or lb_outline.size() != len(new_outline):
+            outline_lines.clear()
+            lb_outline.delete(0, "end")
+            for ln_no, lbl_txt in new_outline:
+                outline_lines.append(ln_no)
+                lb_outline.insert("end", lbl_txt)
+
     def _on_tab(_event: Any) -> str:
-        code_editor.insert("insert", "    ")
+        try:
+            s_start = code_editor.index("sel.first linestart")
+            s_end = code_editor.index("sel.last lineend")
+            start_ln = int(s_start.split(".")[0])
+            end_ln = int(s_end.split(".")[0])
+            for ln in range(start_ln, end_ln + 1):
+                code_editor.insert(f"{ln}.0", "    ")
+        except tk.TclError:
+            code_editor.insert("insert", "    ")
         _update_line_numbers_and_highlight()
         return "break"
+
+    def _on_shift_tab(_event: Any) -> str:
+        try:
+            s_start = code_editor.index("sel.first linestart")
+            s_end = code_editor.index("sel.last lineend")
+        except tk.TclError:
+            s_start = code_editor.index("insert linestart")
+            s_end = code_editor.index("insert lineend")
+        start_ln = int(s_start.split(".")[0])
+        end_ln = int(s_end.split(".")[0])
+        for ln in range(start_ln, end_ln + 1):
+            line_txt = code_editor.get(f"{ln}.0", f"{ln}.4")
+            if line_txt == "    ":
+                code_editor.delete(f"{ln}.0", f"{ln}.4")
+            elif line_txt.startswith("\t"):
+                code_editor.delete(f"{ln}.0", f"{ln}.1")
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _on_toggle_comment(_event: Any = None) -> str:
+        try:
+            s_start = code_editor.index("sel.first linestart")
+            s_end = code_editor.index("sel.last lineend")
+        except tk.TclError:
+            s_start = code_editor.index("insert linestart")
+            s_end = code_editor.index("insert lineend")
+        start_ln = int(s_start.split(".")[0])
+        end_ln = int(s_end.split(".")[0])
+        lines_txt = [code_editor.get(f"{ln}.0", f"{ln}.end") for ln in range(start_ln, end_ln + 1)]
+        all_commented = all(lt.lstrip().startswith("#") for lt in lines_txt if lt.strip())
+        for ln in range(start_ln, end_ln + 1):
+            lt = code_editor.get(f"{ln}.0", f"{ln}.end")
+            if not lt.strip():
+                continue
+            if all_commented:
+                idx_hash = lt.find("#")
+                if idx_hash >= 0:
+                    del_len = 2 if lt[idx_hash : idx_hash + 2] == "# " else 1
+                    code_editor.delete(f"{ln}.{idx_hash}", f"{ln}.{idx_hash + del_len}")
+            else:
+                code_editor.insert(f"{ln}.0", "# ")
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _on_duplicate_line(_event: Any = None) -> str:
+        cur_ln = int(code_editor.index("insert").split(".")[0])
+        lt = code_editor.get(f"{cur_ln}.0", f"{cur_ln}.end")
+        code_editor.insert(f"{cur_ln}.end", "\n" + lt)
+        code_editor.mark_set("insert", f"{cur_ln + 1}.0")
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _on_move_line(delta: int) -> str:
+        cur_ln = int(code_editor.index("insert").split(".")[0])
+        total_ln = int(code_editor.index("end-1c").split(".")[0])
+        target = cur_ln + delta
+        if target < 1 or target > total_ln:
+            return "break"
+        cur_txt = code_editor.get(f"{cur_ln}.0", f"{cur_ln}.end")
+        tgt_txt = code_editor.get(f"{target}.0", f"{target}.end")
+        code_editor.delete(f"{cur_ln}.0", f"{cur_ln}.end")
+        code_editor.insert(f"{cur_ln}.0", tgt_txt)
+        code_editor.delete(f"{target}.0", f"{target}.end")
+        code_editor.insert(f"{target}.0", cur_txt)
+        code_editor.mark_set("insert", f"{target}.0")
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _do_replace_one() -> None:
+        needle = var_find.get()
+        if not needle:
+            return
+        pos = code_editor.search(needle, "insert", stopindex="end", nocase=True)
+        if pos:
+            end_pos = f"{pos}+{len(needle)}c"
+            code_editor.delete(pos, end_pos)
+            code_editor.insert(pos, var_replace.get())
+            _update_line_numbers_and_highlight()
+
+    def _do_replace_all() -> None:
+        needle = var_find.get()
+        if not needle:
+            return
+        txt = code_editor.get("1.0", "end-1c")
+        cnt = txt.count(needle)
+        if cnt > 0:
+            code_editor.delete("1.0", "end")
+            code_editor.insert("1.0", txt.replace(needle, var_replace.get()))
+            _update_line_numbers_and_highlight()
+            log_msg(f"[INFO] Replaced {cnt} occurrence(s) of '{needle}'.")
 
     def _on_return(_event: Any) -> str:
         line_start = code_editor.index("insert linestart")
@@ -1482,6 +1705,8 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
             code_editor.see(pos)
 
     ttk.Button(find_bar, text="Next", command=_do_find).pack(side="left", padx=2)
+    ttk.Button(find_bar, text="Replace", command=_do_replace_one).pack(side="left", padx=2)
+    ttk.Button(find_bar, text="All", command=_do_replace_all).pack(side="left", padx=2)
     ttk.Button(find_bar, text="×", width=3, command=find_bar.pack_forget).pack(side="left", padx=2)
     ent_find.bind("<Return>", _do_find)
 
@@ -1496,8 +1721,14 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     code_editor.bind("<KeyRelease>", _update_line_numbers_and_highlight)
     code_editor.bind("<ButtonRelease-1>", _update_line_numbers_and_highlight)
     code_editor.bind("<Tab>", _on_tab)
+    code_editor.bind("<Shift-Tab>", _on_shift_tab)
     code_editor.bind("<Return>", _on_return)
     code_editor.bind("<Control-f>", _toggle_find)
+    code_editor.bind("<Control-h>", _toggle_find)
+    code_editor.bind("<Control-slash>", _on_toggle_comment)
+    code_editor.bind("<Control-d>", _on_duplicate_line)
+    code_editor.bind("<Alt-Up>", lambda _e: _on_move_line(-1))
+    code_editor.bind("<Alt-Down>", lambda _e: _on_move_line(1))
     code_editor.bind("<Control-s>", lambda _e: (on_apply_code(), "break")[1])
 
     def _save_editor_to_selected() -> None:
@@ -1613,10 +1844,99 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     ttk.Button(dev_btns, text="- Remove", command=on_del_device).pack(side="left", padx=2)
     ttk.Button(dev_btns, text="+ Typical MCU Set (4)", command=on_add_typical_mcu_set).pack(side="left", padx=2)
 
-    ttk.Button(code_toolbar, text="Reset Template", command=on_reset_code).pack(side="right", padx=2)
-    ttk.Button(code_toolbar, text="Find (Ctrl+F)", command=_toggle_find).pack(side="right", padx=2)
-    ttk.Button(code_toolbar, text="Syntax Check", command=on_syntax_check).pack(side="right", padx=2)
-    ttk.Button(code_toolbar, text="Apply Code (Ctrl+S)", command=on_apply_code).pack(side="right", padx=2)
+    def on_test_run() -> None:
+        _save_editor_to_selected()
+        idx = selected_dev_idx["idx"]
+        if not (0 <= idx < len(bundled_devices)):
+            return
+        d = bundled_devices[idx]
+        cname = d["name"]
+        try:
+            class _StubComponent:
+                def __init__(self, comp_id: str, comp_type: str = "") -> None:
+                    self.comp_id = comp_id
+                    self.comp_type = comp_type
+                    self.parameters: dict[str, Any] = {}
+                    self.inputs: dict[str, Any] = {}
+                    self.outputs: dict[str, Any] = {}
+
+            import types
+
+            stub_mod = types.ModuleType("python_runtime.component_base")
+            stub_mod.Component = _StubComponent  # type: ignore[attr-defined]
+            orig_pr = sys.modules.get("python_runtime")
+            orig_cb = sys.modules.get("python_runtime.component_base")
+            if orig_cb is None:
+                sys.modules["python_runtime"] = types.ModuleType("python_runtime")
+                sys.modules["python_runtime.component_base"] = stub_mod
+            try:
+                ns: dict[str, Any] = {}
+                exec(compile(d["code"], f"{cname}.py", "exec"), ns)
+                cls = ns.get(cname)
+                if cls is None:
+                    raise ValueError(f"Class '{cname}' not found in subsystem.py")
+                inst = cls("test_0")
+                for step in range(100):
+                    t = step * 0.001
+                    if "vin" in inst.inputs:
+                        inst.inputs["vin"] = 1.65
+                    if "pin" in inst.inputs:
+                        inst.inputs["pin"] = 1.0 if (step % 20) >= 10 else 0.0
+                    if "capture_in" in inst.inputs:
+                        inst.inputs["capture_in"] = 1.0 if (step % 20) >= 10 else 0.0
+                    inst.update(t, 0.001, None)
+                log_msg(f"[TEST RUN OK] {cname} (100ms, dt=1ms) -> outputs={inst.outputs}")
+            finally:
+                if orig_cb is None:
+                    sys.modules.pop("python_runtime.component_base", None)
+                    if orig_pr is None:
+                        sys.modules.pop("python_runtime", None)
+        except Exception as exc:
+            log_msg(f"[TEST RUN FAIL] {cname}: {exc}")
+            messagebox.showerror("Test Run Failed", str(exc))
+
+    def on_copy_ai_prompt() -> None:
+        _save_editor_to_selected()
+        idx = selected_dev_idx["idx"]
+        if not (0 <= idx < len(bundled_devices)):
+            return
+        d = bundled_devices[idx]
+        prompt = (
+            f"You are editing a PowerSimBuilder custom MCU peripheral component (`{d['name']}`, kind=`{d['kind']}`).\n"
+            "Contract: subclass `python_runtime.component_base.Component`, define `self.parameters`, `self.inputs`, `self.outputs`, "
+            "`reset(self)`, and `update(self, t: float, dt: float, sim_data: Any)`.\n\n"
+            f"Current `subsystem.py`:\n```python\n{d['code']}```\n\n"
+            "Please help me modify this peripheral behavior as follows:\n- "
+        )
+        root.clipboard_clear()
+        root.clipboard_append(prompt)
+        log_msg(f"[OK] Copied AI prompt for '{d['name']}' to clipboard.")
+
+    def on_fold_toggle() -> None:
+        cur_ln = int(code_editor.index("insert").split(".")[0])
+        lines = code_editor.get("1.0", "end-1c").splitlines()
+        if not (1 <= cur_ln <= len(lines)):
+            return
+        hdr_ln = cur_ln
+        while hdr_ln >= 1 and not lines[hdr_ln - 1].lstrip().startswith(("def ", "class ")):
+            hdr_ln -= 1
+        if hdr_ln >= 1:
+            _toggle_fold_at_header(hdr_ln)
+
+    def on_unfold_all() -> None:
+        code_editor.tag_remove("folded", "1.0", "end")
+        folded_headers.clear()
+        _update_line_numbers_and_highlight()
+        log_msg("[INFO] Unfolded all code blocks.")
+
+    ttk.Button(code_toolbar, text="Reset", command=on_reset_code).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="AI Prompt", command=on_copy_ai_prompt).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Test Run", command=on_test_run).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Unfold All", command=on_unfold_all).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Fold", command=on_fold_toggle).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Find/Replace", command=_toggle_find).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Syntax", command=on_syntax_check).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Apply (Ctrl+S)", command=on_apply_code).pack(side="right", padx=2)
 
     _refresh_device_list(0)
 
