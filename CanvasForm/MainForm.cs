@@ -3202,7 +3202,10 @@ namespace PowerSimBuilder
                     }
                     else
                     {
-                        targetMgr.AddComponent(descriptor, new Point(320, 90));
+                        var canvas = _activeTab?.Canvas ?? designCanvas1;
+                        int cx = canvas != null && canvas.ClientSize.Width > 260 ? (canvas.ClientSize.Width - 180) / 2 : 360;
+                        int cy = canvas != null && canvas.ClientSize.Height > 200 ? (canvas.ClientSize.Height - 160) / 2 : 130;
+                        targetMgr.AddComponent(descriptor, new Point(Math.Max(220, cx), Math.Max(80, cy)));
                     }
                 }
             }

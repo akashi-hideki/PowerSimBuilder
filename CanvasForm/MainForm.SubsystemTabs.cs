@@ -331,10 +331,12 @@ namespace PowerSimBuilder
             _tabs.Add(session);
             WireTabSessionEvents(session);
 
-            // Place the imported StaTable ControllerBox if provided; otherwise leave clean for Import StaTable
+            // Place the imported StaTable ControllerBox centered on the canvas if provided
             if (importedControllerDescriptor != null)
             {
-                subManager.AddComponent(importedControllerDescriptor, new Point(320, 90));
+                int cx = subCanvas.ClientSize.Width > 260 ? (subCanvas.ClientSize.Width - 180) / 2 : 360;
+                int cy = subCanvas.ClientSize.Height > 200 ? (subCanvas.ClientSize.Height - 160) / 2 : 130;
+                subManager.AddComponent(importedControllerDescriptor, new Point(Math.Max(220, cx), Math.Max(80, cy)));
             }
 
             SwitchToTab(session);
