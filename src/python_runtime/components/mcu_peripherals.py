@@ -50,7 +50,9 @@ class McuAdc(Component):
             "overrun_flag": False,
             "busy": False,
             "saturated": False,
+            "sample_count": 0,
         }
+        self._sample_count: int = 0
         self._next_sample_t: float = 0.0
         self._pending_eoc_t: float | None = None
         self._latched_raw: int = 0
@@ -71,7 +73,9 @@ class McuAdc(Component):
             "overrun_flag": False,
             "busy": False,
             "saturated": False,
+            "sample_count": 0,
         }
+        self._sample_count = 0
         self._next_sample_t = 0.0
         self._pending_eoc_t = None
         self._latched_raw = 0
@@ -105,6 +109,8 @@ class McuAdc(Component):
         self.outputs["adc_raw"] = raw
         self.outputs["adc_volt"] = volt
         self.outputs["saturated"] = saturated
+        self._sample_count += 1
+        self.outputs["sample_count"] = self._sample_count
         self.outputs["eoc_irq"] = True
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
