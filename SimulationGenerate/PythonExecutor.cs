@@ -82,7 +82,11 @@ namespace PowerSimBuilder
                 process.StartInfo.UseShellExecute = false;
                 process.StartInfo.RedirectStandardOutput = true;
                 process.StartInfo.RedirectStandardError = true;
+                process.StartInfo.StandardOutputEncoding = Encoding.UTF8;
+                process.StartInfo.StandardErrorEncoding = Encoding.UTF8;
                 process.StartInfo.CreateNoWindow = true;
+                process.StartInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+                process.StartInfo.EnvironmentVariables["PYTHONUTF8"] = "1";
 
                 // Task 3-C-11: GUI 起動時の作業ディレクトリ
                 var scriptDir = Path.GetDirectoryName(scriptPath);

@@ -28,6 +28,21 @@ namespace PowerSimBuilder
         public List<PythonTracebackFrame> Frames { get; init; } = new List<PythonTracebackFrame>();
         public string RawStderr { get; init; } = "";
 
+        public string Hint
+        {
+            get
+            {
+                if (string.Equals(ExceptionType, "KeyError", StringComparison.Ordinal) &&
+                    (RawStderr.Contains("outputs[src_port]", StringComparison.Ordinal) ||
+                     RawStderr.Contains("inputs[dst_port]", StringComparison.Ordinal)))
+                {
+                    return $"ヒント: ポート {ExceptionMessage} がコンポーネント/サブシステム側に見つかりません。" +
+                           "サブシステムを再保存・再エクスポートした後にポート名が変わった可能性があります。メインキャンバスの接続線またはサブシステムのポート定義を確認してください。";
+                }
+                return "";
+            }
+        }
+
         public string Summary
         {
             get
@@ -133,12 +148,14 @@ namespace PowerSimBuilder
             var lblSummary = new Label
             {
                 Dock = DockStyle.Top,
-                Height = 52,
+                Height = string.IsNullOrEmpty(info.Hint) ? 52 : 84,
                 Padding = new Padding(12, 10, 12, 6),
                 BackColor = Color.FromArgb(255, 240, 240),
                 ForeColor = Color.FromArgb(160, 20, 20),
-                Font = new Font(Font.FontFamily, 10f, FontStyle.Bold),
-                Text = info.Summary,
+                Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
+                Text = string.IsNullOrEmpty(info.Hint)
+                    ? info.Summary
+                    : info.Summary + Environment.NewLine + info.Hint,
             };
 
             var split = new SplitContainer
