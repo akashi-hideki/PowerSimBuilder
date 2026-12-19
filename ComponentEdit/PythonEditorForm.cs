@@ -36,6 +36,8 @@ namespace PowerSimBuilder
         private Button btnRoleAssistant;
         private Button btnAiPrompt;
         private Button btnMcuAssistant;
+        private Button btnEventSchedule;
+        public List<EventScheduleEntry> EventSchedule { get; set; } = new List<EventScheduleEntry>();
         private Button btnExportZip;
         private Button btnPlotSignals;
         private bool _aiPromptAvailable;
@@ -577,6 +579,8 @@ public void RefreshEditPanel()
             _lastStderr = "";
             _lastExitCode = 0;
             _monitorDismissedThisRun = false;
+            if (_executor != null && EventSchedule != null && EventSchedule.Count > 0)
+                _executor.EventSchedule = EventSchedule;
             try
             {
                 if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
@@ -618,6 +622,7 @@ public void RefreshEditPanel()
                     _liveMonitorForm.StopRequested += () => _executor?.StopCurrentProcess();
                     _liveMonitorForm.RestartRequested += RestartFromMonitor;
                     _liveMonitorForm.LiveEventRequested += (layer, ev) => _executor?.SendLiveEvent(layer, ev);
+                    _liveMonitorForm.SetLiveEventButtons(EventSchedule);
                     _liveMonitorForm.FormClosing += (_, __) =>
                     {
                         _monitorDismissedThisRun = true;
@@ -840,6 +845,29 @@ public void RefreshEditPanel()
             btnAiPrompt.Click += (s, e) => ShowAiPromptDialog();
             _aiPromptAvailable = true;
             panelTop.Controls.Add(btnAiPrompt);
+            if (btnEventSchedule == null)
+            {
+                btnEventSchedule = new Button
+                {
+                    Name = "btnEventSchedule",
+                    Text = "Event Schedule...",
+                    AutoSize = true,
+                    Height = btnAiPrompt.Height,
+                    FlatStyle = FlatStyle.System,
+                };
+                btnEventSchedule.Click += (s, e) =>
+                {
+                    using var dlg = new EventScheduleForm(EventSchedule, null, SimTime > 0 ? SimTime : 300.0);
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        EventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
+                        if (_executor != null) _executor.EventSchedule = EventSchedule;
+                        if (_liveMonitorForm != null && !_liveMonitorForm.IsDisposed)
+                            _liveMonitorForm.SetLiveEventButtons(EventSchedule);
+                    }
+                };
+                panelTop.Controls.Add(btnEventSchedule);
+            }
         }
 
         private void EnsureMcuAssistantButton()

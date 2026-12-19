@@ -169,6 +169,12 @@ namespace PowerSimBuilder
                     _eventQueueFilePath = _controlFilePath + ".events";
                     File.WriteAllText(_eventQueueFilePath, "");
                     process.StartInfo.EnvironmentVariables["PSB_EVENT_QUEUE_FILE"] = _eventQueueFilePath;
+                    if (EventSchedule != null)
+                    {
+                        string schedPath = _controlFilePath + ".schedule.json";
+                        File.WriteAllText(schedPath, System.Text.Json.JsonSerializer.Serialize(EventSchedule), Encoding.UTF8);
+                        process.StartInfo.EnvironmentVariables["PSB_EVENT_SCHEDULE_FILE"] = schedPath;
+                    }
                 }
                 catch { }
                 IsPaused = false;
@@ -324,6 +330,7 @@ namespace PowerSimBuilder
         }
 
         private string _eventQueueFilePath = "";
+        public System.Collections.Generic.List<EventScheduleEntry> EventSchedule { get; set; }
 
         private void WriteControlCommand(string cmd)
         {

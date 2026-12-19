@@ -105,6 +105,7 @@ namespace PowerSimBuilder
         public event Action StopRequested;
         public event Action PauseRequested;
         public event Action ResumeRequested;
+        private readonly FlowLayoutPanel _liveEventButtonsHost;
         public event Action RestartRequested;
         public event Action<string, string> LiveEventRequested;
 
@@ -376,26 +377,15 @@ namespace PowerSimBuilder
                 Margin = new Padding(2, 6, 6, 0),
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             });
-            void AddQuickEventButton(string label, string layer, string evName)
+            _liveEventButtonsHost = new FlowLayoutPanel
             {
-                var btn = new Button
-                {
-                    Text = label,
-                    AutoSize = true,
-                    Height = 25,
-                    Margin = new Padding(2, 1, 4, 1),
-                    FlatStyle = FlatStyle.System,
-                };
-                btn.Click += (_, __) =>
-                {
-                    LiveEventRequested?.Invoke(layer, evName);
-                    _lblFooterValues.Text = $"Sent live event: {layer}:{evName} at t={_lastTime:F2} s";
-                };
-                liveEventBar.Controls.Add(btn);
-            }
-            AddQuickEventButton("DOOR_OPEN", "DriverInput", "DOOR_OPEN");
-            AddQuickEventButton("DOOR_CLOSE", "DriverInput", "DOOR_CLOSE");
-            AddQuickEventButton("OV_STOP", "MwOven", "OV_STOP");
+                AutoSize = true,
+                WrapContents = false,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
+            liveEventBar.Controls.Add(_liveEventButtonsHost);
+            SetLiveEventButtons(null);
 
             var txtCustomEvent = new TextBox
             {
@@ -483,6 +473,44 @@ namespace PowerSimBuilder
             if (string.IsNullOrEmpty(s) || s == key || (s.StartsWith("[") && s.EndsWith("]")))
                 return fallback;
             return s;
+        }
+
+        public void SetLiveEventButtons(IEnumerable<EventScheduleEntry> entries)
+        {
+            if (_liveEventButtonsHost == null || _liveEventButtonsHost.IsDisposed) return;
+            _liveEventButtonsHost.Controls.Clear();
+            var items = (entries ?? Enumerable.Empty<EventScheduleEntry>())
+                .Where(e => e != null && e.LiveButton && !string.IsNullOrWhiteSpace(e.EventName))
+                .GroupBy(e => $"{e.Layer}:{e.EventName}", StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+
+            if (items.Count == 0)
+            {
+                items.Add(new EventScheduleEntry { Layer = "DriverInput", EventName = "DOOR_OPEN" });
+                items.Add(new EventScheduleEntry { Layer = "DriverInput", EventName = "DOOR_CLOSE" });
+                items.Add(new EventScheduleEntry { Layer = "MwOven", EventName = "OV_STOP" });
+            }
+
+            foreach (var it in items)
+            {
+                string layer = it.Layer ?? "";
+                string evName = it.EventName ?? "";
+                var btn = new Button
+                {
+                    Text = evName,
+                    AutoSize = true,
+                    Height = 25,
+                    Margin = new Padding(2, 1, 4, 1),
+                    FlatStyle = FlatStyle.System,
+                };
+                btn.Click += (_, __) =>
+                {
+                    LiveEventRequested?.Invoke(layer, evName);
+                    _lblFooterValues.Text = $"Sent live event: {layer}:{evName} at t={_lastTime:F2} s";
+                };
+                _liveEventButtonsHost.Controls.Add(btn);
+            }
         }
 
         public static LivePacket ParsePacket(string jsonText)

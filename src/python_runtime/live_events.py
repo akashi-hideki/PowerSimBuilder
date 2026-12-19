@@ -20,8 +20,18 @@ class LiveEventDispatcher:
         schedule: list[dict[str, Any]] | None = None,
         queue_file: str | None = None,
     ) -> None:
+        sched_items = list(schedule or [])
+        sched_file = os.environ.get("PSB_EVENT_SCHEDULE_FILE", "")
+        if sched_file and os.path.isfile(sched_file):
+            try:
+                with open(sched_file, encoding="utf-8") as sf:
+                    loaded = json.load(sf)
+                if isinstance(loaded, list):
+                    sched_items = loaded
+            except (OSError, json.JSONDecodeError):
+                pass
         self._schedule: list[dict[str, Any]] = sorted(
-            [dict(e) for e in (schedule or []) if e.get("enabled", True)],
+            [dict(e) for e in sched_items if e.get("enabled", True)],
             key=lambda x: float(x.get("time", 0.0)),
         )
         self._fired_indices: set[int] = set()

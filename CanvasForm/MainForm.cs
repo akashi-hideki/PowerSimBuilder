@@ -1642,7 +1642,7 @@ namespace PowerSimBuilder
         {
             var names = _canvasManager?.GetAllComponents()?.Select(c => c?.Descriptor?.Name ?? "").Where(n => !string.IsNullOrEmpty(n)).ToList()
                 ?? new List<string>();
-            using var dlg = new EventScheduleForm(_eventSchedule, names);
+            using var dlg = new EventScheduleForm(_eventSchedule, names, _currentTEnd > 0 ? _currentTEnd : 300.0);
             if (dlg.ShowDialog(this) == DialogResult.OK)
             {
                 _eventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
@@ -3547,6 +3547,7 @@ namespace PowerSimBuilder
                 ProjectDirectory = ws.RootDir,
             };
             if (Test_IsTestMode()) editorForm.SuppressDialogs = true;
+            editorForm.EventSchedule = _eventSchedule;
             editorForm.FormClosed += (s, e) => this.Activate();
             editorForm.Show(this);
         }

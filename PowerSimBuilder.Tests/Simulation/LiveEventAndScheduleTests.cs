@@ -119,7 +119,10 @@ finally:
 
                 var pnl = mon.Controls.Find("pnlLiveEventControls", searchAllChildren: true).FirstOrDefault();
                 Assert.NotNull(pnl);
-                var btnDoor = pnl.Controls.OfType<Button>().FirstOrDefault(b => b.Text == "DOOR_OPEN");
+                var btnDoor = pnl.Controls.Cast<Control>()
+                    .SelectMany(c => new[] { c }.Concat(c.Controls.Cast<Control>()))
+                    .OfType<Button>()
+                    .FirstOrDefault(b => b.Text == "DOOR_OPEN");
                 Assert.NotNull(btnDoor);
                 var onClick = typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 onClick.Invoke(btnDoor, new object[] { EventArgs.Empty });
