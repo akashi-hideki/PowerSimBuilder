@@ -2407,6 +2407,10 @@ namespace PowerSimBuilder
                 if (!Test_DisableArrangeOnLoad)
                     canvas.ArrangeComponents();
                 manager.IsModified = false;
+                if (session != null && session.IsRoot)
+                {
+                    OpenAllSubsystemTabsForRoot(session);
+                }
 
                 if (session != null)
                     RefreshTabTitle(session);

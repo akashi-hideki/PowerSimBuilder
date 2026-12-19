@@ -340,6 +340,32 @@ namespace PowerSimBuilder
             SwitchToTab(session);
         }
 
+        internal void OpenAllSubsystemTabsForRoot(CanvasTabSession rootSession)
+        {
+            if (rootSession?.Manager == null || !rootSession.IsRoot) return;
+            var subComps = rootSession.Manager.GetAllComponents()
+                .Where(c => c?.Descriptor != null &&
+                            string.Equals(c.Descriptor.Type, "Subsystem", StringComparison.OrdinalIgnoreCase) &&
+                            !string.IsNullOrWhiteSpace(c.Descriptor.Name))
+                .ToList();
+            if (subComps.Count == 0) return;
+
+            var openedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var comp in subComps)
+            {
+                if (!openedNames.Add(comp.Descriptor.Name)) continue;
+                try
+                {
+                    OpenSubsystemTab(comp.Descriptor.Name, comp, rootSession);
+                }
+                catch
+                {
+                    // Best-effort: never block project load if a subsystem dir is unavailable
+                }
+            }
+            SwitchToTab(rootSession);
+        }
+
         internal int AttachStandaloneMcuTestInputs(CanvasManager manager)
         {
             if (manager == null) return 0;
