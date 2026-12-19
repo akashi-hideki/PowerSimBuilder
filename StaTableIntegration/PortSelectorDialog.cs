@@ -26,8 +26,8 @@ namespace PowerSimBuilder
         {
             Text = "Select Ports";
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(560, 640);
-            MinimumSize = new Size(400, 400);
+            ClientSize = new Size(880, 560);
+            MinimumSize = new Size(680, 420);
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimizeBox = false;
             MaximizeBox = false;
