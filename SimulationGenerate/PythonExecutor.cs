@@ -375,6 +375,35 @@ namespace PowerSimBuilder
             catch { }
         }
 
+        public void SendLiveGlobal(string varName, double value)
+        {
+            var ef = _eventQueueFilePath;
+            if (string.IsNullOrEmpty(ef) || string.IsNullOrWhiteSpace(varName)) return;
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    kind = "global",
+                    port = varName,
+                    value,
+                });
+                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        public void SendLiveEntry(EventScheduleEntry entry)
+        {
+            if (entry == null) return;
+            string kind = (entry.Kind ?? "event").ToLowerInvariant();
+            if (kind == "input")
+                SendLiveInput(entry.TargetComponent, entry.PortName, entry.Value);
+            else if (kind == "global")
+                SendLiveGlobal(!string.IsNullOrWhiteSpace(entry.PortName) ? entry.PortName : entry.EventName, entry.Value);
+            else
+                SendLiveEvent(entry.Layer, entry.EventName, entry.TargetComponent);
+        }
+
         public void PauseCurrentProcess()
         {
             if (!IsRunning) return;

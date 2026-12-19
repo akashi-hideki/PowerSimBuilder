@@ -109,6 +109,7 @@ namespace PowerSimBuilder
         private readonly ComboBox _cmbCustomLiveEvent;
         public event Action RestartRequested;
         public event Action<string, string> LiveEventRequested;
+        public event Action<EventScheduleEntry> LiveEntryRequested;
 
         public int SeriesCount { get { lock (_dataLock) return _signalOrder.Count; } }
         public int PointCount { get { lock (_dataLock) return _times.Count; } }
@@ -395,14 +396,43 @@ namespace PowerSimBuilder
                 DropDownStyle = ComboBoxStyle.DropDown,
                 Margin = new Padding(10, 2, 4, 1),
             };
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() == System.Threading.ApartmentState.STA)
+            {
+                _cmbCustomLiveEvent.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                _cmbCustomLiveEvent.AutoCompleteSource = AutoCompleteSource.ListItems;
+            }
             _cmbCustomLiveEvent.Items.AddRange(new object[]
             {
-                "DriverInput:DOOR_OPEN",
-                "DriverInput:DOOR_CLOSE",
-                "MwOven:OV_STOP",
-                "MwOven:START",
+                "OvenMcuUnit.door_pin",
+                "[VAR] stage_mode",
+                "[SW] DriverInput:DOOR_OPEN",
+                "[SW] DriverInput:DOOR_CLOSE",
+                "[SW] MwOven:OV_STOP",
             });
             _cmbCustomLiveEvent.SelectedIndex = 0;
+
+            var cmbCustomVal = new ComboBox
+            {
+                Name = "cmbCustomLiveValue",
+                Width = 62,
+                DropDownStyle = ComboBoxStyle.DropDown,
+                Margin = new Padding(0, 2, 4, 1),
+            };
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() == System.Threading.ApartmentState.STA)
+            {
+                cmbCustomVal.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                cmbCustomVal.AutoCompleteSource = AutoCompleteSource.ListItems;
+            }
+            cmbCustomVal.Items.AddRange(new object[] { "0", "1", "0.5", "100", "180" });
+            cmbCustomVal.Text = "1";
+
+            _cmbCustomLiveEvent.SelectedIndexChanged += (_, __) =>
+            {
+                var vals = EventScheduleEntry.SuggestValuesForTarget(_cmbCustomLiveEvent.Text);
+                cmbCustomVal.Items.Clear();
+                foreach (var v in vals) cmbCustomVal.Items.Add(v);
+                if (vals.Length > 0) cmbCustomVal.Text = vals[vals.Length - 1];
+            };
 
             var btnSendCustom = new Button
             {
@@ -416,14 +446,15 @@ namespace PowerSimBuilder
             {
                 string raw = (_cmbCustomLiveEvent.Text ?? "").Trim();
                 if (string.IsNullOrEmpty(raw)) return;
-                int colon = raw.IndexOf(':');
-                string layer = colon > 0 ? raw.Substring(0, colon).Trim() : "";
-                string evName = colon > 0 ? raw.Substring(colon + 1).Trim() : raw;
-                if (string.IsNullOrEmpty(evName)) return;
-                LiveEventRequested?.Invoke(layer, evName);
-                _lblFooterValues.Text = $"Sent live event: {raw} at t={_lastTime:F2} s";
+                double.TryParse(cmbCustomVal.Text, out double val);
+                var entry = EventScheduleEntry.FromUnifiedTarget(raw, val, _lastTime, true, true);
+                LiveEntryRequested?.Invoke(entry);
+                if (entry.Kind == "event")
+                    LiveEventRequested?.Invoke(entry.Layer, entry.EventName);
+                _lblFooterValues.Text = $"Sent live: {entry.UnifiedTarget}={entry.Value:G} at t={_lastTime:F2} s";
             };
             liveEventBar.Controls.Add(_cmbCustomLiveEvent);
+            liveEventBar.Controls.Add(cmbCustomVal);
             liveEventBar.Controls.Add(btnSendCustom);
 
             var footerBar = new Panel
@@ -493,16 +524,16 @@ namespace PowerSimBuilder
             var items = new List<EventScheduleEntry>();
             if (entries == null)
             {
-                items.Add(new EventScheduleEntry { Layer = "DriverInput", EventName = "DOOR_OPEN", LiveButton = true });
-                items.Add(new EventScheduleEntry { Layer = "DriverInput", EventName = "DOOR_CLOSE", LiveButton = true });
-                items.Add(new EventScheduleEntry { Layer = "MwOven", EventName = "OV_STOP", LiveButton = true });
+                items.Add(new EventScheduleEntry { Kind = "event", Layer = "DriverInput", EventName = "DOOR_OPEN", LiveButton = true });
+                items.Add(new EventScheduleEntry { Kind = "event", Layer = "DriverInput", EventName = "DOOR_CLOSE", LiveButton = true });
+                items.Add(new EventScheduleEntry { Kind = "event", Layer = "MwOven", EventName = "OV_STOP", LiveButton = true });
             }
             else
             {
-                var allEntries = entries.Where(e => e != null && !string.IsNullOrWhiteSpace(e.EventName)).ToList();
+                var allEntries = entries.Where(e => e != null && !string.IsNullOrWhiteSpace(e.UnifiedTarget)).ToList();
                 items = allEntries
                     .Where(e => e.LiveButton)
-                    .GroupBy(e => $"{e.Layer}:{e.EventName}", StringComparer.OrdinalIgnoreCase)
+                    .GroupBy(e => $"{e.UnifiedTarget}={e.Value:G}", StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.First())
                     .ToList();
 
@@ -510,7 +541,7 @@ namespace PowerSimBuilder
                 {
                     foreach (var ent in allEntries)
                     {
-                        string key = string.IsNullOrWhiteSpace(ent.Layer) ? ent.EventName : $"{ent.Layer}:{ent.EventName}";
+                        string key = ent.UnifiedTarget;
                         if (!_cmbCustomLiveEvent.Items.Contains(key))
                             _cmbCustomLiveEvent.Items.Add(key);
                     }
@@ -519,11 +550,10 @@ namespace PowerSimBuilder
 
             foreach (var it in items)
             {
-                string layer = it.Layer ?? "";
-                string evName = it.EventName ?? "";
+                var captured = it;
                 var btn = new Button
                 {
-                    Text = evName,
+                    Text = captured.ButtonLabel,
                     AutoSize = true,
                     Height = 25,
                     Margin = new Padding(2, 1, 4, 1),
@@ -531,8 +561,10 @@ namespace PowerSimBuilder
                 };
                 btn.Click += (_, __) =>
                 {
-                    LiveEventRequested?.Invoke(layer, evName);
-                    _lblFooterValues.Text = $"Sent live event: {layer}:{evName} at t={_lastTime:F2} s";
+                    LiveEntryRequested?.Invoke(captured);
+                    if (captured.Kind == "event")
+                        LiveEventRequested?.Invoke(captured.Layer ?? "", captured.EventName ?? "");
+                    _lblFooterValues.Text = $"Sent live: {captured.UnifiedTarget}={captured.Value:G} at t={_lastTime:F2} s";
                 };
                 _liveEventButtonsHost.Controls.Add(btn);
             }

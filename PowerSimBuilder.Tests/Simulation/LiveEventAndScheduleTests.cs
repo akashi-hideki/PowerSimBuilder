@@ -175,7 +175,7 @@ finally:
                 var cmb = mon.Controls.Find("cmbCustomLiveEvent", searchAllChildren: true).OfType<ComboBox>().FirstOrDefault();
                 Assert.NotNull(cmb);
                 Assert.True(cmb.Items.Count >= 3);
-                cmb.SelectedItem = "MwOven:OV_STOP";
+                cmb.SelectedItem = "[SW] MwOven:OV_STOP";
 
                 string gotLayer = null, gotEvent = null;
                 mon.LiveEventRequested += (l, e) => { gotLayer = l; gotEvent = e; };
@@ -186,6 +186,18 @@ finally:
 
                 Assert.Equal("MwOven", gotLayer);
                 Assert.Equal("OV_STOP", gotEvent);
+
+                // 4) Verify unified target parsing & value suggestions for HW port, SW global, and SW event
+                var hw = EventScheduleEntry.FromUnifiedTarget("OvenMcuUnit.door_pin", 1.0, 10.0, true, true);
+                Assert.Equal("input", hw.Kind);
+                Assert.Equal("OvenMcuUnit", hw.TargetComponent);
+                Assert.Equal("door_pin", hw.PortName);
+                Assert.Equal(new[] { "0", "1" }, EventScheduleEntry.SuggestValuesForTarget("OvenMcuUnit.door_pin"));
+
+                var gv = EventScheduleEntry.FromUnifiedTarget("[VAR] stage_mode", 2.0, 20.0, true, true);
+                Assert.Equal("global", gv.Kind);
+                Assert.Equal("stage_mode", gv.PortName);
+                Assert.Equal(2.0, gv.Value);
             });
         }
 

@@ -125,13 +125,41 @@ class LiveEventDispatcher:
             val = float(cmd.get("value", 0.0))
             if target and port:
                 self._latched_inputs[(target, port)] = val
-                self._recent_events.append(
-                    {
-                        "t": float(t),
-                        "kind": "irq",
-                        "label": f"[{source_tag}] {target}.{port}={val:g}",
-                    }
-                )
+                lbl = f"[{source_tag}] {target}.{port}={val:g}"
+                self._recent_events.append({"t": float(t), "kind": "irq", "label": lbl})
+                for comp in components.values():
+                    ctrl = (
+                        comp._comp
+                        if (not hasattr(comp, "_push_event") and hasattr(comp, "_comp"))
+                        else comp
+                    )
+                    if hasattr(ctrl, "_push_event"):
+                        ctrl._push_event(float(t), "irq", lbl)
+                        break
+        elif kind == "global":
+            var_name = str(cmd.get("port", "") or cmd.get("event", "") or "").strip()
+            val = float(cmd.get("value", 0.0))
+            if var_name:
+                lbl = f"[{source_tag}] [VAR] {var_name}={val:g}"
+                for comp in components.values():
+                    ctrl = (
+                        comp._comp
+                        if (not hasattr(comp, "_runtime") and hasattr(comp, "_comp"))
+                        else comp
+                    )
+                    if hasattr(ctrl, "_ensure_runtime"):
+                        try:
+                            ctrl._ensure_runtime()
+                        except Exception:
+                            pass
+                    rt = getattr(ctrl, "_runtime", None)
+                    if rt is not None and hasattr(rt, "globals") and isinstance(rt.globals, dict):
+                        rt.globals[var_name] = val
+                    if hasattr(ctrl, "inputs") and var_name in ctrl.inputs:
+                        ctrl.inputs[var_name] = val
+                    if hasattr(ctrl, "_push_event"):
+                        ctrl._push_event(float(t), "irq", lbl)
+                self._recent_events.append({"t": float(t), "kind": "irq", "label": lbl})
         else:
             layer = str(cmd.get("layer", "") or "").strip()
             event = str(cmd.get("event", "") or "").strip()

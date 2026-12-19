@@ -1638,11 +1638,31 @@ namespace PowerSimBuilder
                 _canvasManager.PlotSettings ?? new PlotSettingsConfig());
         }
 
+        private List<string> BuildEventTargetCandidates()
+        {
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void Add(string s) { if (!string.IsNullOrWhiteSpace(s) && seen.Add(s)) list.Add(s); }
+
+            foreach (var comp in _canvasManager?.GetAllComponents() ?? new List<ComponentControl>())
+            {
+                string cname = comp?.Descriptor?.Name ?? "";
+                if (string.IsNullOrWhiteSpace(cname)) continue;
+                foreach (var p in comp.Descriptor.InputPorts ?? Array.Empty<string>())
+                    Add($"{cname}.{p}");
+            }
+            Add("[VAR] stage_mode");
+            Add("[VAR] oven_target_temp");
+            Add("[VAR] error_code");
+            Add("[SW] DriverInput:DOOR_OPEN");
+            Add("[SW] DriverInput:DOOR_CLOSE");
+            Add("[SW] MwOven:OV_STOP");
+            return list;
+        }
+
         private void ShowEventScheduleDialog()
         {
-            var names = _canvasManager?.GetAllComponents()?.Select(c => c?.Descriptor?.Name ?? "").Where(n => !string.IsNullOrEmpty(n)).ToList()
-                ?? new List<string>();
-            using var dlg = new EventScheduleForm(_eventSchedule, names, _currentTEnd > 0 ? _currentTEnd : 300.0);
+            using var dlg = new EventScheduleForm(_eventSchedule, BuildEventTargetCandidates(), _currentTEnd > 0 ? _currentTEnd : 300.0);
             if (dlg.ShowDialog(this) == DialogResult.OK)
             {
                 _eventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
@@ -3548,6 +3568,7 @@ namespace PowerSimBuilder
             };
             if (Test_IsTestMode()) editorForm.SuppressDialogs = true;
             editorForm.EventSchedule = _eventSchedule;
+            editorForm.EventTargetCandidates = BuildEventTargetCandidates();
             editorForm.FormClosed += (s, e) => this.Activate();
             editorForm.Show(this);
         }

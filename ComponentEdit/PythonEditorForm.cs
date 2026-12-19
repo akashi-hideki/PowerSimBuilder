@@ -38,6 +38,7 @@ namespace PowerSimBuilder
         private Button btnMcuAssistant;
         private Button btnEventSchedule;
         public List<EventScheduleEntry> EventSchedule { get; set; } = new List<EventScheduleEntry>();
+        public List<string> EventTargetCandidates { get; set; } = new List<string>();
         private Button btnExportZip;
         private Button btnPlotSignals;
         private bool _aiPromptAvailable;
@@ -621,7 +622,7 @@ public void RefreshEditPanel()
                     _liveMonitorForm.ResumeRequested += () => _executor?.ResumeCurrentProcess();
                     _liveMonitorForm.StopRequested += () => _executor?.StopCurrentProcess();
                     _liveMonitorForm.RestartRequested += RestartFromMonitor;
-                    _liveMonitorForm.LiveEventRequested += (layer, ev) => _executor?.SendLiveEvent(layer, ev);
+                    _liveMonitorForm.LiveEntryRequested += entry => _executor?.SendLiveEntry(entry);
                     _liveMonitorForm.SetLiveEventButtons(EventSchedule);
                     _liveMonitorForm.FormClosing += (_, __) =>
                     {
@@ -928,7 +929,7 @@ public void RefreshEditPanel()
                 };
                 btnEventSchedule.Click += (_, __) =>
                 {
-                    using var dlg = new EventScheduleForm(EventSchedule, null, SimTime > 0 ? SimTime : 300.0);
+                    using var dlg = new EventScheduleForm(EventSchedule, EventTargetCandidates, SimTime > 0 ? SimTime : 300.0);
                     if (dlg.ShowDialog(this) == DialogResult.OK)
                     {
                         EventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
