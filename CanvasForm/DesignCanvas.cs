@@ -2059,7 +2059,7 @@ namespace PowerSimBuilder
 
             _draggedComponent = component;
 
-            _dragStartPosition = location;
+            _dragStartPosition = new Point(component.Left + location.X, component.Top + location.Y);
 
             _dragStartPositions = new System.Collections.Generic.Dictionary<ComponentControl, Point>();
 
@@ -2093,9 +2093,9 @@ namespace PowerSimBuilder
 
         {
 
-            int deltaX = location.X - _dragStartPosition.X;
+            int deltaX = (component.Left + location.X) - _dragStartPosition.X;
 
-            int deltaY = location.Y - _dragStartPosition.Y;
+            int deltaY = (component.Top + location.Y) - _dragStartPosition.Y;
 
 
 
