@@ -141,8 +141,261 @@ def build_default_pack(
     }
 
 
-def render_custom_peripheral_py(comp_name: str, timer_label: str = "VendorTimer") -> str:
-    """Render a minimal standalone PowerSimBuilder custom peripheral component (clockless interval model)."""
+PERIPHERAL_MODEL_KINDS: tuple[str, ...] = (
+    "periodic_timer",
+    "adc",
+    "ext_irq",
+    "pwm_timer",
+    "input_capture",
+)
+
+
+def render_custom_peripheral_py(
+    comp_name: str, timer_label: str = "VendorTimer", model_kind: str = "periodic_timer"
+) -> str:
+    """Render a standalone PowerSimBuilder custom peripheral component for the selected model kind."""
+    kind = (model_kind or "periodic_timer").strip().lower()
+    if kind == "adc":
+        return f'''"""Custom MCU ADC peripheral '{comp_name}' for PowerSimBuilder."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from python_runtime.component_base import Component
+
+
+class {comp_name}(Component):
+    """Custom vendor A/D converter ({timer_label}, clockless interval model)."""
+
+    def __init__(self, comp_id: str, comp_type: str = "{comp_name}") -> None:
+        super().__init__(comp_id, comp_type)
+        self.parameters = {{
+            "sample_period_ms": 10.0,
+            "bits": 12,
+            "v_min": 0.0,
+            "v_max": 3.3,
+        }}
+        self.inputs = {{"vin": 0.0, "enable": 1, "trig_in": 0}}
+        self.outputs = {{
+            "adc_raw": 0,
+            "adc_volt": 0.0,
+            "eoc_irq": False,
+            "sample_count": 0,
+            "saturated": False,
+        }}
+        self._elapsed_s = 0.0
+        self._sample_count = 0
+
+    def reset(self) -> None:
+        self.inputs = {{"vin": 0.0, "enable": 1, "trig_in": 0}}
+        self.outputs = {{
+            "adc_raw": 0,
+            "adc_volt": 0.0,
+            "eoc_irq": False,
+            "sample_count": 0,
+            "saturated": False,
+        }}
+        self._elapsed_s = 0.0
+        self._sample_count = 0
+
+    def update(self, t: float, dt: float, sim_data: Any) -> None:
+        self.outputs["eoc_irq"] = False
+        if float(self.inputs.get("enable", 1)) < 0.5:
+            return
+        period_s = max(1e-6, float(self.parameters.get("sample_period_ms", 10.0)) * 1e-3)
+        self._elapsed_s += max(0.0, float(dt))
+        if self._elapsed_s >= period_s:
+            self._elapsed_s %= period_s
+            bits = max(1, min(24, int(self.parameters.get("bits", 12))))
+            v_min = float(self.parameters.get("v_min", 0.0))
+            v_max = float(self.parameters.get("v_max", 3.3))
+            vin = float(self.inputs.get("vin", 0.0))
+            levels = (1 << bits) - 1
+            sat = vin < v_min or vin > v_max
+            clamped = max(v_min, min(v_max, vin))
+            norm = (clamped - v_min) / max(1e-12, v_max - v_min)
+            raw = max(0, min(levels, int(round(norm * levels))))
+            q_volt = v_min + (raw / levels) * (v_max - v_min)
+            self._sample_count += 1
+            self.outputs["adc_raw"] = raw
+            self.outputs["adc_volt"] = q_volt
+            self.outputs["saturated"] = sat
+            self.outputs["sample_count"] = self._sample_count
+            self.outputs["eoc_irq"] = True
+'''
+
+    if kind == "ext_irq":
+        return f'''"""Custom MCU External IRQ peripheral '{comp_name}' for PowerSimBuilder."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from python_runtime.component_base import Component
+
+
+class {comp_name}(Component):
+    """Custom vendor external interrupt / EXTI ({timer_label})."""
+
+    def __init__(self, comp_id: str, comp_type: str = "{comp_name}") -> None:
+        super().__init__(comp_id, comp_type)
+        self.parameters = {{
+            "edge": "rising",
+            "threshold": 0.5,
+            "debounce_ms": 0.0,
+        }}
+        self.inputs = {{"pin": 0.0, "irq_enable": 1, "irq_clear": 0}}
+        self.outputs = {{"irq_pulse": False, "pending_flag": False, "irq_count": 0}}
+        self._prev_high = False
+        self._irq_count = 0
+        self._last_fire_t = -1e9
+
+    def reset(self) -> None:
+        self.inputs = {{"pin": 0.0, "irq_enable": 1, "irq_clear": 0}}
+        self.outputs = {{"irq_pulse": False, "pending_flag": False, "irq_count": 0}}
+        self._prev_high = False
+        self._irq_count = 0
+        self._last_fire_t = -1e9
+
+    def update(self, t: float, dt: float, sim_data: Any) -> None:
+        self.outputs["irq_pulse"] = False
+        if float(self.inputs.get("irq_clear", 0)) >= 0.5:
+            self.outputs["pending_flag"] = False
+        thr = float(self.parameters.get("threshold", 0.5))
+        high = float(self.inputs.get("pin", 0.0)) >= thr
+        edge = str(self.parameters.get("edge", "rising")).lower()
+        triggered = (
+            (edge == "rising" and high and not self._prev_high)
+            or (edge == "falling" and not high and self._prev_high)
+            or (edge == "both" and high != self._prev_high)
+        )
+        self._prev_high = high
+        debounce_s = max(0.0, float(self.parameters.get("debounce_ms", 0.0)) * 1e-3)
+        if triggered and float(self.inputs.get("irq_enable", 1)) >= 0.5 and (t - self._last_fire_t) >= debounce_s:
+            self._last_fire_t = t
+            self._irq_count += 1
+            self.outputs["irq_pulse"] = True
+            self.outputs["pending_flag"] = True
+            self.outputs["irq_count"] = self._irq_count
+'''
+
+    if kind == "pwm_timer":
+        return f'''"""Custom MCU PWM Timer peripheral '{comp_name}' for PowerSimBuilder."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from python_runtime.component_base import Component
+
+
+class {comp_name}(Component):
+    """Custom vendor complementary PWM timer ({timer_label}, clockless interval model)."""
+
+    def __init__(self, comp_id: str, comp_type: str = "{comp_name}") -> None:
+        super().__init__(comp_id, comp_type)
+        self.parameters = {{
+            "period_ms": 1.0,
+            "duty_cycle": 0.5,
+            "dead_time_us": 2.0,
+        }}
+        self.inputs = {{"enable": 1, "duty_in": -1.0, "bkin": 0}}
+        self.outputs = {{"pwm_out": 0.0, "pwm_n_out": 0.0, "uev_irq": False, "bkin_tripped": False}}
+        self._phase_s = 0.0
+
+    def reset(self) -> None:
+        self.inputs = {{"enable": 1, "duty_in": -1.0, "bkin": 0}}
+        self.outputs = {{"pwm_out": 0.0, "pwm_n_out": 0.0, "uev_irq": False, "bkin_tripped": False}}
+        self._phase_s = 0.0
+
+    def update(self, t: float, dt: float, sim_data: Any) -> None:
+        self.outputs["uev_irq"] = False
+        if float(self.inputs.get("bkin", 0)) >= 0.5:
+            self.outputs["bkin_tripped"] = True
+            self.outputs["pwm_out"] = 0.0
+            self.outputs["pwm_n_out"] = 0.0
+            return
+        if float(self.inputs.get("enable", 1)) < 0.5:
+            self.outputs["pwm_out"] = 0.0
+            self.outputs["pwm_n_out"] = 0.0
+            return
+        period_s = max(1e-6, float(self.parameters.get("period_ms", 1.0)) * 1e-3)
+        duty_in = float(self.inputs.get("duty_in", -1.0))
+        duty = max(0.0, min(1.0, duty_in if duty_in >= 0.0 else float(self.parameters.get("duty_cycle", 0.5))))
+        dt_s = max(0.0, float(self.parameters.get("dead_time_us", 2.0)) * 1e-6)
+        self._phase_s += max(0.0, float(dt))
+        if self._phase_s >= period_s:
+            self._phase_s %= period_s
+            self.outputs["uev_irq"] = True
+        on_s = duty * period_s
+        self.outputs["pwm_out"] = 1.0 if (dt_s <= self._phase_s < on_s) else 0.0
+        self.outputs["pwm_n_out"] = 1.0 if (self._phase_s >= on_s + dt_s) else 0.0
+'''
+
+    if kind == "input_capture":
+        return f'''"""Custom MCU Input Capture peripheral '{comp_name}' for PowerSimBuilder."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from python_runtime.component_base import Component
+
+
+class {comp_name}(Component):
+    """Custom vendor input capture timer ({timer_label})."""
+
+    def __init__(self, comp_id: str, comp_type: str = "{comp_name}") -> None:
+        super().__init__(comp_id, comp_type)
+        self.parameters = {{
+            "edge": "rising",
+            "timeout_ms": 200.0,
+        }}
+        self.inputs = {{"capture_in": 0.0, "enable": 1}}
+        self.outputs = {{
+            "captured_period_ms": 0.0,
+            "captured_freq_hz": 0.0,
+            "capture_irq": False,
+            "stall_flag": False,
+        }}
+        self._prev_high = False
+        self._last_edge_t: float | None = None
+
+    def reset(self) -> None:
+        self.inputs = {{"capture_in": 0.0, "enable": 1}}
+        self.outputs = {{
+            "captured_period_ms": 0.0,
+            "captured_freq_hz": 0.0,
+            "capture_irq": False,
+            "stall_flag": False,
+        }}
+        self._prev_high = False
+        self._last_edge_t = None
+
+    def update(self, t: float, dt: float, sim_data: Any) -> None:
+        self.outputs["capture_irq"] = False
+        if float(self.inputs.get("enable", 1)) < 0.5:
+            return
+        high = float(self.inputs.get("capture_in", 0.0)) >= 0.5
+        edge = str(self.parameters.get("edge", "rising")).lower()
+        hit = (edge == "rising" and high and not self._prev_high) or (
+            edge == "falling" and not high and self._prev_high
+        )
+        self._prev_high = high
+        if hit:
+            if self._last_edge_t is not None and t > self._last_edge_t:
+                per_s = t - self._last_edge_t
+                self.outputs["captured_period_ms"] = per_s * 1e3
+                self.outputs["captured_freq_hz"] = 1.0 / per_s
+            self._last_edge_t = t
+            self.outputs["capture_irq"] = True
+            self.outputs["stall_flag"] = False
+        elif self._last_edge_t is not None:
+            timeout_s = max(1e-6, float(self.parameters.get("timeout_ms", 200.0)) * 1e-3)
+            self.outputs["stall_flag"] = (t - self._last_edge_t) > timeout_s
+'''
+
     return f'''"""Custom MCU peripheral '{comp_name}' for PowerSimBuilder."""
 
 from __future__ import annotations
@@ -188,21 +441,29 @@ class {comp_name}(Component):
 '''
 
 
-def render_custom_peripheral_yaml(comp_name: str, vendor: str) -> str:
-    """Render minimal subsystem.yaml metadata matching PowerSimBuilder's scanner."""
+def render_custom_peripheral_yaml(
+    comp_name: str, vendor: str, model_kind: str = "periodic_timer"
+) -> str:
+    """Render subsystem.yaml metadata matching PowerSimBuilder's scanner for the selected model kind."""
+    kind = (model_kind or "periodic_timer").strip().lower()
+    io_map: dict[str, tuple[list[str], list[str]]] = {
+        "adc": (["vin", "enable", "trig_in"], ["adc_raw", "adc_volt", "eoc_irq", "sample_count", "saturated"]),
+        "ext_irq": (["pin", "irq_enable", "irq_clear"], ["irq_pulse", "pending_flag", "irq_count"]),
+        "pwm_timer": (["enable", "duty_in", "bkin"], ["pwm_out", "pwm_n_out", "uev_irq", "bkin_tripped"]),
+        "input_capture": (["capture_in", "enable"], ["captured_period_ms", "captured_freq_hz", "capture_irq", "stall_flag"]),
+        "periodic_timer": (["enable", "trig_in"], ["irq_pulse", "tick_count", "active"]),
+    }
+    ins, outs = io_map.get(kind, io_map["periodic_timer"])
+    in_lines = "".join(f"  - {p}\n" for p in ins)
+    out_lines = "".join(f"  - {p}\n" for p in outs)
     return (
         f"name: {comp_name}\n"
         "version: 1.0.0\n"
         f"vendor: {json.dumps(vendor, ensure_ascii=False)}\n"
-        f"description: Custom vendor peripheral component ({comp_name})\n"
+        f"description: Custom vendor peripheral component ({comp_name}, {kind})\n"
         "category: MCU Peripherals\n"
-        "inputs:\n"
-        "  - enable\n"
-        "  - trig_in\n"
-        "outputs:\n"
-        "  - irq_pulse\n"
-        "  - tick_count\n"
-        "  - active\n"
+        f"inputs:\n{in_lines}"
+        f"outputs:\n{out_lines}"
     )
 
 
@@ -1032,12 +1293,21 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     comp_lf.pack(fill="x", padx=10, pady=4)
     var_use_comp = tk.BooleanVar(value=False)
     var_comp_name = tk.StringVar(value="VendorCustomTimer")
+    var_model_kind = tk.StringVar(value="periodic_timer")
     ttk.Checkbutton(
         comp_lf,
         text="Bundle custom user_components/<Name>/subsystem.py template when packaging .zip:",
         variable=var_use_comp,
     ).pack(side="left", padx=4)
     ttk.Entry(comp_lf, textvariable=var_comp_name, width=24).pack(side="left", padx=4)
+    ttk.Label(comp_lf, text="Model:").pack(side="left", padx=(8, 2))
+    ttk.Combobox(
+        comp_lf,
+        textvariable=var_model_kind,
+        values=list(PERIPHERAL_MODEL_KINDS),
+        state="readonly",
+        width=16,
+    ).pack(side="left", padx=4)
 
     # --- Log / Validation Output ---
     log_box = scrolledtext.ScrolledText(root, height=7, state="disabled")
@@ -1164,7 +1434,7 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         if var_use_comp.get():
             cname = var_comp_name.get().strip()
             comp_issues = validate_custom_component_source(
-                cname, render_custom_peripheral_py(cname)
+                cname, render_custom_peripheral_py(cname, model_kind=var_model_kind.get())
             )
             rep.errors.extend(comp_issues)
             rep.ok = len(rep.errors) == 0
@@ -1226,9 +1496,13 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
             cname = var_comp_name.get().strip()
             cdir = tmp_root / "user_components" / cname
             cdir.mkdir(parents=True, exist_ok=True)
-            (cdir / "subsystem.py").write_text(render_custom_peripheral_py(cname), encoding="utf-8")
+            mkind = var_model_kind.get()
+            (cdir / "subsystem.py").write_text(
+                render_custom_peripheral_py(cname, model_kind=mkind), encoding="utf-8"
+            )
             (cdir / "subsystem.yaml").write_text(
-                render_custom_peripheral_yaml(cname, pack["vendor"]), encoding="utf-8"
+                render_custom_peripheral_yaml(cname, pack["vendor"], model_kind=mkind),
+                encoding="utf-8",
             )
         return tmp_root
 
