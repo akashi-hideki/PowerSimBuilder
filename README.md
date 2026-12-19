@@ -12,11 +12,11 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/v1.14.0/01_app_initial.png"
+  <img src="docs/screenshots/v1.20.0/01_app_initial.png"
        alt="PowerSimBuilder main window" width="32%" />
-  <img src="docs/screenshots/v1.14.0/02_python_editor.png"
+  <img src="docs/screenshots/v1.20.0/02_python_editor.png"
        alt="PowerSimBuilder Python code editor" width="32%" />
-  <img src="docs/screenshots/v1.14.0/03_demo_canvas.png"
+  <img src="docs/screenshots/v1.20.0/03_demo_canvas.png"
        alt="PowerSimBuilder demo canvas" width="32%" />
 </p>
 
