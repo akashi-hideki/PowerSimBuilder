@@ -985,6 +985,18 @@ namespace PowerSimBuilder
                 BackColor = SystemColors.ControlLight,
                 Visible = true,
             };
+            _paletteCategoryBar.Height = 56;
+            var searchBox = new TextBox
+            {
+                Name = "txtPaletteSearch",
+                AccessibleName = "txtPaletteSearch",
+                PlaceholderText = T("Palette.SearchPlaceholder", "Filter components..."),
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 0, 0, 4),
+            };
+            searchBox.TextChanged += (_, __) => componentPalette1?.SetSearchQuery(searchBox.Text);
+
+            var catRow = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 0) };
             var catLbl = new Label
             {
                 Text = T("Palette.Category", "Category:"),
@@ -1004,8 +1016,10 @@ namespace PowerSimBuilder
                 if (_updatingPaletteCategories) return;
                 ApplyActivePaletteTabView();
             };
-            _paletteCategoryBar.Controls.Add(_cmbPaletteCategory);
-            _paletteCategoryBar.Controls.Add(catLbl);
+            catRow.Controls.Add(_cmbPaletteCategory);
+            catRow.Controls.Add(catLbl);
+            _paletteCategoryBar.Controls.Add(catRow);
+            _paletteCategoryBar.Controls.Add(searchBox);
 
             _mcuWizardBanner = new Panel
             {

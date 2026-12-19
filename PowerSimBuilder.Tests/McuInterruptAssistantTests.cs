@@ -679,5 +679,34 @@ class MwOvenController(StaTableControllerBase):
             Assert.Equal("state", pkt.Events[1].Kind);
             Assert.Contains("OvIdle", pkt.Events[1].Label);
         }
+
+        [Fact]
+        public void PaletteSearch_And_ControllerIrqTooltip_Work()
+        {
+            Assert.Equal(
+                "IRQ -> ISR: MwOven:OV_STOP:direct",
+                ComponentControl.FormatIrqBindingTooltipForPort(
+                    "irq_eoc->DriverInput:ADC_DONE:direct, irq_ext->MwOven:OV_STOP:direct",
+                    "irq_ext"));
+            Assert.Equal(
+                "",
+                ComponentControl.FormatIrqBindingTooltipForPort(
+                    "irq_eoc->DriverInput:ADC_DONE:direct",
+                    "oven_current_temp"));
+
+            StaTestRunner.Run(() =>
+            {
+                using var form = new MainForm();
+                form.Show();
+                form.Hide();
+                var search = Assert.IsType<System.Windows.Forms.TextBox>(form.Controls.Find("txtPaletteSearch", true).First());
+                search.Text = "Step";
+                var host = form.Controls.Find("paletteHostPanel", true).First();
+                var palette = host.Controls.OfType<ComponentPalette>().First();
+                var visibleButtons = palette.Controls.OfType<System.Windows.Forms.Button>().Select(b => b.Text).ToList();
+                Assert.Contains(visibleButtons, t => t.IndexOf("Step", StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.DoesNotContain(visibleButtons, t => t.IndexOf("OvenChamber", StringComparison.OrdinalIgnoreCase) >= 0);
+            });
+        }
     }
 }

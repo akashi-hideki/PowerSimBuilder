@@ -493,6 +493,13 @@ namespace PowerSimBuilder
                     if (!string.IsNullOrWhiteSpace(meta.InternalPort) && meta.InternalPort != portName)
                         nextTip += $"\n({meta.InternalPort})";
                 }
+                if (isInput && string.Equals(Descriptor.Type, "ControllerBox", StringComparison.Ordinal) &&
+                    Parameters != null && Parameters.TryGetValue("irq_bindings", out var rawIrq) && rawIrq != null)
+                {
+                    var bindingHint = FormatIrqBindingTooltipForPort(rawIrq.ToString(), portName);
+                    if (!string.IsNullOrEmpty(bindingHint))
+                        nextTip += "\n" + bindingHint;
+                }
             }
             else if (!string.IsNullOrWhiteSpace(Descriptor.Description))
             {
@@ -504,6 +511,24 @@ namespace PowerSimBuilder
                 _lastTooltipText = nextTip;
                 _hoverToolTip.SetToolTip(this, nextTip);
             }
+        }
+
+        internal static string FormatIrqBindingTooltipForPort(string irqBindingsRaw, string portName)
+        {
+            if (string.IsNullOrWhiteSpace(irqBindingsRaw) || string.IsNullOrWhiteSpace(portName))
+                return "";
+            var parts = irqBindingsRaw.Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var p in parts)
+            {
+                var item = p.Trim();
+                int arrow = item.IndexOf("->", StringComparison.Ordinal);
+                if (arrow <= 0) continue;
+                var lhs = item.Substring(0, arrow).Trim();
+                if (!string.Equals(lhs, portName, StringComparison.Ordinal)) continue;
+                var rhs = item.Substring(arrow + 2).Trim();
+                return $"IRQ -> ISR: {rhs}";
+            }
+            return "";
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

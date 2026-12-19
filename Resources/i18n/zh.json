@@ -762,6 +762,7 @@
   "McuAssist.GrpMtuSimple": "定时器 / MTU 载波与输出 (时间单位 = us)",
   "McuAssist.TickUs": "计时步长 (us/tick):",
   "Palette.Category": "分类筛选:",
+  "Palette.SearchPlaceholder": "搜索组件...",
   "Palette.CategoryAll": "全部标准 / 物理对象",
   "Palette.TabComponents": "标准 / 物理模块",
   "Palette.TabMcuPeripherals": "MCU 片内外设",

@@ -762,6 +762,7 @@
   "McuAssist.GrpMtuSimple": "Timer / MTU Carrier & Output (Time Unit = us)",
   "McuAssist.TickUs": "Timer Tick Unit (us/tick):",
   "Palette.Category": "Category:",
+  "Palette.SearchPlaceholder": "Filter components...",
   "Palette.CategoryAll": "All Standard / Plant",
   "Palette.TabComponents": "Standard / Plant",
   "Palette.TabMcuPeripherals": "MCU Peripherals",

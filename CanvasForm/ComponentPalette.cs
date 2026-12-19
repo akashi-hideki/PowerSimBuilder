@@ -61,6 +61,18 @@ namespace PowerSimBuilder
                 ValidateAndInitializeComponents();
         }
 
+        private string _searchQuery = "";
+
+        public void SetSearchQuery(string query)
+        {
+            string norm = (query ?? "").Trim();
+            if (string.Equals(norm, _searchQuery, StringComparison.OrdinalIgnoreCase))
+                return;
+            _searchQuery = norm;
+            if (!IsDesignMode)
+                ValidateAndInitializeComponents();
+        }
+
         private bool MatchesCategoryFilter(ComponentDescriptor component)
         {
             if (component == null) return false;
@@ -68,8 +80,19 @@ namespace PowerSimBuilder
             bool isMcu = string.Equals(cat, McuCategoryName, StringComparison.OrdinalIgnoreCase);
             if (_mcuOnlyMode) return isMcu;
             if (_excludeMcuMode && isMcu) return false;
-            if (string.IsNullOrEmpty(_categoryFilter)) return true;
-            return string.Equals(cat, _categoryFilter, StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(_categoryFilter) &&
+                !string.Equals(cat, _categoryFilter, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrEmpty(_searchQuery))
+            {
+                string name = component.Name ?? "";
+                string type = component.Type ?? "";
+                if (name.IndexOf(_searchQuery, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    type.IndexOf(_searchQuery, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    cat.IndexOf(_searchQuery, StringComparison.OrdinalIgnoreCase) < 0)
+                    return false;
+            }
+            return true;
         }
 
         // クラスレベル変数を追加
