@@ -373,7 +373,9 @@ namespace PowerSimBuilder.ComponentEdit
         public StaTableIrqConnectorForm(
             CanvasManager canvasManager,
             ComponentControl controller,
-            Action openWizardCallback = null)
+            Action openWizardCallback = null,
+            ComponentControl initialSourceComponent = null,
+            string initialSourcePort = null)
         {
             _canvasManager = canvasManager ?? throw new ArgumentNullException(nameof(canvasManager));
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
@@ -390,7 +392,7 @@ namespace PowerSimBuilder.ComponentEdit
 
             BuildUi();
             RefreshExistingBindings();
-            PopulateSources();
+            PopulateSources(initialSourceComponent, initialSourcePort);
             PopulateLayers();
         }
 
@@ -602,16 +604,24 @@ namespace PowerSimBuilder.ComponentEdit
             _btnRemoveBinding.Enabled = _lstBindings.Items.Count > 0;
         }
 
-        private void PopulateSources()
+        private void PopulateSources(ComponentControl initialComp = null, string initialPort = null)
         {
             _cmbIrqSource.Items.Clear();
             var candidates = StaTableIrqCatalog.FindIrqSourceCandidates(_canvasManager, _controller);
-            foreach (var c in candidates)
-                _cmbIrqSource.Items.Add(c);
+            int preferredIdx = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                _cmbIrqSource.Items.Add(candidates[i]);
+                if (initialComp != null && ReferenceEquals(candidates[i].Component, initialComp) &&
+                    (string.IsNullOrEmpty(initialPort) || string.Equals(candidates[i].PortName, initialPort, StringComparison.Ordinal)))
+                {
+                    preferredIdx = i;
+                }
+            }
 
             if (_cmbIrqSource.Items.Count > 0)
             {
-                _cmbIrqSource.SelectedIndex = 0;
+                _cmbIrqSource.SelectedIndex = preferredIdx;
             }
             else
             {

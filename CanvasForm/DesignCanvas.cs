@@ -75,6 +75,7 @@ namespace PowerSimBuilder
         public event EventHandler<PlotSignalToggleEventArgs> PlotSignalToggleRequested;
         public event EventHandler<ComponentControl> McuInterruptSetupRequested;
         public event EventHandler<ComponentControl> ConnectIrqIsrRequested;
+        public event EventHandler<(ComponentControl Source, string SourcePort, ComponentControl TargetController)> QuickIrqConnectRequested;
 
         private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
         private List<BoundaryPortBadgeInfo> _boundaryPortBadges = new List<BoundaryPortBadgeInfo>();
@@ -1420,17 +1421,36 @@ namespace PowerSimBuilder
 
 
             if (e.Button == MouseButtons.Left)
-
             {
+                if (_currentConnection != null &&
+                    _currentConnection.StartComponent != null &&
+                    !ReferenceEquals(_currentConnection.StartComponent, component) &&
+                    component?.Descriptor != null &&
+                    string.Equals(component.Descriptor.Type, "ControllerBox", StringComparison.Ordinal) &&
+                    IsLikelyIrqOutputPort(_currentConnection.StartComponent, _currentConnection.StartPort))
+                {
+                    var srcComp = _currentConnection.StartComponent;
+                    var srcPort = _currentConnection.StartPort;
+                    _currentConnection = null;
+                    Invalidate();
+                    QuickIrqConnectRequested?.Invoke(this, (srcComp, srcPort, component));
+                    return;
+                }
 
                 // Selection is decided by ComponentControl.OnMouseDown -> SelectedChanged.
-
                 // Selection is handled by HandleComponentSelectedChanged. Drag existing selection only.
-
                 StartDragging(component, e.Location);
-
             }
+        }
 
+        private static bool IsLikelyIrqOutputPort(ComponentControl src, string portName)
+        {
+            if (src?.Descriptor == null || string.IsNullOrWhiteSpace(portName)) return false;
+            if (portName.IndexOf("irq", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                portName.IndexOf("pulse", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                portName.IndexOf("trgo", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return string.Equals(src.Descriptor.Category, ComponentPalette.McuCategoryName, StringComparison.OrdinalIgnoreCase);
         }
 
 

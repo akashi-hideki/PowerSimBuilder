@@ -138,6 +138,11 @@ namespace PowerSimBuilder
                 if (ReferenceEquals(_activeTab, session))
                     ShowConnectIrqIsrDialog(ctrl);
             };
+            session.Canvas.QuickIrqConnectRequested += (_, args) =>
+            {
+                if (ReferenceEquals(_activeTab, session))
+                    ShowConnectIrqIsrDialog(args.TargetController, args.Source, args.SourcePort);
+            };
         }
 
         private void OnTabCanvasModified(CanvasTabSession session)

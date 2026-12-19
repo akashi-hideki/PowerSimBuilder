@@ -359,13 +359,13 @@ namespace PowerSimBuilder.Tests
                 Assert.DoesNotContain(pal.Controls.OfType<System.Windows.Forms.Button>(), b => b.Text == "OvenChamber");
                 tabMode.SelectedIndex = 0;
 
-                // Wizard navigation in McuInterruptAssistantForm (4 clockless steps)
+                // Wizard navigation in McuInterruptAssistantForm (3 peripheral-unit steps)
                 using var wiz = new McuInterruptAssistantForm(null, Directory.GetCurrentDirectory());
                 Assert.Equal(1, wiz.CurrentStep);
+                wiz.GoToStep(1);
+                Assert.Equal(2, wiz.CurrentStep);
                 wiz.GoToStep(2);
                 Assert.Equal(3, wiz.CurrentStep);
-                wiz.GoToStep(3);
-                Assert.Equal(4, wiz.CurrentStep);
 
                 // StaTableImportForm exposes MCU / TIM setup button
                 using var staImport = new StaTableImportForm();
@@ -624,13 +624,11 @@ class MwOvenController(StaTableControllerBase):
                     Assert.Contains(mgr.Connections, c => c.StartPort == "eoc_irq" && c.EndPort == "irq_eoc");
                 }
 
-                // 2) Wizard Step 3 exposes ComboBox dropdowns for StaTable Layer & Event
-                using (var wiz = new McuInterruptAssistantForm(mgr, System.IO.Directory.GetCurrentDirectory(), preferredController: cb))
+                // 2) Connector dialog supports pre-selecting source component & port (for Canvas IRQ drag-connect)
+                using (var connector2 = new StaTableIrqConnectorForm(mgr, cb, initialSourceComponent: adc, initialSourcePort: "eoc_irq"))
                 {
-                    var wizLayer = Assert.IsType<System.Windows.Forms.ComboBox>(wiz.Controls.Find("cmbMcuIrqLayer", true).First());
-                    var wizEvent = Assert.IsType<System.Windows.Forms.ComboBox>(wiz.Controls.Find("cmbMcuIrqEvent", true).First());
-                    Assert.True(wizLayer.Items.Count > 0);
-                    Assert.True(wizEvent.Items.Count > 0);
+                    var cmbSrc2 = Assert.IsType<System.Windows.Forms.ComboBox>(connector2.Controls.Find("cmbConnectIrqSource", true).First());
+                    Assert.Contains("eoc_irq", cmbSrc2.SelectedItem?.ToString() ?? "");
                 }
 
                 // 3) DesignCanvas context menu includes MenuConnectIrqIsr

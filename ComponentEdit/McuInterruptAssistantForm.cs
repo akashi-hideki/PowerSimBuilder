@@ -77,8 +77,8 @@ namespace PowerSimBuilder.ComponentEdit
 
         // Wizard Chrome (4 clockless steps: Peripheral -> Timing -> StaTable IRQ -> Review & Apply)
         private readonly Panel _wizardHost;
-        private readonly Button[] _stepNavButtons = new Button[4];
-        private readonly Panel[] _stepPanels = new Panel[4];
+        private readonly Button[] _stepNavButtons = new Button[3];
+        private readonly Panel[] _stepPanels = new Panel[3];
         private readonly Label _lblStepHeadline;
         private readonly Button _btnBack;
         private readonly Button _btnNext;
@@ -183,20 +183,19 @@ namespace PowerSimBuilder.ComponentEdit
             {
                 Dock = DockStyle.Top,
                 Height = 32,
-                ColumnCount = 4,
+                ColumnCount = 3,
                 RowCount = 1,
             };
             string[] stepTitles =
             {
                 T("McuWizard.Step1Peripheral", "1. Peripheral"),
                 T("McuWizard.Step2Timing", "2. Timing & Behavior"),
-                T("McuWizard.Step3Irq", "3. StaTable IRQ"),
-                T("McuWizard.Step4Apply", "4. Review & Apply"),
+                T("McuWizard.Step3Place", "3. Review & Place"),
             };
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 3; i++)
             {
                 int idx = i;
-                stepperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+                stepperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
                 var sbBtn = new Button
                 {
                     Name = $"btnWizardStep{i + 1}",
@@ -675,8 +674,8 @@ namespace PowerSimBuilder.ComponentEdit
 
             _stepPanels[0] = p2;
             _stepPanels[1] = p3;
-            _stepPanels[2] = p4;
-            _stepPanels[3] = p5;
+            _stepPanels[2] = p5;
+            _chkBindController.Checked = false;
             foreach (var sp in _stepPanels)
                 _wizardHost.Controls.Add(sp);
 
@@ -749,9 +748,9 @@ namespace PowerSimBuilder.ComponentEdit
 
         public void GoToStep(int zeroBasedStep)
         {
-            int target = Math.Max(0, Math.Min(3, zeroBasedStep));
+            int target = Math.Max(0, Math.Min(2, zeroBasedStep));
             _currentStep = target;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 3; i++)
             {
                 _stepPanels[i].Visible = (i == target);
                 if (i == target) _stepPanels[i].BringToFront();
@@ -764,15 +763,14 @@ namespace PowerSimBuilder.ComponentEdit
 
             string[] headlines =
             {
-                T("McuWizard.Head1NoClk", "Step 1 of 4: Choose peripheral pattern (Simple Timer/ADC/INT 1.0 or ARM TIM / RX MTU complex modes)."),
-                T("McuWizard.Head2NoClk", "Step 2 of 4: Set intervals (ms) or timer/MTU carrier period, duty, dead-time & trigger behavior."),
-                T("McuWizard.Head3NoClk", "Step 3 of 4: Optionally bind hardware IRQ pulses to a StaTable ControllerBox state-machine event."),
-                T("McuWizard.Head4NoClk", "Step 4 of 4: Review summary & auto-wiring, place blocks on Canvas, or generate Custom Python / AI."),
+                T("McuWizard.Head1Unit", "Step 1 of 3: Choose peripheral unit or linked timer/ADC combo to add to Canvas."),
+                T("McuWizard.Head2Unit", "Step 2 of 3: Set intervals (ms) or timer/PWM period, duty, dead-time & trigger behavior."),
+                T("McuWizard.Head3Unit", "Step 3 of 3: Place peripheral unit on Canvas (wire IRQ on Canvas) or generate Custom Python."),
             };
             _lblStepHeadline.Text = headlines[target];
             _btnBack.Enabled = target > 0;
-            _btnNext.Enabled = target < 3;
-            if (target == 3)
+            _btnNext.Enabled = target < 2;
+            if (target == 2)
             {
                 UpdateTimingPreview();
                 UpdateStep5Panels();
@@ -783,9 +781,9 @@ namespace PowerSimBuilder.ComponentEdit
         {
             if (_currentStep == 0 && _rbUseCases[6] != null && _rbUseCases[6].Checked)
             {
-                // Specialized Custom Python / AI use case jumps straight to Step 4 Custom mode
+                // Specialized Custom Python / AI use case jumps straight to Step 3 Custom mode
                 _rbFinishCustom.Checked = true;
-                GoToStep(3);
+                GoToStep(2);
                 return;
             }
             GoToStep(_currentStep + 1);

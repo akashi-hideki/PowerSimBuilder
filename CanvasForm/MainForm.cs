@@ -1996,7 +1996,10 @@ namespace PowerSimBuilder
             UpdateUndoRedoButtons();
         }
 
-        private void ShowConnectIrqIsrDialog(ComponentControl controller)
+        private void ShowConnectIrqIsrDialog(
+            ComponentControl controller,
+            ComponentControl initialSource = null,
+            string initialSourcePort = null)
         {
             var manager = _activeTab?.Manager ?? _canvasManager;
             if (manager == null || controller == null) return;
@@ -2004,7 +2007,9 @@ namespace PowerSimBuilder
             using var dlg = new PowerSimBuilder.ComponentEdit.StaTableIrqConnectorForm(
                 manager,
                 controller,
-                openWizardCallback: () => ShowMcuInterruptAssistantDialog(controller));
+                openWizardCallback: () => ShowMcuInterruptAssistantDialog(controller),
+                initialSourceComponent: initialSource,
+                initialSourcePort: initialSourcePort);
             dlg.ShowDialog(this);
             UpdateSaveStatus();
             UpdateUndoRedoButtons();
