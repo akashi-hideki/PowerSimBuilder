@@ -188,5 +188,109 @@ finally:
                 Assert.Equal("OV_STOP", gotEvent);
             });
         }
+
+        [Fact]
+        public void LiveEventDispatcher_RealOvenMcuUnit_LiveButtonsWorkImmediatelyWithEmptySchedule()
+        {
+            string repoRoot = FindRepoRoot();
+            string script = @"
+import json, tempfile, os, sys
+sys.path.insert(0, 'user_components/OvenMcuUnit')
+from subsystem import OvenMcuUnit
+from python_runtime import SimulationData
+from python_runtime.live_events import LiveEventDispatcher
+
+mcu = OvenMcuUnit('OvenMcuUnit')
+mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['auto_events'] = 'demo_oven'
+mcu.parameters['gate_layer'] = 'DriverInput'
+mcu.parameters['gate_states'] = 'InIdle'
+mcu.parameters['gate_input_port'] = 'heater_command'
+mcu.parameters['gate_output_port'] = 'heater_top_duty'
+
+comps = {'ovenmcuunit': mcu}
+sd = SimulationData(0.5)
+
+with tempfile.NamedTemporaryFile('w', suffix='.events', delete=False, encoding='utf-8') as tf:
+    qpath = tf.name
+
+try:
+    # Empty schedule! Live buttons must work immediately without any scheduled event.
+    disp = LiveEventDispatcher(schedule=[], queue_file=qpath)
+    duty_before = 0.0
+    duty_after_open = -1.0
+    duty_after_close = -1.0
+    all_events = []
+
+    for step in range(120):
+        t = step * 0.5
+        if step == 40:  # t = 20.0s: user clicks DOOR_OPEN live button
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'event', 'target': '', 'layer': 'DriverInput', 'event': 'DOOR_OPEN'}) + '\n')
+        if step == 80:  # t = 40.0s: user clicks DOOR_CLOSE live button
+            with open(qpath, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({'kind': 'event', 'target': '', 'layer': 'DriverInput', 'event': 'DOOR_CLOSE'}) + '\n')
+
+        disp.step(t, comps)
+        mcu.inputs['heater_command'] = 1.0
+        mcu.inputs['oven_current_temp'] = 50.0
+        mcu.inputs['door_pin'] = 0.0
+        mcu.update(t, 0.5, sd)
+        all_events.extend(mcu.drain_recent_events())
+
+        if step == 30:
+            duty_before = float(mcu.outputs['heater_top_duty'])
+        elif step == 50:
+            duty_after_open = float(mcu.outputs['heater_top_duty'])
+        elif step == 90:
+            duty_after_close = float(mcu.outputs['heater_top_duty'])
+
+    print(json.dumps({
+        'duty_before': duty_before,
+        'duty_after_open': duty_after_open,
+        'duty_after_close': duty_after_close,
+        'labels': [e.get('label', '') for e in all_events],
+    }))
+finally:
+    if os.path.exists(qpath):
+        os.remove(qpath)
+";
+            string tmpPy = Path.Combine(Path.GetTempPath(), $"psb_real_live_{Guid.NewGuid():N}.py");
+            File.WriteAllText(tmpPy, script, new UTF8Encoding(false));
+            try
+            {
+                var psi = new ProcessStartInfo("python", $"\"{tmpPy}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                psi.Environment["PYTHONPATH"] = Path.Combine(repoRoot, "src");
+                using var proc = Process.Start(psi);
+                Assert.NotNull(proc);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                Assert.True(proc.WaitForExit(30000));
+                Assert.True(proc.ExitCode == 0, $"stderr:\n{stderr}");
+
+                using var doc = JsonDocument.Parse(stdout.Trim());
+                var root = doc.RootElement;
+                Assert.Equal(1.0, root.GetProperty("duty_before").GetDouble());
+                Assert.Equal(0.0, root.GetProperty("duty_after_open").GetDouble());
+                Assert.Equal(1.0, root.GetProperty("duty_after_close").GetDouble());
+
+                var labels = root.GetProperty("labels").EnumerateArray().Select(x => x.GetString() ?? "").ToList();
+                Assert.Contains(labels, l => l.Contains("[LIVE] DriverInput:DOOR_OPEN"));
+                Assert.Contains(labels, l => l.Contains("InIdle -> InDoorOpen"));
+                Assert.Contains(labels, l => l.Contains("[LIVE] DriverInput:DOOR_CLOSE"));
+                Assert.Contains(labels, l => l.Contains("InDoorOpen -> InIdle"));
+            }
+            finally
+            {
+                if (File.Exists(tmpPy)) File.Delete(tmpPy);
+            }
+        }
     }
 }

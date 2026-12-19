@@ -86,19 +86,23 @@ class LiveEventDispatcher:
                     ctrl._ensure_runtime()
                 except Exception:
                     pass
-            rt = getattr(ctrl, "_runtime", None)
-            if rt is not None and hasattr(rt, "dispatch_event"):
+            label = f"[{source_tag}] {layer}:{event}" if layer else f"[{source_tag}] {event}"
+            if hasattr(ctrl, "fire_event"):
                 try:
-                    rt.dispatch_event(layer, event)
-                    injected = True
+                    if ctrl.fire_event(layer, event):
+                        injected = True
+                        if hasattr(ctrl, "_push_event"):
+                            ctrl._push_event(float(t), "irq", label)
                 except Exception:
                     pass
-            elif hasattr(ctrl, "inject_event"):
-                try:
-                    ctrl.inject_event(layer, event)
-                    injected = True
-                except Exception:
-                    pass
+            else:
+                rt = getattr(ctrl, "_runtime", None)
+                if rt is not None and hasattr(rt, "dispatch_event"):
+                    try:
+                        rt.dispatch_event(layer, event)
+                        injected = True
+                    except Exception:
+                        pass
         if injected or not target:
             self._recent_events.append(
                 {
