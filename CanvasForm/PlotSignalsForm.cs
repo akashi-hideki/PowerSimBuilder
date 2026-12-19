@@ -835,6 +835,7 @@ namespace PowerSimBuilder
         private readonly Label _lblHint;
         private readonly TextBox _txtSearch;
         private readonly CheckBox _chkIncludeInputs;
+        private readonly TabControl _tabSection;
         private readonly ComboBox _cmbPreset;
         private readonly Button _btnSavePreset;
         private readonly Button _btnDeletePreset;
@@ -919,12 +920,22 @@ namespace PowerSimBuilder
             {
                 Location = new Point(320, 33),
                 AutoSize = true,
-                Checked = startWithInputs,
+                Checked = true,
+                Visible = false,
                 Text = T("PlotSignals.IncludeInputs", "Include Input Ports"),
             };
-            _chkIncludeInputs.CheckedChanged += (_, __) => RebuildFromCanvasKeepingEdits();
 
             topPanel.Controls.AddRange(new Control[] { _lblHint, lblFilter, _txtSearch, _chkIncludeInputs });
+
+            _tabSection = new TabControl
+            {
+                Name = "tabPlotSection",
+                Dock = DockStyle.Top,
+                Height = 28,
+            };
+            _tabSection.TabPages.Add(new TabPage(T("PlotSignals.TabOutputs", "Outputs")) { Name = "tabOutputs" });
+            _tabSection.TabPages.Add(new TabPage(T("PlotSignals.TabInputs", "Inputs")) { Name = "tabInputs" });
+            _tabSection.SelectedIndexChanged += (_, __) => PopulateGrid();
 
             var settingsGroup = new Panel
             {
@@ -1269,6 +1280,7 @@ namespace PowerSimBuilder
             CancelButton = _btnCancel;
 
             Controls.Add(_grid);
+            Controls.Add(_tabSection);
             Controls.Add(rightPanel);
             Controls.Add(settingsGroup);
             Controls.Add(topPanel);
@@ -1286,7 +1298,7 @@ namespace PowerSimBuilder
             _btnSavePreset.Click += (_, __) => OnSavePresetClicked();
             _btnDeletePreset.Click += (_, __) => OnDeletePresetClicked();
 
-            _items = PlotSignalCatalog.BuildSelectableCandidates(_manager, currentSelection, startWithInputs);
+            _items = PlotSignalCatalog.BuildSelectableCandidates(_manager, currentSelection, includeInputs: true);
             RefreshPresetCombo();
             ApplySettingsToControls(_settings);
             PopulateGrid();
@@ -1356,9 +1368,23 @@ namespace PowerSimBuilder
                 var query = (_txtSearch.Text ?? "").Trim();
                 var groupMap = BuildGroupLabelMap(out int graphCount);
 
+                var targetSection = _tabSection != null && _tabSection.SelectedIndex == 1 ? "inputs" : "outputs";
+                if (_tabSection != null && _tabSection.TabPages.Count >= 2)
+                {
+                    int outTotal = _items.Count(i => !string.Equals(i.Config.Section, "inputs", StringComparison.OrdinalIgnoreCase));
+                    int outOn = _items.Count(i => !string.Equals(i.Config.Section, "inputs", StringComparison.OrdinalIgnoreCase) && i.Config.Enabled);
+                    int inTotal = _items.Count(i => string.Equals(i.Config.Section, "inputs", StringComparison.OrdinalIgnoreCase));
+                    int inOn = _items.Count(i => string.Equals(i.Config.Section, "inputs", StringComparison.OrdinalIgnoreCase) && i.Config.Enabled);
+                    _tabSection.TabPages[0].Text = $"{T("PlotSignals.TabOutputs", "Outputs")} ({outOn}/{outTotal})";
+                    _tabSection.TabPages[1].Text = $"{T("PlotSignals.TabInputs", "Inputs")} ({inOn}/{inTotal})";
+                }
+
                 foreach (var item in _items)
                 {
                     var cfg = item.Config;
+                    var sec = string.IsNullOrWhiteSpace(cfg.Section) ? "outputs" : cfg.Section.Trim().ToLowerInvariant();
+                    if (!string.Equals(sec, targetSection, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     string groupText = cfg.Enabled && groupMap.TryGetValue(item, out var gt) ? gt : "";
 
                     if (!string.IsNullOrEmpty(query))
