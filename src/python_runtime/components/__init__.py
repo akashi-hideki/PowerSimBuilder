@@ -46,6 +46,7 @@ from .recorded_signal import RecordedSignal
 from .sine_wave import SineWave
 from .sine_wave_sum import SineWaveSum
 from .state_machine import StateMachine
+from .step_pulse import StepPulseSource
 from .sum_block import Sum
 from .thermal_mass import ThermalMass
 from .three_phase_sine import ThreePhaseSine
@@ -88,6 +89,7 @@ __all__ = [
     "SineWave",
     "SineWaveSum",
     "StateMachine",
+    "StepPulseSource",
     "Sum",
     "ThermalMass",
     "ThreePhaseSine",

@@ -30,8 +30,8 @@ namespace PowerSimBuilder.ComponentEdit
         public sealed class McuPresetSpec
         {
             public string PresetKey { get; set; } = "mtu_compare_match";
-            public double PclkHz { get; set; } = 72_000_000.0;
-            public int Prescaler { get; set; } = 72;
+            public double PclkHz { get; set; } = 1_000_000.0;
+            public int Prescaler { get; set; } = 1;
             public string CountMode { get; set; } = "up";
             public int TopTicks { get; set; } = 1000;
             public int TgrTicks { get; set; } = 500;
@@ -75,30 +75,25 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly string _projectDir;
         private readonly Action<string> _onSubsystemCreated;
 
-        // Wizard Chrome
+        // Wizard Chrome (4 clockless steps: Peripheral -> Timing -> StaTable IRQ -> Review & Apply)
         private readonly Panel _wizardHost;
-        private readonly Button[] _stepNavButtons = new Button[5];
-        private readonly Panel[] _stepPanels = new Panel[5];
+        private readonly Button[] _stepNavButtons = new Button[4];
+        private readonly Panel[] _stepPanels = new Panel[4];
         private readonly Label _lblStepHeadline;
         private readonly Button _btnBack;
         private readonly Button _btnNext;
         private int _currentStep = 0;
 
-        // Step 1 controls (MCU & Vendor Pack)
-        private readonly ComboBox _cmbMcuProfile;
-        private readonly Label _lblVendorDetails;
-        private readonly Button _btnImportVendorPack;
-        private readonly Button _btnExportVendorTemplate;
+        // Background profile metadata kept only for programmatic API compatibility
         private List<McuChipProfile> _loadedProfiles = new List<McuChipProfile>();
-        private bool _applyingVendorProfile;
+        private int _selectedProfileIdx = 0;
 
-        // Step 2 controls (Use Case Cards + synced ComboBox)
+        // Step 1 controls (Use Case Cards + synced ComboBox)
         private readonly ComboBox _cmbPreset;
-        private readonly RadioButton[] _rbUseCases = new RadioButton[9];
+        private readonly RadioButton[] _rbUseCases = new RadioButton[10];
 
-        // Step 3 controls (Timing & Peripherals)
-        private readonly TextBox _txtPclkHz;
-        private readonly NumericUpDown _numPrescaler;
+        // Step 2 controls (Clockless Timing & Peripherals)
+        private readonly NumericUpDown _numTickUs;
         private readonly ComboBox _cmbCountMode;
         private readonly NumericUpDown _numTopTicks;
         private readonly NumericUpDown _numTgrTicks;
@@ -126,9 +121,10 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly CheckBox _chkBindController;
         private readonly ComboBox _cmbControllerTarget;
         private readonly TextBox _txtIrqPort;
-        private readonly TextBox _txtIrqLayer;
-        private readonly TextBox _txtIrqEvent;
+        private readonly ComboBox _txtIrqLayer;
+        private readonly ComboBox _txtIrqEvent;
         private readonly ComboBox _cmbIrqMode;
+        private StaTableIrqSchema _staTableSchema = new StaTableIrqSchema();
 
         // Step 5 controls (Review / Place + Custom Python / AI)
         private readonly Label _lblTimingPreview;
@@ -168,14 +164,14 @@ namespace PowerSimBuilder.ComponentEdit
             _projectDir = string.IsNullOrWhiteSpace(projectDir) ? Directory.GetCurrentDirectory() : projectDir;
             _onSubsystemCreated = onSubsystemCreated;
 
-            Text = T("McuAssist.Title", "MCU / TIM & Interrupt Wizard");
+            Text = T("McuAssist.Title", "Peripheral / TIM / MTU & Interrupt Wizard");
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(940, 680);
             MinimumSize = new Size(800, 560);
             ShowInTaskbar = false;
             Font = new Font("Yu Gothic UI", 9F);
 
-            // Top Wizard Stepper Header
+            // Top Wizard Stepper Header (4 clockless steps)
             var wizardHeader = new Panel
             {
                 Dock = DockStyle.Top,
@@ -187,21 +183,20 @@ namespace PowerSimBuilder.ComponentEdit
             {
                 Dock = DockStyle.Top,
                 Height = 32,
-                ColumnCount = 5,
+                ColumnCount = 4,
                 RowCount = 1,
             };
             string[] stepTitles =
             {
-                T("McuWizard.Step1Tab", "1. MCU & SDK"),
-                T("McuWizard.Step2Tab", "2. Use Case"),
-                T("McuWizard.Step3Tab", "3. Timing & Pins"),
-                T("McuWizard.Step4Tab", "4. StaTable IRQ"),
-                T("McuWizard.Step5Tab", "5. Review & Apply"),
+                T("McuWizard.Step1Peripheral", "1. Peripheral"),
+                T("McuWizard.Step2Timing", "2. Timing & Behavior"),
+                T("McuWizard.Step3Irq", "3. StaTable IRQ"),
+                T("McuWizard.Step4Apply", "4. Review & Apply"),
             };
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                stepperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+                stepperRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
                 var sbBtn = new Button
                 {
                     Name = $"btnWizardStep{i + 1}",
@@ -235,73 +230,21 @@ namespace PowerSimBuilder.ComponentEdit
             };
 
             // ============================================================
-            // Step 1: MCU Clock Profile & Vendor Pack
+            // Step 1: Use Case / Peripheral Pattern (No MCU Clock Step)
             // ============================================================
-            var p1 = new Panel { Name = "pnlWizardStep1", Dock = DockStyle.Fill };
-            var grpStep1 = new GroupBox
-            {
-                Text = T("McuWizard.Step1Group", "Select Silicon Vendor Pack & MCU Clock Profile"),
-                Dock = DockStyle.Top,
-                Height = 270,
-                Padding = new Padding(12),
-            };
-            var s1Grid = CreateFormGrid();
-            s1Grid.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, 175F);
-            s1Grid.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100F);
-
-            _cmbMcuProfile = new ComboBox { Name = "cmbMcuClockProfile", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-            _lblVendorDetails = new Label
-            {
-                Name = "lblMcuVendorDetails",
-                AutoSize = false,
-                Height = 95,
-                Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 9F),
-                BorderStyle = BorderStyle.FixedSingle,
-                BackColor = Color.FromArgb(248, 250, 253),
-                Padding = new Padding(6),
-            };
-            var vendorBtnBar = new FlowLayoutPanel { Dock = DockStyle.Fill, Height = 36, FlowDirection = FlowDirection.LeftToRight };
-            _btnImportVendorPack = new Button
-            {
-                Name = "btnMcuImportVendorPack",
-                Text = T("McuAssist.BtnImportVendor", "Import Vendor Pack (.json/.zip)..."),
-                AutoSize = true,
-                MinimumSize = new Size(215, 28),
-            };
-            _btnImportVendorPack.Click += (_, __) => OnImportVendorPackClicked();
-            _btnExportVendorTemplate = new Button
-            {
-                Name = "btnMcuExportVendorTemplate",
-                Text = T("McuAssist.BtnVendorTemplate", "Save Vendor Pack Template..."),
-                AutoSize = true,
-                MinimumSize = new Size(195, 28),
-            };
-            _btnExportVendorTemplate.Click += (_, __) => OnExportVendorTemplateClicked();
-            vendorBtnBar.Controls.Add(_btnImportVendorPack);
-            vendorBtnBar.Controls.Add(_btnExportVendorTemplate);
-
-            AddGridRow(s1Grid, 0, T("McuAssist.McuProfile", "MCU Clock Profile:"), _cmbMcuProfile);
-            AddGridRow(s1Grid, 1, T("McuWizard.ChipSpecs", "Vendor & HAL Details:"), _lblVendorDetails);
-            AddGridRow(s1Grid, 2, T("McuWizard.ExternalPacks", "Manufacturer Packs:"), vendorBtnBar);
-            grpStep1.Controls.Add(s1Grid);
-            p1.Controls.Add(grpStep1);
-
-            // ============================================================
-            // Step 2: Use Case Cards
-            // ============================================================
-            var p2 = new Panel { Name = "pnlWizardStep2", Dock = DockStyle.Fill, Visible = false };
+            var p2 = new Panel { Name = "pnlWizardStep1", Dock = DockStyle.Fill };
             _cmbPreset = new ComboBox { Name = "cmbMcuPreset", Visible = false, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbPreset.Items.AddRange(new object[]
             {
-                "ARM/RX TIM Compare / PWM (TimeBase + CompareMatch + Optional BKIN / IRQ)",
-                "TIM Input Capture (Multi-Overflow / Timeout / Overcapture)",
-                "Simple Periodic ADC (Interval Sampling -> EOC IRQ)",
-                "TIM TRGO -> ADC Synchronous Trigger + RCR Decimation",
-                "Simple Periodic Timer / SysTick (Interval -> IRQ)",
-                "Full MCU Timing Combo (TIM + PWM + IC + TRGO->ADC + SysTick + EXTI)",
+                "Timer PWM / Compare Match (Optional Dead-Time, Preload, BKIN)",
+                "Timer Input Capture (Period/Freq + Multi-Overflow + Timeout)",
+                "Simple Interval ADC (Sample Period ms -> EOC IRQ)",
+                "Timer TRGO -> ADC Synchronous Trigger + RCR Decimation",
+                "Simple Interval Timer (SysTick ms -> IRQ)",
+                "Full Peripheral Combo (Timer + PWM + IC + TRGO->ADC + Timer + EXTI)",
                 "Advanced Timer 4-Ch (ARM TIM SMCR / RX MTU CCLR + Sync/One-Pulse/Cascade)",
-                "3-Phase Complementary PWM (ARM TIM1/8 / RX MTU3-4 + Dead-Time + Offset ADC + BKIN)",
+                "3-Phase Complementary PWM (TIM1/8 / RX MTU3-4 + Dead-Time + Offset ADC + BKIN)",
+                "Simple External Interrupt (1.0 Threshold -> IRQ Pulse)",
             });
             _cmbPreset.SelectedIndex = 0;
             p2.Controls.Add(_cmbPreset);
@@ -316,7 +259,7 @@ namespace PowerSimBuilder.ComponentEdit
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 9,
+                RowCount = 10,
                 AutoScroll = true,
             };
             string[] cardLabels =
@@ -326,15 +269,16 @@ namespace PowerSimBuilder.ComponentEdit
                 T("McuWizard.Card2", "Simple Periodic ADC — Set sampling interval (ms) -> quantized adc_raw/volt + eoc_irq"),
                 T("McuWizard.Card3Trgo", "TIM TRGO -> ADC Trigger + RCR — Synchronize ADC conversion to TIM update/compare event"),
                 T("McuWizard.Card4SysTick", "Simple Periodic Timer (SysTick) — Set interval (ms) -> fixed-rate tick_irq"),
-                T("McuWizard.Card5Combo", "Full Combo — Place TimeBase, PWM, Capture, TRGO->ADC, SysTick & EXTI (1.0V edge)"),
+                T("McuWizard.Card5Combo", "Full Combo — Place TimeBase, PWM, Capture, TRGO->ADC, SysTick & EXTI (1.0 threshold)"),
                 T("McuWizard.Card6Custom", "Specialized Custom Logic — Scaffold an editable Python block & open AI Prompt Assistant"),
                 T("McuWizard.Card7Adv4Ch", "Advanced Timer 4-Ch (ARM TIM SMCR / RX MTU TGRA-D) — Sync Reset / CCLR / One-Pulse / BFA / Cascade"),
                 T("McuWizard.Card8CompPwm", "Complementary 3-Ph PWM (TIM1/8 / RX MTU3-4) — Dead-time, Peak/Valley transfer, Offset ADC & BKIN"),
+                T("McuWizard.Card9ExtIrq", "Simple External Interrupt (EXTI) — Reacts immediately when input signal crosses 1.0"),
             };
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 10; i++)
             {
                 int ucIdx = i;
-                cardStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
+                cardStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 33F));
                 var rb = new RadioButton
                 {
                     Name = $"rbMcuUseCase{i}",
@@ -373,9 +317,9 @@ namespace PowerSimBuilder.ComponentEdit
             p2.Controls.Add(grpStep2);
 
             // ============================================================
-            // Step 3: Timing & Peripherals
+            // Step 2: Timing & Peripherals (Clockless: ms / us / ticks)
             // ============================================================
-            var p3 = new Panel { Name = "pnlWizardStep3", Dock = DockStyle.Fill, Visible = false };
+            var p3 = new Panel { Name = "pnlWizardStep2", Dock = DockStyle.Fill, Visible = false };
             var step3Grid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -387,18 +331,19 @@ namespace PowerSimBuilder.ComponentEdit
 
             _grpMtu = new GroupBox
             {
-                Text = T("McuAssist.GrpMtu", "ARM TIM TimeBase & Compare/PWM (PSC / ARR / CCR)"),
+                Text = T("McuAssist.GrpMtuSimple", "Timer / MTU Carrier & Output (Time Unit = us)"),
                 Dock = DockStyle.Fill,
                 Padding = new Padding(8),
             };
             var mtuGrid = CreateFormGrid();
-            _txtPclkHz = new TextBox { Name = "txtMtuPclk", Text = "72000000", Dock = DockStyle.Fill };
-            _numPrescaler = new NumericUpDown
+            _numTickUs = new NumericUpDown
             {
-                Name = "numMtuPrescaler",
-                Minimum = 1,
-                Maximum = 65536,
-                Value = 72,
+                Name = "numMtuTickUs",
+                DecimalPlaces = 2,
+                Increment = 0.5M,
+                Minimum = 0.01M,
+                Maximum = 1000.0M,
+                Value = 1.00M,
                 Dock = DockStyle.Fill,
             };
             _cmbCountMode = new ComboBox { Name = "cmbMtuCountMode", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -436,19 +381,18 @@ namespace PowerSimBuilder.ComponentEdit
                 Checked = false,
             };
 
-            AddGridRow(mtuGrid, 0, T("McuAssist.PclkHz", "TIM Clock (Hz):"), _txtPclkHz);
-            AddGridRow(mtuGrid, 1, T("McuAssist.Prescaler", "Prescaler (PSC+1):"), _numPrescaler);
-            AddGridRow(mtuGrid, 2, T("McuAssist.CountMode", "Count Mode (CMS):"), _cmbCountMode);
-            AddGridRow(mtuGrid, 3, T("McuAssist.TopTicks", "ARR Period (Top Ticks):"), _numTopTicks);
-            AddGridRow(mtuGrid, 4, T("McuAssist.TgrTicks", "CCR Compare (TGR Ticks):"), _numTgrTicks);
-            AddGridRow(mtuGrid, 5, T("McuAssist.OutputAction", "Compare Action:"), _cmbOutputAction);
-            AddGridRow(mtuGrid, 6, T("McuAssist.Rcr", "RCR (Repeat Decimation):"), _numRcr);
-            AddGridRow(mtuGrid, 7, T("McuAssist.TrgoSource", "TIM TRGO Source:"), _cmbTrgoSource);
-            AddGridRow(mtuGrid, 8, T("McuAssist.DeadTime", "Dead-Time (ticks):"), _numDeadTimeTicks);
+            AddGridRow(mtuGrid, 0, T("McuAssist.TickUs", "Timer Tick Unit (us/tick):"), _numTickUs);
+            AddGridRow(mtuGrid, 1, T("McuAssist.CountMode", "Count Mode:"), _cmbCountMode);
+            AddGridRow(mtuGrid, 2, T("McuAssist.TopTicks", "Period (Top Ticks):"), _numTopTicks);
+            AddGridRow(mtuGrid, 3, T("McuAssist.TgrTicks", "Compare (TGR Ticks):"), _numTgrTicks);
+            AddGridRow(mtuGrid, 4, T("McuAssist.OutputAction", "Compare Action:"), _cmbOutputAction);
+            AddGridRow(mtuGrid, 5, T("McuAssist.Rcr", "RCR (Repeat Decimation):"), _numRcr);
+            AddGridRow(mtuGrid, 6, T("McuAssist.TrgoSource", "TRGO Trigger Source:"), _cmbTrgoSource);
+            AddGridRow(mtuGrid, 7, T("McuAssist.DeadTime", "Dead-Time (ticks):"), _numDeadTimeTicks);
             mtuGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            mtuGrid.Controls.Add(_chkBreakEnable, 1, 9);
+            mtuGrid.Controls.Add(_chkBreakEnable, 1, 8);
             mtuGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            mtuGrid.Controls.Add(_chkPreloadEnable, 1, 10);
+            mtuGrid.Controls.Add(_chkPreloadEnable, 1, 9);
             _grpMtu.Controls.Add(mtuGrid);
 
             _grpOther = new GroupBox
@@ -474,7 +418,7 @@ namespace PowerSimBuilder.ComponentEdit
             _cmbExtEdge = new ComboBox { Name = "cmbExtIrqEdge", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             _cmbExtEdge.Items.AddRange(new object[] { "rising", "falling", "both" });
             _cmbExtEdge.SelectedIndex = 0;
-            _txtExtThreshold = new TextBox { Name = "txtExtIrqThreshold", Text = "0.5", Dock = DockStyle.Fill };
+            _txtExtThreshold = new TextBox { Name = "txtExtIrqThreshold", Text = "1.0", Dock = DockStyle.Fill };
             _txtExtBlankingMs = new TextBox { Name = "txtExtIrqBlanking", Text = "0.0", Dock = DockStyle.Fill };
             _txtExtDebounceMs = new TextBox { Name = "txtExtIrqDebounce", Text = "0.0", Dock = DockStyle.Fill };
 
@@ -498,7 +442,7 @@ namespace PowerSimBuilder.ComponentEdit
             // ============================================================
             // Step 4: StaTable ControllerBox IRQ Binding
             // ============================================================
-            var p4 = new Panel { Name = "pnlWizardStep4", Dock = DockStyle.Fill, Visible = false };
+            var p4 = new Panel { Name = "pnlWizardStep3", Dock = DockStyle.Fill, Visible = false };
             var grpCb = new GroupBox
             {
                 Text = T("McuAssist.GrpControllerIrq", "StaTable ControllerBox IRQ Binding (Optional)"),
@@ -530,8 +474,11 @@ namespace PowerSimBuilder.ComponentEdit
             var layerEvtPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
             layerEvtPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
             layerEvtPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
-            _txtIrqLayer = new TextBox { Name = "txtMcuIrqLayer", Text = "MwOven", Dock = DockStyle.Fill };
-            _txtIrqEvent = new TextBox { Name = "txtMcuIrqEvent", Text = "EV_MTU_MATCH", Dock = DockStyle.Fill };
+            _txtIrqLayer = new ComboBox { Name = "cmbMcuIrqLayer", DropDownStyle = ComboBoxStyle.DropDown, Text = "MwOven", Dock = DockStyle.Fill };
+            _txtIrqEvent = new ComboBox { Name = "cmbMcuIrqEvent", DropDownStyle = ComboBoxStyle.DropDown, Text = "EV_MTU_MATCH", Dock = DockStyle.Fill };
+            _cmbControllerTarget.SelectedIndexChanged += (_, __) => RefreshStaTableLayerEventDropdowns();
+            _txtIrqLayer.SelectedIndexChanged += (_, __) => RefreshStaTableEventsForCurrentLayer();
+            _txtIrqEvent.SelectedIndexChanged += (_, __) => ApplyStaTableDeliveryModeForCurrentEvent();
             layerEvtPanel.Controls.Add(_txtIrqLayer, 0, 0);
             layerEvtPanel.Controls.Add(_txtIrqEvent, 1, 0);
             _cmbIrqMode = new ComboBox { Name = "cmbMcuIrqMode", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
@@ -548,7 +495,7 @@ namespace PowerSimBuilder.ComponentEdit
             // ============================================================
             // Step 5: Review & Finish (GUI Blocks OR Custom Python / AI)
             // ============================================================
-            var p5 = new Panel { Name = "pnlWizardStep5", Dock = DockStyle.Fill, Visible = false };
+            var p5 = new Panel { Name = "pnlWizardStep4", Dock = DockStyle.Fill, Visible = false };
             var modeSwitchBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -726,11 +673,10 @@ namespace PowerSimBuilder.ComponentEdit
             p5.Controls.Add(_pnlCustomFinish);
             p5.Controls.Add(modeSwitchBar);
 
-            _stepPanels[0] = p1;
-            _stepPanels[1] = p2;
-            _stepPanels[2] = p3;
-            _stepPanels[3] = p4;
-            _stepPanels[4] = p5;
+            _stepPanels[0] = p2;
+            _stepPanels[1] = p3;
+            _stepPanels[2] = p4;
+            _stepPanels[3] = p5;
             foreach (var sp in _stepPanels)
                 _wizardHost.Controls.Add(sp);
 
@@ -790,7 +736,6 @@ namespace PowerSimBuilder.ComponentEdit
             ReloadVendorProfiles();
             PopulateControllerTargets(preferredController);
             HookPreviewEvents();
-            ApplyVendorProfileAtIndex(0);
             ApplyPresetDefaultsToFields();
             if (!string.IsNullOrWhiteSpace(initialIrqLayer))
                 _txtIrqLayer.Text = initialIrqLayer.Trim();
@@ -804,9 +749,9 @@ namespace PowerSimBuilder.ComponentEdit
 
         public void GoToStep(int zeroBasedStep)
         {
-            int target = Math.Max(0, Math.Min(4, zeroBasedStep));
+            int target = Math.Max(0, Math.Min(3, zeroBasedStep));
             _currentStep = target;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 4; i++)
             {
                 _stepPanels[i].Visible = (i == target);
                 if (i == target) _stepPanels[i].BringToFront();
@@ -819,16 +764,15 @@ namespace PowerSimBuilder.ComponentEdit
 
             string[] headlines =
             {
-                T("McuWizard.Head1", "Step 1 of 5: Choose your target MCU family & vendor pack (STM32 / GD32 / AT32 or imported RA/RZ)."),
-                T("McuWizard.Head2", "Step 2 of 5: Choose the timer / ADC / interrupt pattern (or branch to custom Python & AI)."),
-                T("McuWizard.Head3", "Step 3 of 5: Tune clock prescaler (PSC+1), ARR period, compare duty, ADC sample period, and EXTI thresholds."),
-                T("McuWizard.Head4", "Step 4 of 5: Optionally bind hardware IRQ pulses to a StaTable ControllerBox state-machine event."),
-                T("McuWizard.Head5", "Step 5 of 5: Review timing & auto-wiring, place blocks on Canvas, or generate Custom Python / AI code."),
+                T("McuWizard.Head1NoClk", "Step 1 of 4: Choose peripheral pattern (Simple Timer/ADC/INT 1.0 or ARM TIM / RX MTU complex modes)."),
+                T("McuWizard.Head2NoClk", "Step 2 of 4: Set intervals (ms) or timer/MTU carrier period, duty, dead-time & trigger behavior."),
+                T("McuWizard.Head3NoClk", "Step 3 of 4: Optionally bind hardware IRQ pulses to a StaTable ControllerBox state-machine event."),
+                T("McuWizard.Head4NoClk", "Step 4 of 4: Review summary & auto-wiring, place blocks on Canvas, or generate Custom Python / AI."),
             };
             _lblStepHeadline.Text = headlines[target];
             _btnBack.Enabled = target > 0;
-            _btnNext.Enabled = target < 4;
-            if (target == 4)
+            _btnNext.Enabled = target < 3;
+            if (target == 3)
             {
                 UpdateTimingPreview();
                 UpdateStep5Panels();
@@ -837,11 +781,11 @@ namespace PowerSimBuilder.ComponentEdit
 
         private void OnWizardNextClicked()
         {
-            if (_currentStep == 1 && _rbUseCases[6] != null && _rbUseCases[6].Checked)
+            if (_currentStep == 0 && _rbUseCases[6] != null && _rbUseCases[6].Checked)
             {
-                // Specialized Custom Python / AI use case jumps straight to Step 5 Custom mode
+                // Specialized Custom Python / AI use case jumps straight to Step 4 Custom mode
                 _rbFinishCustom.Checked = true;
-                GoToStep(4);
+                GoToStep(3);
                 return;
             }
             GoToStep(_currentStep + 1);
@@ -850,8 +794,10 @@ namespace PowerSimBuilder.ComponentEdit
         private void UpdateStep3Relevance()
         {
             string key = GetSelectedPresetKey();
-            bool needTim = key == "mtu_compare_match" || key == "mtu_input_capture" || key == "tim_trgo_adc" || key == "full_rx_combo";
-            bool needOther = key == "mtu_input_capture" || key == "periodic_adc" || key == "tim_trgo_adc" || key == "systick_timer" || key == "full_rx_combo";
+            bool needTim = key == "mtu_compare_match" || key == "mtu_input_capture" || key == "tim_trgo_adc"
+                || key == "adv_timer_4ch" || key == "comp_pwm_3ch" || key == "full_rx_combo";
+            bool needOther = key == "mtu_input_capture" || key == "periodic_adc" || key == "tim_trgo_adc"
+                || key == "systick_timer" || key == "ext_irq_simple" || key == "comp_pwm_3ch" || key == "full_rx_combo";
             if (_grpMtu != null) _grpMtu.Enabled = needTim;
             if (_grpOther != null) _grpOther.Enabled = needOther;
         }
@@ -936,6 +882,61 @@ namespace PowerSimBuilder.ComponentEdit
             _cmbControllerTarget.SelectedIndex = preferredIdx;
             _chkBindController.Enabled = true;
             _cmbControllerTarget.Enabled = true;
+            RefreshStaTableLayerEventDropdowns();
+        }
+
+        private void RefreshStaTableLayerEventDropdowns()
+        {
+            var targetName = _cmbControllerTarget.SelectedItem?.ToString();
+            var targetController = GetCanvasControllerBoxes()
+                .FirstOrDefault(c => string.Equals(c.InstanceName, targetName, StringComparison.Ordinal));
+            _staTableSchema = StaTableIrqCatalog.DiscoverFromController(targetController);
+
+            string currentLayer = _txtIrqLayer.Text?.Trim() ?? "";
+            _txtIrqLayer.Items.Clear();
+            foreach (var layer in _staTableSchema.Layers.Keys)
+                _txtIrqLayer.Items.Add(layer);
+
+            if (_txtIrqLayer.Items.Count > 0)
+            {
+                int idx = _txtIrqLayer.Items.IndexOf(currentLayer);
+                if (idx >= 0)
+                    _txtIrqLayer.SelectedIndex = idx;
+                else
+                    _txtIrqLayer.SelectedIndex = 0;
+            }
+            RefreshStaTableEventsForCurrentLayer();
+        }
+
+        private void RefreshStaTableEventsForCurrentLayer()
+        {
+            string layer = _txtIrqLayer.Text?.Trim() ?? "";
+            string currentEvent = _txtIrqEvent.Text?.Trim() ?? "";
+            _txtIrqEvent.Items.Clear();
+            if (_staTableSchema != null && _staTableSchema.Layers.TryGetValue(layer, out var events) && events.Count > 0)
+            {
+                foreach (var ev in events)
+                    _txtIrqEvent.Items.Add(ev.Name);
+
+                int idx = _txtIrqEvent.Items.IndexOf(currentEvent);
+                if (idx >= 0)
+                    _txtIrqEvent.SelectedIndex = idx;
+                else
+                    _txtIrqEvent.SelectedIndex = 0;
+                ApplyStaTableDeliveryModeForCurrentEvent();
+            }
+        }
+
+        private void ApplyStaTableDeliveryModeForCurrentEvent()
+        {
+            string layer = _txtIrqLayer.Text?.Trim() ?? "";
+            string evName = _txtIrqEvent.Text?.Trim() ?? "";
+            if (_staTableSchema != null && _staTableSchema.Layers.TryGetValue(layer, out var events))
+            {
+                var found = events.FirstOrDefault(e => string.Equals(e.Name, evName, StringComparison.Ordinal));
+                if (found != null && _cmbIrqMode.Items.Contains(found.Delivery))
+                    _cmbIrqMode.SelectedItem = found.Delivery;
+            }
         }
 
         private List<ComponentControl> GetCanvasControllerBoxes()
@@ -953,14 +954,8 @@ namespace PowerSimBuilder.ComponentEdit
                 ApplyPresetDefaultsToFields();
                 UpdateTimingPreview();
             };
-            _cmbMcuProfile.SelectedIndexChanged += (_, __) =>
-            {
-                if (!_applyingVendorProfile)
-                    ApplyVendorProfileAtIndex(_cmbMcuProfile.SelectedIndex);
-            };
             EventHandler onMtuChanged = (_, __) => UpdateTimingPreview();
-            _txtPclkHz.TextChanged += onMtuChanged;
-            _numPrescaler.ValueChanged += onMtuChanged;
+            _numTickUs.ValueChanged += onMtuChanged;
             _cmbCountMode.SelectedIndexChanged += onMtuChanged;
             _numTopTicks.ValueChanged += onMtuChanged;
             _numTgrTicks.ValueChanged += onMtuChanged;
@@ -1004,6 +999,7 @@ namespace PowerSimBuilder.ComponentEdit
                 case 5: return "full_rx_combo";
                 case 6: return "adv_timer_4ch";
                 case 7: return "comp_pwm_3ch";
+                case 8: return "ext_irq_simple";
                 default: return "full_rx_combo";
             }
         }
@@ -1032,6 +1028,10 @@ namespace PowerSimBuilder.ComponentEdit
                     _txtIrqPort.Text = "irq_systick";
                     _txtIrqEvent.Text = "EV_SYSTICK";
                     break;
+                case "ext_irq_simple":
+                    _txtIrqPort.Text = "irq_ext_int";
+                    _txtIrqEvent.Text = "EV_EXT_INT";
+                    break;
                 case "full_rx_combo":
                     _txtIrqPort.Text = "irq_mtu_match";
                     _txtIrqEvent.Text = "EV_MTU_MATCH";
@@ -1041,55 +1041,20 @@ namespace PowerSimBuilder.ComponentEdit
 
         public void ReloadVendorProfiles(string selectProfileId = null)
         {
-            _applyingVendorProfile = true;
-            try
+            var packs = McuVendorPackLoader.LoadAllPacks(_projectDir);
+            _loadedProfiles = McuVendorPackLoader.GetAllProfiles(packs);
+            _selectedProfileIdx = 0;
+            if (!string.IsNullOrWhiteSpace(selectProfileId))
             {
-                var packs = McuVendorPackLoader.LoadAllPacks(_projectDir);
-                _loadedProfiles = McuVendorPackLoader.GetAllProfiles(packs);
-                _cmbMcuProfile.Items.Clear();
-                int targetIdx = 0;
-                for (int i = 0; i < _loadedProfiles.Count; i++)
-                {
-                    var p = _loadedProfiles[i];
-                    _cmbMcuProfile.Items.Add(p.DisplayName);
-                    if (!string.IsNullOrWhiteSpace(selectProfileId) &&
-                        string.Equals(p.Id, selectProfileId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        targetIdx = i;
-                    }
-                }
-                _cmbMcuProfile.Items.Add(T("McuAssist.CustomClockOption", "Custom TIM Clock / PSC..."));
-                _cmbMcuProfile.SelectedIndex = _cmbMcuProfile.Items.Count > 0 ? targetIdx : -1;
+                int idx = _loadedProfiles.FindIndex(p => string.Equals(p.Id, selectProfileId, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) _selectedProfileIdx = idx;
             }
-            finally
-            {
-                _applyingVendorProfile = false;
-            }
-            UpdateVendorDetailsLabel();
-        }
-
-        private void UpdateVendorDetailsLabel()
-        {
-            if (_lblVendorDetails == null) return;
-            var p = GetSelectedVendorProfile();
-            if (p == null)
-            {
-                _lblVendorDetails.Text = "Mode     : Custom manual clock & prescaler (editable in Step 3)\r\nTimer    : TIM / Generic Counter\r\nHAL Hint : Custom firmware or AI Prompt Assistant";
-                return;
-            }
-            double tickHz = p.ClockHz / Math.Max(1, p.DefaultPrescaler);
-            _lblVendorDetails.Text =
-                $"Vendor   : {p.Vendor} ({p.PackId})\r\n" +
-                $"Chip/Tim : {p.Family}  |  {p.TimerLabel}  |  IRQ: {p.ExtIrqLabel}\r\n" +
-                $"Default  : {p.ClockHz / 1e6:0.#} MHz / PSC={p.DefaultPrescaler} -> {tickHz / 1e6:0.###} MHz tick\r\n" +
-                $"HAL/SDK  : {p.HalHint}";
         }
 
         public McuChipProfile GetSelectedVendorProfile()
         {
-            int idx = _cmbMcuProfile.SelectedIndex;
-            if (idx >= 0 && idx < _loadedProfiles.Count)
-                return _loadedProfiles[idx];
+            if (_selectedProfileIdx >= 0 && _selectedProfileIdx < _loadedProfiles.Count)
+                return _loadedProfiles[_selectedProfileIdx];
             return null;
         }
 
@@ -1102,42 +1067,16 @@ namespace PowerSimBuilder.ComponentEdit
             return (72_000_000.0, 72);
         }
 
-        private void ApplyVendorProfileAtIndex(int index)
-        {
-            if (index < 0 || index >= _loadedProfiles.Count)
-            {
-                UpdateVendorDetailsLabel();
-                return;
-            }
-            var p = _loadedProfiles[index];
-            _applyingVendorProfile = true;
-            try
-            {
-                _txtPclkHz.Text = ((long)p.ClockHz).ToString(CultureInfo.InvariantCulture);
-                _numPrescaler.Value = Math.Max(_numPrescaler.Minimum, Math.Min(_numPrescaler.Maximum, p.DefaultPrescaler));
-                _numTopTicks.Value = Math.Max(_numTopTicks.Minimum, Math.Min(_numTopTicks.Maximum, p.DefaultTopTicks));
-                _numTgrTicks.Value = Math.Max(_numTgrTicks.Minimum, Math.Min(_numTgrTicks.Maximum, p.DefaultTgrTicks));
-                if (p.DefaultAdcPeriodMs > 0)
-                    _numAdcPeriodMs.Value = Math.Max(_numAdcPeriodMs.Minimum, Math.Min(_numAdcPeriodMs.Maximum, (decimal)p.DefaultAdcPeriodMs));
-            }
-            finally
-            {
-                _applyingVendorProfile = false;
-            }
-            UpdateVendorDetailsLabel();
-            UpdateTimingPreview();
-        }
-
         private McuPresetSpec CollectSpecFromUi()
         {
-            double pclk = ParseDouble(_txtPclkHz.Text, 72_000_000.0);
-            int pre = Math.Max(1, (int)_numPrescaler.Value);
+            double tickUs = Math.Max(0.01, (double)_numTickUs.Value);
+            double tickHz = 1_000_000.0 / tickUs;
             int bits = int.TryParse(_cmbAdcBits.SelectedItem?.ToString(), out var b) ? b : 12;
             return new McuPresetSpec
             {
                 PresetKey = GetSelectedPresetKey(),
-                PclkHz = Math.Max(1.0, pclk),
-                Prescaler = pre,
+                PclkHz = tickHz,
+                Prescaler = 1,
                 CountMode = _cmbCountMode.SelectedItem?.ToString() ?? "up",
                 TopTicks = (int)_numTopTicks.Value,
                 TgrTicks = (int)_numTgrTicks.Value,
@@ -1147,7 +1086,7 @@ namespace PowerSimBuilder.ComponentEdit
                 AdcSamplePeriodMs = (double)_numAdcPeriodMs.Value,
                 AdcBits = bits,
                 ExtIrqEdge = _cmbExtEdge.SelectedItem?.ToString() ?? "rising",
-                ExtIrqThreshold = ParseDouble(_txtExtThreshold.Text, 0.5),
+                ExtIrqThreshold = ParseDouble(_txtExtThreshold.Text, 1.0),
                 ExtIrqBlankingMs = Math.Max(0.0, ParseDouble(_txtExtBlankingMs.Text, 0.0)),
                 Rcr = (int)_numRcr.Value,
                 TrgoSource = _cmbTrgoSource.SelectedItem?.ToString() ?? "update",
@@ -1169,30 +1108,26 @@ namespace PowerSimBuilder.ComponentEdit
         private void UpdateTimingPreview()
         {
             var spec = CollectSpecFromUi();
-            double tickHz = spec.PclkHz / spec.Prescaler;
+            double tickHz = spec.PclkHz / Math.Max(1, spec.Prescaler);
+            double tickUs = 1_000_000.0 / Math.Max(1.0, tickHz);
             double cycleDenom = spec.CountMode == "up_down" ? Math.Max(1, spec.TopTicks * 2) : Math.Max(1, spec.TopTicks);
             double timerFreqHz = tickHz / cycleDenom;
             double periodMs = timerFreqHz > 0 ? (1000.0 / timerFreqHz) : 0.0;
             double dutyPct = spec.TopTicks > 0 ? Math.Min(100.0, Math.Max(0.0, (spec.TgrTicks * 100.0) / spec.TopTicks)) : 0.0;
             double adcFreqHz = spec.AdcSamplePeriodMs > 0 ? 1000.0 / spec.AdcSamplePeriodMs : 0.0;
 
-            var activeProfile = GetSelectedVendorProfile();
             var sb = new StringBuilder();
-            if (activeProfile != null)
-            {
-                sb.AppendLine($"Vendor / HAL    = {activeProfile.Vendor} | {activeProfile.TimerLabel} ({activeProfile.HalHint})");
-            }
             double uevFreqHz = timerFreqHz / Math.Max(1, spec.Rcr + 1);
-            sb.AppendLine($"TIM tick_hz     = {tickHz:N1} Hz (Clock={spec.PclkHz:N0} / PSC={spec.Prescaler})");
-            sb.AppendLine($"TIM carrier/ARR = {timerFreqHz:F2} Hz (period={periodMs:F4} ms, mode={spec.CountMode}, ARR+1={spec.TopTicks}, RCR={spec.Rcr} -> UEV={uevFreqHz:F2} Hz)");
-            sb.AppendLine($"Compare duty    = {dutyPct:F1}% (CCR={spec.TgrTicks}, action={spec.OutputAction}, preload={(spec.PreloadEnable ? "OCxPE" : "OFF")}, dead={spec.DeadTimeTicks}, BKIN={(spec.BreakEnable ? "ON" : "OFF")})");
-            sb.AppendLine($"ADC / SysTick   = mode={spec.AdcTriggerMode}, {spec.AdcSamplePeriodMs:F2} ms ({adcFreqHz:F1} Hz, {spec.AdcBits}-bit) | SysTick={spec.SysTickPeriodMs:F2} ms");
+            sb.AppendLine($"Timer carrier   = period {periodMs:F4} ms ({timerFreqHz:F2} Hz, mode={spec.CountMode}, {spec.TopTicks} ticks @ {tickUs:0.##} us/tick, RCR={spec.Rcr} -> UEV={uevFreqHz:F2} Hz)");
+            sb.AppendLine($"Compare / PWM   = {dutyPct:F1}% (TGR={spec.TgrTicks}, action={spec.OutputAction}, preload={(spec.PreloadEnable ? "OCxPE" : "OFF")}, dead={spec.DeadTimeTicks}, BKIN={(spec.BreakEnable ? "ON" : "OFF")})");
+            sb.AppendLine($"Simple Timer/AD = Timer interval={spec.SysTickPeriodMs:F2} ms | ADC mode={spec.AdcTriggerMode}, interval={spec.AdcSamplePeriodMs:F2} ms ({adcFreqHz:F1} Hz, {spec.AdcBits}-bit)");
+            sb.AppendLine($"External INT    = {spec.ExtIrqEdge} crossing threshold={spec.ExtIrqThreshold:0.##} (debounce={spec.ExtIrqDebounceMs:0.#} ms)");
             if (spec.PresetKey == "mtu_compare_match")
-                sb.AppendLine("Auto-place/wire : MtuTimeBase.tcnt -> MtuCompareMatch.tcnt (TIM ARR/CCR + optional BKIN)");
+                sb.AppendLine("Auto-place/wire : MtuTimeBase.tcnt -> MtuCompareMatch.tcnt (PWM + optional Preload/Dead-Time/BKIN)");
             else if (spec.PresetKey == "mtu_input_capture")
-                sb.AppendLine("Auto-place/wire : MtuTimeBase.tcnt -> MtuInputCapture.tcnt (TIM Input Capture)");
+                sb.AppendLine("Auto-place/wire : MtuTimeBase.tcnt -> MtuInputCapture.tcnt (+ overflow wrap & stall timeout)");
             else if (spec.PresetKey == "periodic_adc")
-                sb.AppendLine("Auto-place/wire : McuAdc (fixed-period eoc_irq + quantized adc_raw/adc_volt)");
+                sb.AppendLine("Auto-place/wire : McuAdc (simple interval sampling -> eoc_irq + adc_raw/adc_volt)");
             else if (spec.PresetKey == "tim_trgo_adc")
                 sb.AppendLine($"Auto-place/wire : MtuTimeBase.trgo ({spec.TrgoSource}) -> McuAdc.trig_in (sync ADC + RCR={spec.Rcr})");
             else if (spec.PresetKey == "systick_timer")
@@ -1201,6 +1136,8 @@ namespace PowerSimBuilder.ComponentEdit
                 sb.AppendLine("Auto-place/wire : AdvancedTimer4Ch (4-ch CCR1-4/TGRA-D + CCLR/SMCR sync reset/cascade/one-pulse)");
             else if (spec.PresetKey == "comp_pwm_3ch")
                 sb.AppendLine($"Auto-place/wire : ComplementaryPwm3Ch.trgo_adc -> McuAdc.trig_in (6-pin dead-time PWM + BKIN/POE)");
+            else if (spec.PresetKey == "ext_irq_simple")
+                sb.AppendLine($"Auto-place/wire : McuExtIrq ({spec.ExtIrqEdge} crossing {spec.ExtIrqThreshold:0.##} -> irq_pulse)");
             else
                 sb.AppendLine("Auto-place/wire : MtuTimeBase + MtuCompareMatch + MtuInputCapture + McuAdc (TRGO) + McuSysTick + McuExtIrq");
 
@@ -1210,65 +1147,6 @@ namespace PowerSimBuilder.ComponentEdit
             }
 
             _lblTimingPreview.Text = sb.ToString();
-        }
-
-        private void OnImportVendorPackClicked()
-        {
-            using var dlg = new OpenFileDialog
-            {
-                Title = T("McuAssist.ImportVendorTitle", "Import MCU Vendor Pack (.json or .zip)"),
-                Filter = "MCU Vendor Packs (*.json;*.zip)|*.json;*.zip|JSON Pack (*.json)|*.json|ZIP Bundle (*.zip)|*.zip",
-            };
-            if (dlg.ShowDialog(this) != DialogResult.OK) return;
-
-            string targetVendorsDir = McuVendorPackLoader.ResolveEffectiveVendorsRoot();
-            string targetUcDir = Path.Combine(_projectDir, "user_components");
-            var res = McuVendorPackLoader.ImportVendorPack(dlg.FileName, targetVendorsDir, targetUcDir, overwrite: true);
-            if (!res.Ok)
-            {
-                MessageBox.Show(this, res.ErrorMessage, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            foreach (var compName in res.InstalledComponentNames)
-                _onSubsystemCreated?.Invoke(compName);
-
-            ReloadVendorProfiles();
-            if (_loadedProfiles.Count > 0)
-            {
-                int newIdx = _loadedProfiles.FindIndex(p => res.InstalledPackIds.Contains(p.PackId, StringComparer.OrdinalIgnoreCase));
-                if (newIdx >= 0)
-                {
-                    _cmbMcuProfile.SelectedIndex = newIdx;
-                    ApplyVendorProfileAtIndex(newIdx);
-                }
-            }
-            _lblStatus.Text = $"Imported {res.PacksInstalled} vendor pack(s), {res.CustomComponentsInstalled} custom component(s).";
-            MessageBox.Show(
-                this,
-                $"Installed vendor pack(s): {string.Join(", ", res.InstalledPackIds)}\nLocation: {targetVendorsDir}",
-                Text,
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-        }
-
-        private void OnExportVendorTemplateClicked()
-        {
-            using var dlg = new SaveFileDialog
-            {
-                Title = T("McuAssist.ExportTemplateTitle", "Save Standalone MCU Vendor Pack Template (.json)"),
-                Filter = "MCU Vendor Pack JSON (*.json)|*.json",
-                FileName = "renesas_ra_rz_template.json",
-            };
-            if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            File.WriteAllText(dlg.FileName, McuVendorPackLoader.BuildTemplatePackJson(), new UTF8Encoding(false));
-            _lblStatus.Text = $"Saved vendor pack template -> {dlg.FileName}";
-            MessageBox.Show(
-                this,
-                $"Saved vendor pack template:\n{dlg.FileName}\n\nManufacturers or users can customize clock_hz, allowed_prescalers, hal_hint, and import it without rebuilding PowerSimBuilder.",
-                Text,
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
         }
 
         private void OnPlaceBlocksClicked()
@@ -1479,6 +1357,13 @@ namespace PowerSimBuilder.ComponentEdit
                     result.ConnectionsAdded++;
                     primaryIrqSource = adc;
                     primaryIrqOutPort = "eoc_irq";
+                    break;
+                }
+                case "ext_irq_simple":
+                {
+                    var ext = AddTypedBlock("MCU ExtIRQ", 0, 0, ConfigureExtIrq);
+                    primaryIrqSource = ext;
+                    primaryIrqOutPort = "irq_pulse";
                     break;
                 }
                 default:

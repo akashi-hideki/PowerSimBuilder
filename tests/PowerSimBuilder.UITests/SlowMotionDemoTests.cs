@@ -286,73 +286,25 @@ public sealed class SlowMotionDemoTests
             Assert.NotNull(mcuSetupBtn);
             ClickNonBlocking(mcuSetupBtn!);
 
-            var wizHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Wizard", "MCU /", "向导" }, seconds: 15, excludeHwnd: impHwnd);
+            var wizHwnd = FindTopLevelWindow(app.ProcessId, new[] { "Wizard", "MCU", "Peripheral", "TIM", "向导" }, seconds: 15, excludeHwnd: impHwnd);
             SetForegroundWindow(wizHwnd);
             var wizEl = automation.FromHandle(wizHwnd);
-            _out.WriteLine("[Demo 3/6] MCU / TIM & Interrupt 5-Step Wizard opened on Step 1.");
+            _out.WriteLine("[Demo 3/6] Clockless 4-Step Peripheral / TIM / MTU Wizard opened on Step 1.");
             PauseStep();
 
-            // Select GD32F303 (120 MHz, PSC=120) in ComboBox on Step 1
-            var cmbProfile = FindByIdOrName(wizEl, "cmbMcuClockProfile");
-            if (cmbProfile != null)
-            {
-                var combo = cmbProfile.AsComboBox();
-                combo.Focus();
-                Thread.Sleep(150);
-                try { combo.Expand(); Thread.Sleep(350); } catch { }
-
-                bool selected = false;
-                try
-                {
-                    var listItems = wizEl.FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem));
-                    var target = listItems.FirstOrDefault(x =>
-                        (x.Properties.Name.ValueOrDefault ?? "").Contains("GD32F303", StringComparison.OrdinalIgnoreCase));
-                    if (target != null)
-                    {
-                        target.Click();
-                        selected = true;
-                    }
-                }
-                catch { }
-
-                if (!selected)
-                {
-                    try
-                    {
-                        combo.Collapse();
-                    }
-                    catch { }
-                    Thread.Sleep(100);
-                    combo.Focus();
-                    for (int i = 0; i < 12; i++)
-                    {
-                        var cur = "";
-                        try { cur = combo.Patterns.Value.IsSupported ? (combo.Patterns.Value.Pattern.Value.ValueOrDefault ?? "") : (combo.Name ?? ""); } catch { }
-                        if (cur.Contains("GD32F303", StringComparison.OrdinalIgnoreCase)) break;
-                        FlaUI.Core.Input.Keyboard.Press(FlaUI.Core.WindowsAPI.VirtualKeyShort.DOWN);
-                        Thread.Sleep(80);
-                    }
-                }
-                _out.WriteLine("[Demo 3a] Selected GD32F303 (120 MHz, PSC=120) profile.");
-                PauseStep();
-            }
-
-            // Step 2: Use Case -> TIM TRGO -> ADC Trigger + RCR (rbMcuUseCase3)
-            var nextBtn = FindByIdOrName(wizEl, "btnMcuNext", "Next >", "下一步 >");
-            Assert.NotNull(nextBtn);
-            nextBtn!.AsButton().Click();
-            PauseStep();
-
+            // Step 1: Select Peripheral Pattern -> TIM TRGO -> ADC Trigger + RCR (rbMcuUseCase3)
             var rbTrgo = FindByIdOrName(wizEl, "rbMcuUseCase3");
             if (rbTrgo != null)
             {
                 rbTrgo.AsRadioButton().Click();
-                _out.WriteLine("[Demo 3b] Selected TIM TRGO -> ADC Synchronous Trigger + RCR use case.");
+                _out.WriteLine("[Demo 3a] Selected TIM TRGO -> ADC Synchronous Trigger + RCR pattern.");
                 PauseStep();
             }
 
-            // Step 3: Timing & Pins (set RCR=1)
-            nextBtn.AsButton().Click();
+            // Step 2: Timing & Behavior (set RCR=1, no clock/PSC math!)
+            var nextBtn = FindByIdOrName(wizEl, "btnMcuNext", "Next >", "下一步 >");
+            Assert.NotNull(nextBtn);
+            nextBtn!.AsButton().Click();
             var numRcr = FindByIdOrName(wizEl, "numMtuRcr");
             if (numRcr != null)
             {
@@ -364,17 +316,17 @@ public sealed class SlowMotionDemoTests
                     FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_A);
                 FlaUI.Core.Input.Keyboard.Type("1");
             }
-            _out.WriteLine("[Demo 3c] Step 3 Timing: TIM=120 MHz / PSC=120, RCR=1, ADC=ext_trigger.");
+            _out.WriteLine("[Demo 3b] Step 2 Timing: 1.0 us/tick, Top=1000 ticks (1 ms), RCR=1, ADC=ext_trigger.");
             PauseStep();
 
-            // Step 4: StaTable IRQ binding
+            // Step 3: StaTable IRQ binding
             nextBtn.AsButton().Click();
-            _out.WriteLine("[Demo 3d] Step 4 StaTable IRQ binding previewed.");
+            _out.WriteLine("[Demo 3c] Step 3 StaTable IRQ binding previewed.");
             PauseStep();
 
-            // Step 5: Review & Attach MCU Plan
+            // Step 4: Review & Attach Plan
             nextBtn.AsButton().Click();
-            _out.WriteLine("[Demo 3e] Step 5 Summary reviewed; attaching MCU plan to StaTable Import.");
+            _out.WriteLine("[Demo 3d] Step 4 Summary reviewed; attaching peripheral plan to StaTable Import.");
             PauseStep();
 
             var finishBtn = FindByIdOrName(wizEl, "btnMcuPlaceOnCanvas");

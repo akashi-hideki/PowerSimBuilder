@@ -1,5 +1,21 @@
 # Changelog
 
+## [2026-12-19] - 2-Tab Component Palette & 4-Step MCU Wizard
+
+### Changed
+- Reorganized the left component palette (`ComponentPalette.cs`, `MainForm.cs`) into two tabs:
+  - **Standard / Plant**: Standard and physical plant components.
+  - **MCU Peripherals**: MCU peripheral components (`MCU ADC`, `MTU TimeBase`, `MTU CompareMatch`, `MTU InputCapture`, `MCU ExtIRQ`, `MCU SysTick`, `Advanced Timer 4Ch`, `Complementary PWM 3Ch`) plus the wizard launch button (`btnPaletteMcuWizard`).
+- Updated localization keys in `en.json` and `zh.json` (767 keys parity verified).
+- Updated `McuInterruptAssistantForm.cs` to a streamlined 4-step wizard without clock/prescaler settings.
+- Adjusted initial palette view timing in `MainForm.cs` and verified bottom spacing.
+
+### Verified
+- `python tools/check_known_traps.py`: `[OK] no known traps (Trap #81 / #82)`
+- `python tools/i18n_check.py`: `[OK] Key parity: 767 keys in both`
+- Unit tests (`PowerSimBuilder.Tests.csproj`, excl. `PythonEditorFormPhysicsTests`): 845 passed / 2 skipped / 0 failed (847 total)
+- UI tests (`PowerSimBuilder.UITests.csproj`, excl. `ManualScreenshotTests`): 47 passed / 1 skipped / 0 failed (48 total)
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

@@ -31,6 +31,46 @@ namespace PowerSimBuilder
 
         // 追加: 重複チェック用のコンポーネント名セット
         private HashSet<string> _componentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private string _categoryFilter = "";
+        private bool _mcuOnlyMode = false;
+        private bool _excludeMcuMode = false;
+        public event EventHandler PaletteItemsChanged;
+
+        public const string McuCategoryName = "MCU / Interrupt";
+
+        public void SetCategoryFilter(string category)
+        {
+            string norm = (category ?? "").Trim();
+            bool isMcuExplicit = string.Equals(norm, McuCategoryName, StringComparison.OrdinalIgnoreCase);
+            _mcuOnlyMode = false;
+            if (isMcuExplicit) _excludeMcuMode = false;
+            _categoryFilter = norm;
+            if (!IsDesignMode)
+                ValidateAndInitializeComponents();
+        }
+
+        public void SetTabFilter(bool mcuOnly, bool excludeMcu, string category = "")
+        {
+            string norm = (category ?? "").Trim();
+            if (_mcuOnlyMode == mcuOnly && _excludeMcuMode == excludeMcu && string.Equals(norm, _categoryFilter, StringComparison.Ordinal))
+                return;
+            _mcuOnlyMode = mcuOnly;
+            _excludeMcuMode = excludeMcu;
+            _categoryFilter = norm;
+            if (!IsDesignMode)
+                ValidateAndInitializeComponents();
+        }
+
+        private bool MatchesCategoryFilter(ComponentDescriptor component)
+        {
+            if (component == null) return false;
+            string cat = (component.Category ?? "").Trim();
+            bool isMcu = string.Equals(cat, McuCategoryName, StringComparison.OrdinalIgnoreCase);
+            if (_mcuOnlyMode) return isMcu;
+            if (_excludeMcuMode && isMcu) return false;
+            if (string.IsNullOrEmpty(_categoryFilter)) return true;
+            return string.Equals(cat, _categoryFilter, StringComparison.OrdinalIgnoreCase);
+        }
 
         // クラスレベル変数を追加
         private Point? _dragStartPoint = null;
@@ -134,7 +174,10 @@ namespace PowerSimBuilder
                     if (!_componentNames.Contains(component.Name))
                     {
                         _componentNames.Add(component.Name);
-                        CreateComponentButton(component);
+                        if (MatchesCategoryFilter(component))
+                        {
+                            CreateComponentButton(component);
+                        }
                     }
                     else if (!IsDesignMode) // デザイン時はログ出力しない
                     {
@@ -146,6 +189,7 @@ namespace PowerSimBuilder
                     LogcatTraceHelper.Instance.LogError(component.Name, $"無効なコンポーネント: {component.Name}");
                 }
             }
+            PaletteItemsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>
@@ -203,9 +247,13 @@ namespace PowerSimBuilder
 
                 AvailableComponents.Add(component);
                 _componentNames.Add(component.Name);
-                CreateComponentButton(component);
+                if (MatchesCategoryFilter(component))
+                {
+                    CreateComponentButton(component);
+                }
 
                 ResumeLayout(true);
+                PaletteItemsChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
             {
@@ -483,6 +531,7 @@ namespace PowerSimBuilder
                 {
                     SelectedComponent = updated;
                 }
+                PaletteItemsChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -520,6 +569,7 @@ namespace PowerSimBuilder
             {
                 SelectedComponent = null;
             }
+            PaletteItemsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>

@@ -243,11 +243,7 @@ namespace PowerSimBuilder
 
             // コントロールの置換
             InitializeTabbedCanvasHost(canvasPanel, designCanvas1);
-            ReplaceControl(palettePanel, componentPalette1);
-
-            // パレット下端にボタン（追加/編集/削除 + サブシステムパック管理）用の余白を確保
-            // これにより末尾コンポーネントがボタンに隠れず、スクロールで表示可能
-            componentPalette1.Padding = new Padding(0, 0, 0, 78);
+            InitializePaletteHost(palettePanel, componentPalette1);
 
             InitializeRuntimeComponents();
             RegisterRootTabSession();
@@ -342,9 +338,11 @@ namespace PowerSimBuilder
             componentPalette1.VersionHistoryRequested += (_, subName) => ShowSubsystemVersionHistory(subName);
             componentPalette1.ExportPackageRequested += (_, subName) => ExportSubsystemPackage(subName);
             designCanvas1.PackageFileDropped += (_, filePath) => ImportDroppedSubsystemPackage(filePath);
-            designCanvas1.McuInterruptSetupRequested += (_, ctrl) => ShowMcuInterruptAssistantDialog(ctrl);
             this.Shown += OnPsblogImportTestShown;
             EnsureSubsystemMenu();
+            RefreshPaletteCategoryFilterItems();
+            ApplyActivePaletteTabView();
+            SyncPaletteBottomReserve();
         }
         /// <summary>
         /// イベントハンドラを初期化
@@ -422,9 +420,9 @@ namespace PowerSimBuilder
                 paramsEditButton,
                 arrangeButton,
                 new ToolStripSeparator(),
-                staTableImportButton,
                 createSimButton,
             });
+            staTableImportButton.Visible = false;
             toolStrip1.ResumeLayout(true);
         }
 
@@ -941,7 +939,234 @@ namespace PowerSimBuilder
         private ToolStripMenuItem _menuRedo;
         private ToolStripMenuItem _menuLanguage;
         private Button _subsystemLibraryPaletteButton;
+        private Panel _paletteHostPanel;
+        private Panel _paletteBottomReserve;
+        private Panel _paletteCategoryBar;
+        private Panel _mcuWizardBanner;
+        private TabControl _paletteTabStrip;
+        private ComboBox _cmbPaletteCategory;
+        private bool _updatingPaletteCategories;
         private double _currentTEnd = 5.0;
+
+        private void InitializePaletteHost(Panel placeholder, ComponentPalette palette)
+        {
+            var host = new Panel
+            {
+                Name = "paletteHostPanel",
+                Dock = placeholder.Dock,
+                Location = placeholder.Location,
+                Size = placeholder.Size,
+                Anchor = placeholder.Anchor,
+                Margin = placeholder.Margin,
+                BackColor = placeholder.BackColor,
+                BorderStyle = placeholder.BorderStyle,
+            };
+            ReplaceControl(placeholder, host);
+            _paletteHostPanel = host;
+
+            _paletteTabStrip = new TabControl
+            {
+                Name = "tabPaletteMode",
+                Dock = DockStyle.Top,
+                Height = 27,
+                Font = new Font("Yu Gothic UI", 9F, FontStyle.Bold),
+            };
+            var tpStd = new TabPage(T("Palette.TabComponents", "Standard / Plant")) { Name = "tabPageStandard" };
+            var tpMcu = new TabPage(T("Palette.TabMcuPeripherals", "MCU Peripherals")) { Name = "tabPageMcu" };
+            _paletteTabStrip.TabPages.Add(tpStd);
+            _paletteTabStrip.TabPages.Add(tpMcu);
+
+            _paletteCategoryBar = new Panel
+            {
+                Name = "pnlPaletteCategoryBar",
+                Dock = DockStyle.Top,
+                Height = 32,
+                Padding = new Padding(6, 4, 6, 4),
+                BackColor = SystemColors.ControlLight,
+                Visible = true,
+            };
+            var catLbl = new Label
+            {
+                Text = T("Palette.Category", "Category:"),
+                AutoSize = false,
+                Width = 68,
+                Dock = DockStyle.Left,
+                TextAlign = ContentAlignment.MiddleLeft,
+            };
+            _cmbPaletteCategory = new ComboBox
+            {
+                Name = "cmbPaletteCategory",
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill,
+            };
+            _cmbPaletteCategory.SelectedIndexChanged += (_, __) =>
+            {
+                if (_updatingPaletteCategories) return;
+                ApplyActivePaletteTabView();
+            };
+            _paletteCategoryBar.Controls.Add(_cmbPaletteCategory);
+            _paletteCategoryBar.Controls.Add(catLbl);
+
+            _mcuWizardBanner = new Panel
+            {
+                Name = "pnlMcuWizardBanner",
+                Dock = DockStyle.Top,
+                Height = 72,
+                Padding = new Padding(6, 5, 6, 5),
+                BackColor = Color.FromArgb(236, 243, 252),
+                Visible = false,
+            };
+            var mcuBannerGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = new Padding(0),
+            };
+            mcuBannerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            mcuBannerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            var btnNewMcuSub = new Button
+            {
+                Name = "btnPaletteCreateMcuSubsystem",
+                AccessibleName = "btnPaletteCreateMcuSubsystem",
+                Text = T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem (Import StaTable)..."),
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 3),
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Bold),
+                BackColor = Color.FromArgb(230, 245, 235),
+                UseVisualStyleBackColor = true,
+            };
+            btnNewMcuSub.Click += (_, __) => CreateNewMcuSubsystemTab();
+
+            var btnWiz = new Button
+            {
+                Name = "btnPaletteMcuWizard",
+                AccessibleName = "btnPaletteMcuWizard",
+                Text = T("Palette.BtnMcuWizard", "Peripheral / TIM / MTU Wizard..."),
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 2, 0, 0),
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Regular),
+                BackColor = Color.FromArgb(245, 249, 255),
+                UseVisualStyleBackColor = true,
+            };
+            btnWiz.Click += (_, __) =>
+            {
+                var cb = _canvasManager?.GetAllComponents()
+                    ?.FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
+                ShowMcuInterruptAssistantDialog(cb);
+            };
+            mcuBannerGrid.Controls.Add(btnNewMcuSub, 0, 0);
+            mcuBannerGrid.Controls.Add(btnWiz, 0, 1);
+            _mcuWizardBanner.Controls.Add(mcuBannerGrid);
+
+            _paletteTabStrip.SelectedIndexChanged += (_, __) => ApplyActivePaletteTabView();
+
+            _paletteBottomReserve = new Panel
+            {
+                Name = "pnlPaletteBottomReserve",
+                Dock = DockStyle.Bottom,
+                Height = 84,
+                BackColor = SystemColors.ControlLight,
+            };
+
+            palette.Dock = DockStyle.Fill;
+            palette.BorderStyle = BorderStyle.None;
+            palette.Padding = new Padding(0, 0, 0, 8);
+
+            // Add Fill first then bring to front; add Top bands bottom-to-top so _paletteTabStrip sits at y=0.
+            host.Controls.Add(palette);
+            host.Controls.Add(_paletteBottomReserve);
+            host.Controls.Add(_mcuWizardBanner);
+            host.Controls.Add(_paletteCategoryBar);
+            host.Controls.Add(_paletteTabStrip);
+            palette.BringToFront();
+
+            palette.PaletteItemsChanged += (_, __) => RefreshPaletteCategoryFilterItems();
+            this.Resize += (_, __) => SyncPaletteBottomReserve();
+            this.Shown += (_, __) =>
+            {
+                SyncPaletteBottomReserve();
+                RefreshPaletteCategoryFilterItems();
+                ApplyActivePaletteTabView();
+            };
+        }
+
+        private void ApplyActivePaletteTabView()
+        {
+            if (componentPalette1 == null || _paletteTabStrip == null) return;
+            bool mcuTab = _paletteTabStrip.SelectedIndex == 1;
+            if (_paletteCategoryBar != null) _paletteCategoryBar.Visible = !mcuTab;
+            if (_mcuWizardBanner != null) _mcuWizardBanner.Visible = mcuTab;
+
+            if (mcuTab)
+            {
+                componentPalette1.SetTabFilter(mcuOnly: true, excludeMcu: false, category: "");
+            }
+            else
+            {
+                string cat = (_cmbPaletteCategory != null && _cmbPaletteCategory.SelectedIndex > 0)
+                    ? (_cmbPaletteCategory.SelectedItem?.ToString() ?? "")
+                    : "";
+                componentPalette1.SetTabFilter(mcuOnly: false, excludeMcu: true, category: cat);
+            }
+        }
+
+        private void SyncPaletteBottomReserve()
+        {
+            if (_paletteHostPanel == null || _paletteBottomReserve == null || addButton == null)
+                return;
+            int hostBottomInClient = _paletteHostPanel.Bottom;
+            int needed = hostBottomInClient - addButton.Top + 6;
+            if (_subsystemLibraryPaletteButton != null && addButton.Bottom + 4 > _subsystemLibraryPaletteButton.Top)
+            {
+                _subsystemLibraryPaletteButton.Top = addButton.Bottom + 6;
+            }
+            if (needed > 40 && needed < _paletteHostPanel.ClientSize.Height - 80)
+            {
+                _paletteBottomReserve.Height = needed;
+            }
+            addButton.BringToFront();
+            editButton?.BringToFront();
+            removePalletButton?.BringToFront();
+            _subsystemLibraryPaletteButton?.BringToFront();
+        }
+
+        private void RefreshPaletteCategoryFilterItems()
+        {
+            if (_cmbPaletteCategory == null || componentPalette1?.AvailableComponents == null)
+                return;
+            string current = _cmbPaletteCategory.SelectedIndex > 0
+                ? (_cmbPaletteCategory.SelectedItem?.ToString() ?? "")
+                : "";
+            var cats = componentPalette1.AvailableComponents
+                .Select(c => (c?.Category ?? "").Trim())
+                .Where(s => !string.IsNullOrEmpty(s) && !string.Equals(s, ComponentPalette.McuCategoryName, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            _updatingPaletteCategories = true;
+            try
+            {
+                _cmbPaletteCategory.Items.Clear();
+                _cmbPaletteCategory.Items.Add(T("Palette.CategoryAll", "All Standard / Plant"));
+                foreach (var c in cats)
+                    _cmbPaletteCategory.Items.Add(c);
+
+                int restoreIdx = 0;
+                if (!string.IsNullOrEmpty(current))
+                {
+                    int found = cats.FindIndex(c => string.Equals(c, current, StringComparison.OrdinalIgnoreCase));
+                    if (found >= 0) restoreIdx = found + 1;
+                }
+                _cmbPaletteCategory.SelectedIndex = restoreIdx;
+            }
+            finally
+            {
+                _updatingPaletteCategories = false;
+            }
+        }
         // ===== v1.15.x: サブシステム登録機能 =====
 
         private static string T(string key, string fallback)
@@ -992,10 +1217,28 @@ namespace PowerSimBuilder
             mEdit.DropDownItems.AddRange(new ToolStripItem[] { _menuUndo, _menuRedo, new ToolStripSeparator(), mParams, mArrange, new ToolStripSeparator(), mSaveGroup, mLoadGroup });
 
             // 3. Controller / StaTable
-            var mCtrl = new ToolStripMenuItem(T("Menu.Controller", "Controller")) { Name = "menuController" };
-            var mStaTable = new ToolStripMenuItem(I18n.T("MainForm.BtnStaTableImport")) { Name = "menuCtrlStaTableImport" };
-            mStaTable.Click += staTableImportButton_Click;
-            mCtrl.DropDownItems.Add(mStaTable);
+            // 3. MCU Subsystem (unified MCU + StaTable + Peripherals + IRQ workflow)
+            var mCtrl = new ToolStripMenuItem(T("Menu.McuSubsystem", "MCU Subsystem")) { Name = "menuMcuSubsystem" };
+            var mNewMcuSub = new ToolStripMenuItem(T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem (Import StaTable)...")) { Name = "menuMcuNewSubsystem" };
+            mNewMcuSub.Click += (_, __) => CreateNewMcuSubsystemTab();
+            var mMcuWiz = new ToolStripMenuItem(T("Palette.BtnMcuWizard", "Peripheral / TIM / MTU Wizard...")) { Name = "menuCtrlMcuWizard" };
+            mMcuWiz.Click += (_, __) =>
+            {
+                var cb = _canvasManager?.GetAllComponents()
+                    ?.FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
+                ShowMcuInterruptAssistantDialog(cb);
+            };
+            var mConnectIrq = new ToolStripMenuItem(T("DesignCanvas.MenuConnectIrqIsr", "Connect Peripheral IRQ -> ISR...")) { Name = "menuMcuConnectIrq" };
+            mConnectIrq.Click += (_, __) =>
+            {
+                var cb = _canvasManager?.GetAllComponents()
+                    ?.FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
+                if (cb != null) ShowConnectIrqIsrDialog(cb);
+                else MessageBox.Show(this, T("McuSubsystem.NoControllerBoxHint", "No ControllerBox on this tab. Use New MCU Subsystem (Import StaTable)... first."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            var mRegMcuSub = new ToolStripMenuItem(T("Subsystem.ToolbarButton", "Register Subsystem")) { Name = "menuMcuRegisterSubsystem" };
+            mRegMcuSub.Click += registerSubsystemMenuItem_Click;
+            mCtrl.DropDownItems.AddRange(new ToolStripItem[] { mNewMcuSub, new ToolStripSeparator(), mMcuWiz, mConnectIrq, new ToolStripSeparator(), mRegMcuSub });
 
             // 4. Subsystems
             var mSub = new ToolStripMenuItem(T("Menu.Subsystems", "Subsystems")) { Name = "menuSubsystems" };
@@ -1676,6 +1919,20 @@ namespace PowerSimBuilder
                         RefreshSubsystemInPalette(projectDir, className);
                 },
                 preferredController: preferredController);
+            dlg.ShowDialog(this);
+            UpdateSaveStatus();
+            UpdateUndoRedoButtons();
+        }
+
+        private void ShowConnectIrqIsrDialog(ComponentControl controller)
+        {
+            var manager = _activeTab?.Manager ?? _canvasManager;
+            if (manager == null || controller == null) return;
+
+            using var dlg = new PowerSimBuilder.ComponentEdit.StaTableIrqConnectorForm(
+                manager,
+                controller,
+                openWizardCallback: () => ShowMcuInterruptAssistantDialog(controller));
             dlg.ShowDialog(this);
             UpdateSaveStatus();
             UpdateUndoRedoButtons();
@@ -2880,67 +3137,62 @@ namespace PowerSimBuilder
         }
         private void staTableImportButton_Click(object sender, EventArgs e)
         {
-            using (var form = new StaTableImportForm())
+            ActiveWorkspace.EnsureDirectories();
+            if (!StaTableImportForm.TryQuickImport(
+                    this,
+                    ActiveWorkspace.GeneratedDir,
+                    out var project,
+                    out var genPath,
+                    out var srcXml,
+                    out var selectedInputs,
+                    out var selectedOutputs))
             {
-                ActiveWorkspace.EnsureDirectories();
-                form.InitialGeneratedDirectory = ActiveWorkspace.GeneratedDir;
-                if (form.ShowDialog(this) != DialogResult.OK) return;
+                return;
+            }
 
-                // Task 3-C-6: 生成された .py からプロジェクト固有の Descriptor を構築
-                try
+            try
+            {
+                if (project == null || string.IsNullOrEmpty(genPath)) return;
+
+                var descriptor = ControllerBoxDescriptorBuilder.Build(
+                    project.Name, genPath, srcXml, selectedInputs, selectedOutputs);
+
+                var existing = componentPalette1.AvailableComponents
+                    .FirstOrDefault(d => d.Name == descriptor.Name
+                                      && d.Type == "ControllerBox");
+                if (existing != null)
                 {
-                    var project = form.ImportedProject;
-                    var genPath = form.ImportedGeneratedPath;
-                    var srcXml = form.ImportedSourceXmlPath;
-                    if (project == null || string.IsNullOrEmpty(genPath)) return;
+                    componentPalette1.UpdateComponent(existing, descriptor);
+                }
+                else
+                {
+                    componentPalette1.AddComponent(descriptor);
+                }
 
-                    // P2b: forward port selection (null = 旧挙動 auto extract)
-                    var selectedInputs  = form.SelectedInputPorts;
-                    var selectedOutputs = form.SelectedOutputPorts;
+                ComponentPaletteStorage.SaveDescriptors(componentPalette1.AvailableComponents);
 
-                    var descriptor = ControllerBoxDescriptorBuilder.Build(
-                        project.Name, genPath, srcXml, selectedInputs, selectedOutputs);
-
-                    // 既存チェック（同じプロジェクト名があれば上書き）
-                    var existing = componentPalette1.AvailableComponents
-                        .FirstOrDefault(d => d.Name == descriptor.Name
-                                          && d.Type == "ControllerBox");
-                    if (existing != null)
+                // Place or update the imported ControllerBox directly on the active MCU Subsystem tab
+                var targetMgr = _activeTab?.Manager ?? _canvasManager;
+                if (targetMgr != null)
+                {
+                    var existingOnCanvas = targetMgr.GetAllComponents()
+                        .FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
+                    if (existingOnCanvas != null)
                     {
-                        // パレット上の Descriptor を更新（ポート構成を最新化）
-                        componentPalette1.UpdateComponent(existing, descriptor);
-                        Console.WriteLine($"[ControllerBox] Updated descriptor: {descriptor.Name}");
+                        existingOnCanvas.ApplyUpdatedDescriptor(descriptor);
+                        existingOnCanvas.Parameters["generated_path"] = genPath;
                     }
                     else
                     {
-                        componentPalette1.AddComponent(descriptor);
-                        // NOTE: _components は componentPalette1.AvailableComponents と
-                        // 同一リストなので、ここで追加すると二重追加になる（Fix 3-C-7b）
-                        Console.WriteLine($"[ControllerBox] Added descriptor: {descriptor.Name}");
+                        targetMgr.AddComponent(descriptor, new Point(320, 90));
                     }
-
-                    ComponentPaletteStorage.SaveDescriptors(
-                        componentPalette1.AvailableComponents);
-
-                    var mcuSummary = "";
-                    if (form.PendingMcuPreset != null)
-                    {
-                        var targetMgr = _activeTab?.Manager ?? _canvasManager;
-                        var mcuRes = ApplyPendingMcuPresetOnImport(targetMgr, descriptor, form.PendingMcuPreset);
-                        if (mcuRes != null)
-                            mcuSummary = "\n\n" + mcuRes.Summary;
-                    }
-
-                    MessageBox.Show(this,
-                        I18n.T("MainForm.MsgPaletteAdded", project.Name, descriptor.InputPorts.Length, descriptor.OutputPorts.Length) + mcuSummary,
-                        "ControllerBox", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this,
-                        I18n.T("MainForm.MsgDescriptorFail", ex.Message),
-                        I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this,
+                    I18n.T("MainForm.MsgDescriptorFail", ex.Message),
+                    I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

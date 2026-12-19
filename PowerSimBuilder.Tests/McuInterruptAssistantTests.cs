@@ -312,7 +312,7 @@ namespace PowerSimBuilder.Tests
                 Assert.Equal("menuStripMain", menuStrip.Name);
                 Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuFile");
                 Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuEdit");
-                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuController");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuMcuSubsystem");
                 Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuSubsystems");
                 Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuSimulation");
                 Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuLanguage");
@@ -331,13 +331,41 @@ namespace PowerSimBuilder.Tests
                 var paletteLibBtn = main.Controls.Find("subsystemLibraryButton", searchAllChildren: false).FirstOrDefault();
                 Assert.NotNull(paletteLibBtn);
 
-                // Wizard navigation in McuInterruptAssistantForm
+                // Left Palette 2-Tab split (Standard/Plant vs MCU Peripherals + Wizard) & non-overlapping bottom reserve
+                var palHost = main.Controls.Find("paletteHostPanel", searchAllChildren: false).FirstOrDefault();
+                var palReserve = main.Controls.Find("pnlPaletteBottomReserve", searchAllChildren: true).FirstOrDefault();
+                var tabMode = main.Controls.Find("tabPaletteMode", searchAllChildren: true).FirstOrDefault() as System.Windows.Forms.TabControl;
+                var btnPalWiz = main.Controls.Find("btnPaletteMcuWizard", searchAllChildren: true).FirstOrDefault();
+                var cmbCat = main.Controls.Find("cmbPaletteCategory", searchAllChildren: true).FirstOrDefault() as System.Windows.Forms.ComboBox;
+                var pal = main.Controls.Find("componentPalette1", searchAllChildren: true).FirstOrDefault() as ComponentPalette
+                    ?? palHost?.Controls.OfType<ComponentPalette>().FirstOrDefault();
+                Assert.NotNull(palHost);
+                Assert.NotNull(palReserve);
+                Assert.NotNull(tabMode);
+                Assert.Equal(2, tabMode!.TabCount);
+                Assert.NotNull(btnPalWiz);
+                Assert.NotNull(cmbCat);
+                Assert.NotNull(pal);
+                Assert.True(palReserve!.Height >= 75);
+
+                // Tab 0 (Standard / Plant): excludes MCU Peripherals
+                tabMode.SelectedIndex = 0;
+                Assert.DoesNotContain(pal!.Controls.OfType<System.Windows.Forms.Button>(), b => b.Text == "Advanced Timer 4Ch");
+
+                // Tab 1 (MCU Peripherals): shows ONLY MCU Peripherals including Advanced Timer 4Ch & Complementary PWM 3Ch
+                tabMode.SelectedIndex = 1;
+                Assert.Contains(pal.Controls.OfType<System.Windows.Forms.Button>(), b => b.Text == "Advanced Timer 4Ch");
+                Assert.Contains(pal.Controls.OfType<System.Windows.Forms.Button>(), b => b.Text == "Complementary PWM 3Ch");
+                Assert.DoesNotContain(pal.Controls.OfType<System.Windows.Forms.Button>(), b => b.Text == "OvenChamber");
+                tabMode.SelectedIndex = 0;
+
+                // Wizard navigation in McuInterruptAssistantForm (4 clockless steps)
                 using var wiz = new McuInterruptAssistantForm(null, Directory.GetCurrentDirectory());
                 Assert.Equal(1, wiz.CurrentStep);
                 wiz.GoToStep(2);
                 Assert.Equal(3, wiz.CurrentStep);
-                wiz.GoToStep(4);
-                Assert.Equal(5, wiz.CurrentStep);
+                wiz.GoToStep(3);
+                Assert.Equal(4, wiz.CurrentStep);
 
                 // StaTableImportForm exposes MCU / TIM setup button
                 using var staImport = new StaTableImportForm();
@@ -516,6 +544,125 @@ namespace PowerSimBuilder.Tests
                 var compRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, compSpec);
                 Assert.Contains(compRes.PlacedComponents, c => c.Descriptor.Type == "ComplementaryPwm3Ch");
                 Assert.Contains(mgr.Connections, c => c.StartPort == "trgo_adc" && c.EndPort == "trig_in");
+
+                var extSpec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "ext_irq_simple",
+                    ExtIrqThreshold = 1.0,
+                    BindToControllerBox = false,
+                };
+                var extRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, extSpec);
+                var placedExt = Assert.Single(extRes.PlacedComponents, c => c.Descriptor.Type == "McuExtIrq");
+                Assert.Equal(1.0, Convert.ToDouble(placedExt.Parameters["threshold"]));
+            });
+        }
+
+        [Fact]
+        public void StaTableIrqCatalog_ParsesLayersEventsAndDeliveryMode()
+        {
+            const string samplePy = @"
+class DriverInputController(StaTableControllerBase):
+    LAYER_NAME = ""DriverInput""
+    TRANSITIONS = [
+        (""InIdle"", ""SENSOR_TICK"", None, None, ""InSensing""),
+        (""InSensing"", ""EXTRA_EV"", None, None, ""InIdle""),
+    ]
+    EVENTS = {
+        ""SENSOR_TICK"": {""id"": 1, ""delivery"": ""queue"", ""priority"": 0},
+        ""ADC_DONE"": {""id"": 2, ""delivery"": ""direct"", ""priority"": 0},
+    }
+class MwOvenController(StaTableControllerBase):
+    LAYER_NAME = ""MwOven""
+    EVENTS = {
+        ""START_OVEN"": {""id"": 10, ""delivery"": ""queue""},
+    }
+";
+            var schema = StaTableIrqCatalog.ParsePythonSource(samplePy, "sample.py");
+            Assert.True(schema.Layers.ContainsKey("DriverInput"));
+            Assert.True(schema.Layers.ContainsKey("MwOven"));
+            var diEvents = schema.Layers["DriverInput"];
+            Assert.Contains(diEvents, e => e.Name == "SENSOR_TICK" && e.Delivery == "queue");
+            Assert.Contains(diEvents, e => e.Name == "ADC_DONE" && e.Delivery == "direct");
+            Assert.Contains(diEvents, e => e.Name == "EXTRA_EV");
+        }
+
+        [Fact]
+        public void StaTableIrqConnectorForm_ConnectsExistingPeripheralAndPopulatesWizardDropdowns()
+        {
+            StaTestRunner.Run(() =>
+            {
+                using var dc = new DesignCanvas();
+                using var dp = new ComponentPalette();
+                var mgr = new CanvasManager(dc, dp);
+
+                // Place ControllerBox + MCU ADC on canvas
+                mgr.AddComponent(ComponentDescriptorDictionary.Descriptors["Controller Box"], new System.Drawing.Point(320, 80));
+                var cb = mgr.GetAllComponents().Last();
+                mgr.AddComponent(ComponentDescriptorDictionary.Descriptors["MCU ADC"], new System.Drawing.Point(80, 80));
+                var adc = mgr.GetAllComponents().Last();
+
+                var candidates = StaTableIrqCatalog.FindIrqSourceCandidates(mgr, cb);
+                Assert.Contains(candidates, c => ReferenceEquals(c.Component, adc) && c.PortName == "eoc_irq");
+
+                // 1) Connector dialog connects existing MCU ADC.eoc_irq -> ControllerBox.irq_eoc
+                using (var connector = new StaTableIrqConnectorForm(mgr, cb))
+                {
+                    connector.Show();
+                    var cmbSrc = Assert.IsType<System.Windows.Forms.ComboBox>(connector.Controls.Find("cmbConnectIrqSource", true).First());
+                    var txtPort = Assert.IsType<System.Windows.Forms.TextBox>(connector.Controls.Find("txtConnectIrqPort", true).First());
+                    var cmbLayer = Assert.IsType<System.Windows.Forms.ComboBox>(connector.Controls.Find("cmbConnectIrqLayer", true).First());
+                    var cmbEvent = Assert.IsType<System.Windows.Forms.ComboBox>(connector.Controls.Find("cmbConnectIrqEvent", true).First());
+                    var btnConnect = Assert.IsType<System.Windows.Forms.Button>(connector.Controls.Find("btnConnectIrqBind", true).First());
+
+                    Assert.True(cmbSrc.Items.Count > 0);
+                    Assert.Equal("irq_eoc", txtPort.Text);
+                    cmbLayer.Text = "DriverInput";
+                    cmbEvent.Text = "ADC_DONE";
+                    btnConnect.PerformClick();
+
+                    Assert.Contains("irq_eoc->DriverInput:ADC_DONE:", cb.Parameters["irq_bindings"]?.ToString() ?? "");
+                    Assert.Contains(mgr.Connections, c => c.StartPort == "eoc_irq" && c.EndPort == "irq_eoc");
+                }
+
+                // 2) Wizard Step 3 exposes ComboBox dropdowns for StaTable Layer & Event
+                using (var wiz = new McuInterruptAssistantForm(mgr, System.IO.Directory.GetCurrentDirectory(), preferredController: cb))
+                {
+                    var wizLayer = Assert.IsType<System.Windows.Forms.ComboBox>(wiz.Controls.Find("cmbMcuIrqLayer", true).First());
+                    var wizEvent = Assert.IsType<System.Windows.Forms.ComboBox>(wiz.Controls.Find("cmbMcuIrqEvent", true).First());
+                    Assert.True(wizLayer.Items.Count > 0);
+                    Assert.True(wizEvent.Items.Count > 0);
+                }
+
+                // 3) DesignCanvas context menu includes MenuConnectIrqIsr
+                Assert.NotNull(dc.ContextMenuStrip);
+                Assert.True(dc.ContextMenuStrip.Items.ContainsKey("MenuConnectIrqIsr"));
+            });
+        }
+
+        [Fact]
+        public void MainForm_CreateNewMcuSubsystemTab_AutoSwitchesPaletteToMcuAndBack()
+        {
+            StaTestRunner.Run(() =>
+            {
+                using var form = new MainForm();
+                form.Show();
+                form.Hide();
+
+                var paletteTab = Assert.IsType<System.Windows.Forms.TabControl>(form.Controls.Find("tabPaletteMode", true).First());
+                var canvasTabs = Assert.IsType<System.Windows.Forms.TabControl>(form.Controls.Find("canvasTabControl", true).First());
+                Assert.Equal(0, paletteTab.SelectedIndex);
+                Assert.Single(canvasTabs.TabPages);
+
+                // Create MCU Subsystem Tab -> auto-switches palette to Tab 1 (MCU Peripherals)
+                form.CreateNewMcuSubsystemTab("OvenMcuUnit");
+                Assert.Equal(2, canvasTabs.TabPages.Count);
+                Assert.Equal(1, paletteTab.SelectedIndex);
+                Assert.Single(form.Controls.Find("btnBannerImportStaTable", true));
+                Assert.Single(form.Controls.Find("btnBannerRegisterMcuSubsystem", true));
+
+                // Switch back to Main Project tab -> auto-switches palette back to Tab 0 (Standard / Plant)
+                canvasTabs.SelectedIndex = 0;
+                Assert.Equal(0, paletteTab.SelectedIndex);
             });
         }
     }

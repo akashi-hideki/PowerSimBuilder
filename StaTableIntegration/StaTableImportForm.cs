@@ -46,6 +46,97 @@ namespace PowerSimBuilder
         /// <summary>Optional Phase 2 MCU/TIM plan attached during StaTable import.</summary>
         public PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm.McuPresetSpec PendingMcuPreset { get; private set; }
 
+        /// <summary>
+        /// Streamlined StaTable import for MCU Subsystem tabs:
+        /// skips the XML preview screen, picks the StaTable XML directly, auto-generates
+        /// the *_powersim.py file in the workspace generated/ folder, and opens PortSelectorDialog directly.
+        /// </summary>
+        public static bool TryQuickImport(
+            IWin32Window owner,
+            string initialGeneratedDirectory,
+            out StaTableProject importedProject,
+            out string generatedPath,
+            out string sourceXmlPath,
+            out IReadOnlyList<string> selectedInputs,
+            out IReadOnlyList<string> selectedOutputs)
+        {
+            importedProject = null;
+            generatedPath = null;
+            sourceXmlPath = null;
+            selectedInputs = null;
+            selectedOutputs = null;
+
+            string xmlPath;
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = I18n.T("StaTableImport.BrowseXmlTitle");
+                dlg.Filter = I18n.T("Common.FilterXml");
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
+                xmlPath = dlg.FileName;
+            }
+
+            var reader = new StaTableProjectReader();
+            var result = reader.ParseFile(xmlPath);
+            if (result.Errors.Count > 0 || result.Project == null)
+            {
+                var sb = new StringBuilder();
+                foreach (var err in result.Errors) sb.AppendLine("- " + err);
+                MessageBox.Show(owner,
+                    sb.Length > 0 ? sb.ToString() : "Failed to parse StaTable XML.",
+                    I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+
+            var project = result.Project;
+            string genDir = ResolveGeneratedDirectoryStatic(initialGeneratedDirectory);
+            string fileName = SanitizeFileName(string.IsNullOrWhiteSpace(project.Name) ? "controller" : project.Name) + "_powersim.py";
+            string outPath = Path.Combine(genDir, fileName);
+
+            try
+            {
+                var generator = new StaTableCodeGenerator();
+                generator.GenerateToFile(project, outPath);
+
+                var pyText = File.ReadAllText(outPath, Encoding.UTF8);
+                var globals = ControllerBoxDescriptorBuilder.ExtractGlobalsForSelection(pyText);
+                if (PortSelectorDialog.TrySelect(owner, globals, null, null, out var selIn, out var selOut))
+                {
+                    selectedInputs = selIn;
+                    selectedOutputs = selOut;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner,
+                    I18n.T("StaTableImport.MsgGenerateFail", ex.Message),
+                    I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+
+            importedProject = project;
+            generatedPath = Path.GetFullPath(outPath);
+            sourceXmlPath = project.SourceFilePath ?? xmlPath;
+            return true;
+        }
+
+        private static string ResolveGeneratedDirectoryStatic(string initialGeneratedDirectory)
+        {
+            if (!string.IsNullOrWhiteSpace(initialGeneratedDirectory))
+            {
+                try
+                {
+                    if (!Directory.Exists(initialGeneratedDirectory))
+                        Directory.CreateDirectory(initialGeneratedDirectory);
+                    return initialGeneratedDirectory;
+                }
+                catch { }
+            }
+            string fallback = Path.Combine(Directory.GetCurrentDirectory(), "generated");
+            if (!Directory.Exists(fallback))
+                Directory.CreateDirectory(fallback);
+            return fallback;
+        }
+
         // ==============================================================
         // Browse
         // ==============================================================

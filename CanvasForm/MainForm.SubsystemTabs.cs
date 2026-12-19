@@ -128,6 +128,16 @@ namespace PowerSimBuilder
             {
                 OpenSubsystemTab(comp?.Descriptor?.Name, comp, session);
             };
+            session.Canvas.McuInterruptSetupRequested += (_, ctrl) =>
+            {
+                if (ReferenceEquals(_activeTab, session))
+                    ShowMcuInterruptAssistantDialog(ctrl);
+            };
+            session.Canvas.ConnectIrqIsrRequested += (_, ctrl) =>
+            {
+                if (ReferenceEquals(_activeTab, session))
+                    ShowConnectIrqIsrDialog(ctrl);
+            };
         }
 
         private void OnTabCanvasModified(CanvasTabSession session)
@@ -193,11 +203,129 @@ namespace PowerSimBuilder
                     if (target.BtnSyncFromParent != null)
                         target.BtnSyncFromParent.Enabled = ResolveParentSourceComponent(target) != null;
                 }
+                SyncPaletteTabForCanvasSession(target);
             }
             finally
             {
                 _switchingTabs = false;
             }
+        }
+
+        private void SyncPaletteTabForCanvasSession(CanvasTabSession session)
+        {
+            if (_paletteTabStrip == null || _paletteTabStrip.TabCount < 2 || session == null) return;
+            if (session.IsRoot)
+            {
+                if (_paletteTabStrip.SelectedIndex != 0)
+                    _paletteTabStrip.SelectedIndex = 0;
+                return;
+            }
+
+            bool isMcuTab =
+                (session.SubsystemName ?? "").IndexOf("mcu", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (session.Manager?.GetAllComponents()?.Any(c =>
+                    c?.Descriptor != null &&
+                    (string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal) ||
+                     string.Equals(c.Descriptor.Category, ComponentPalette.McuCategoryName, StringComparison.OrdinalIgnoreCase))) == true);
+
+            if (isMcuTab && _paletteTabStrip.SelectedIndex != 1)
+                _paletteTabStrip.SelectedIndex = 1;
+        }
+
+        public void CreateNewMcuSubsystemTab(string initialName = null, ComponentDescriptor importedControllerDescriptor = null)
+        {
+            if (_canvasTabControl == null || componentPalette1 == null) return;
+
+            string baseName = string.IsNullOrWhiteSpace(initialName) ? "McuSubsystem" : initialName.Trim();
+            string subName = baseName;
+            int suffix = 2;
+            while (_tabs.Any(t => !t.IsRoot && string.Equals(t.SubsystemName, subName, StringComparison.OrdinalIgnoreCase)))
+            {
+                subName = $"{baseName}_{suffix++}";
+            }
+
+            var subCanvas = new DesignCanvas
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+            };
+            var subManager = new CanvasManager(subCanvas, componentPalette1);
+
+            var page = new TabPage($"[Sub] {subName}  ×")
+            {
+                Name = $"tabPageSub_{subName}",
+                UseVisualStyleBackColor = true,
+            };
+
+            var banner = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 36,
+                BackColor = Color.FromArgb(232, 244, 236),
+                Padding = new Padding(8, 5, 8, 5),
+            };
+            var lblHint = new Label
+            {
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Yu Gothic UI", 9F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(24, 92, 48),
+                Text = T("McuSubsystem.BannerHint", "MCU Subsystem: 1) Import StaTable -> 2) Wire Peripherals/IRQ -> 3) Register Subsystem."),
+            };
+            var btnImportStaTable = new Button
+            {
+                Name = "btnBannerImportStaTable",
+                Text = I18n.T("MainForm.BtnStaTableImport"),
+                Dock = DockStyle.Right,
+                Width = 145,
+                Margin = new Padding(0, 0, 6, 0),
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Bold),
+                UseVisualStyleBackColor = true,
+            };
+            btnImportStaTable.Click += staTableImportButton_Click;
+            var btnRegister = new Button
+            {
+                Name = "btnBannerRegisterMcuSubsystem",
+                Text = T("Subsystem.ToolbarButton", "Register Subsystem"),
+                Dock = DockStyle.Right,
+                Width = 150,
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Bold),
+                UseVisualStyleBackColor = true,
+            };
+            btnRegister.Click += registerSubsystemMenuItem_Click;
+            banner.Controls.Add(lblHint);
+            banner.Controls.Add(btnImportStaTable);
+            banner.Controls.Add(btnRegister);
+
+            page.Controls.Add(subCanvas);
+            page.Controls.Add(banner);
+            _canvasTabControl.TabPages.Add(page);
+
+            var session = new CanvasTabSession
+            {
+                TabPage = page,
+                Canvas = subCanvas,
+                Manager = subManager,
+                Workspace = null,
+                ProjectPath = "",
+                CurrentTEnd = 10.0,
+                IsRoot = false,
+                SubsystemName = subName,
+                SubsystemDir = "",
+                ParentSession = _rootTab,
+            };
+            page.Tag = session;
+            _tabs.Add(session);
+            WireTabSessionEvents(session);
+
+            // Place the imported StaTable ControllerBox if provided; otherwise leave clean for Import StaTable
+            if (importedControllerDescriptor != null)
+            {
+                subManager.AddComponent(importedControllerDescriptor, new Point(320, 90));
+            }
+
+            SwitchToTab(session);
         }
 
         private void RefreshTabTitle(CanvasTabSession session)

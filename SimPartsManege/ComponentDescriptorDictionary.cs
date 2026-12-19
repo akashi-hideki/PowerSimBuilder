@@ -240,6 +240,25 @@ namespace PowerSimBuilder
                     }
                 },
                 {
+                    "Step / Pulse", new ComponentDescriptor
+                    {
+                        Name = "Step / Pulse",
+                        Type = "StepPulseSource",
+                        Category = "Signal Source",
+                        Description = "Step or pulse signal source (0 -> 1 at step_time_s) for switches, door sensors, faults, and ExtIRQ triggers.",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "step_time_s", Type = "double", DefaultValue = 1.0 },
+                            new ParameterDescriptor { Name = "duration_s", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "initial_value", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "high_value", Type = "double", DefaultValue = 1.0 },
+                            new ParameterDescriptor { Name = "repeat_period_s", Type = "double", DefaultValue = 0.0 }
+                        },
+                        InputPorts = new string[] { },
+                        OutputPorts = new[] { "value", "active" }
+                    }
+                },
+                {
                     "Sine Wave Sum", new ComponentDescriptor
                     {
                         Name = "Sine Wave Sum",

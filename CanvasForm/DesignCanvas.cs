@@ -74,6 +74,7 @@ namespace PowerSimBuilder
 
         public event EventHandler<PlotSignalToggleEventArgs> PlotSignalToggleRequested;
         public event EventHandler<ComponentControl> McuInterruptSetupRequested;
+        public event EventHandler<ComponentControl> ConnectIrqIsrRequested;
 
         private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
         private List<BoundaryPortBadgeInfo> _boundaryPortBadges = new List<BoundaryPortBadgeInfo>();
@@ -83,6 +84,7 @@ namespace PowerSimBuilder
         private Color _focusedPlotColor = Color.Gold;
         private ToolStripMenuItem _plotSignalMenuItem;
         private ToolStripMenuItem _mcuSetupMenuItem;
+        private ToolStripMenuItem _connectIrqMenuItem;
 
         internal IReadOnlyList<CanvasPlotBadgeInfo> ActivePlotBadges => _activePlotBadges;
         internal string FocusedPlotComponent => _focusedPlotComp;
@@ -3597,6 +3599,24 @@ private void ClearCanvas()
             };
             contextMenu.Items.Add(_mcuSetupMenuItem);
 
+            var connectIrqText = I18n.T("DesignCanvas.MenuConnectIrqIsr");
+            if (connectIrqText == "DesignCanvas.MenuConnectIrqIsr")
+                connectIrqText = "Connect Peripheral IRQ -> ISR...";
+            _connectIrqMenuItem = new ToolStripMenuItem(connectIrqText)
+            {
+                Name = "MenuConnectIrqIsr",
+                Visible = false,
+            };
+            _connectIrqMenuItem.Click += (_, __) =>
+            {
+                if (SelectedComponent?.Descriptor != null &&
+                    string.Equals(SelectedComponent.Descriptor.Type, "ControllerBox", StringComparison.Ordinal))
+                {
+                    ConnectIrqIsrRequested?.Invoke(this, SelectedComponent);
+                }
+            };
+            contextMenu.Items.Add(_connectIrqMenuItem);
+
             this.ContextMenuStrip = contextMenu;
 
         }
@@ -3775,6 +3795,14 @@ private void ClearCanvas()
                 if (_mcuSetupMenuItem != null)
                 {
                     _mcuSetupMenuItem.Visible =
+                        (SelectedComponent != null &&
+                         SelectedComponent.Descriptor != null &&
+                         SelectedComponent.Descriptor.Type == "ControllerBox");
+                }
+
+                if (_connectIrqMenuItem != null)
+                {
+                    _connectIrqMenuItem.Visible =
                         (SelectedComponent != null &&
                          SelectedComponent.Descriptor != null &&
                          SelectedComponent.Descriptor.Type == "ControllerBox");
