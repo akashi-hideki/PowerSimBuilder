@@ -342,6 +342,42 @@ namespace PowerSimBuilder
             SwitchToTab(session);
         }
 
+        private static void CenterControllerBoxIfPresent(CanvasTabSession session)
+        {
+            if (session?.Manager == null || session.Canvas == null) return;
+            var comps = session.Manager.GetAllComponents();
+            var cb = comps.FirstOrDefault(c => c?.Descriptor != null &&
+                string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
+            if (cb == null) return;
+
+            int cw = session.Canvas.ClientSize.Width > 300 ? session.Canvas.ClientSize.Width : 900;
+            int ch = session.Canvas.ClientSize.Height > 220 ? session.Canvas.ClientSize.Height : 480;
+            int centerX = Math.Max(260, (cw - cb.Width) / 2);
+            int centerY = Math.Max(80, (ch - cb.Height) / 2);
+            cb.Location = new Point(centerX, centerY);
+
+            int leftY = 60;
+            int rightY = 60;
+            var conns = session.Manager.Connections;
+            foreach (var c in comps)
+            {
+                if (c == null || ReferenceEquals(c, cb)) continue;
+                bool feedsCb = conns.Any(cn => ReferenceEquals(cn.StartComponent, c) && ReferenceEquals(cn.EndComponent, cb));
+                bool fromCb = conns.Any(cn => ReferenceEquals(cn.StartComponent, cb) && ReferenceEquals(cn.EndComponent, c));
+                if (fromCb && !feedsCb)
+                {
+                    c.Location = new Point(centerX + cb.Width + 100, rightY);
+                    rightY += c.Height + 45;
+                }
+                else
+                {
+                    c.Location = new Point(Math.Max(40, centerX - c.Width - 100), leftY);
+                    leftY += c.Height + 45;
+                }
+            }
+            session.Canvas.Invalidate();
+        }
+
         internal void OpenAllSubsystemTabsForRoot(CanvasTabSession rootSession)
         {
             if (rootSession?.Manager == null || !rootSession.IsRoot) return;
@@ -927,6 +963,7 @@ namespace PowerSimBuilder
             RepairGeneratedPaths(session.Manager, session.Workspace);
             session.Workspace.LocalizeProjectDependencies(session.Manager);
             session.Canvas.ArrangeComponents();
+            CenterControllerBoxIfPresent(session);
             session.Manager.IsModified = false;
 
             if (ReferenceEquals(_activeTab, session))
