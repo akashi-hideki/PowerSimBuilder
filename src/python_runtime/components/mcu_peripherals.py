@@ -1,11 +1,13 @@
 """MCU / Interrupt peripheral helper components for PowerSimBuilder.
 
-Provides composable GUI blocks mirroring microcontroller timer & interrupt peripherals:
-  - McuAdc         : Fixed-period A/D converter with quantization and EOC IRQ pulse
-  - MtuTimeBase    : Timer counter base (prescaler, up/up_down, clear, overflow/valley IRQ)
-  - MtuCompareMatch: Compare match / PWM / one-shot / toggle with wrap-safe crossing
-  - MtuInputCapture: Input capture (edge latch, period/frequency measurement, IC IRQ)
-  - McuExtIrq      : External IRQ / EXTI pin detector (threshold + hysteresis + blanking)
+Provides composable GUI blocks mirroring microcontroller timer & interrupt peripherals
+for embedded firmware evaluation:
+  - McuAdc         : A/D converter with quantization, delay, busy/EOC/overrun/saturation flags
+  - MtuTimeBase    : Timer counter base (prescaler, up/up_down, clear, RCR, UEV/TRGO)
+  - MtuCompareMatch: Compare/PWM with preload (OCxPE), symmetric dead-time & BKIN
+  - MtuInputCapture: Input capture (multi-overflow wrap, overcapture & stall timeout)
+  - McuExtIrq      : External IRQ / EXTI (hysteresis, blanking, debounce & irq_enable latch)
+  - McuSysTick     : ARM Cortex-M 24-bit SysTick periodic down-counter & tick interrupt
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ def _is_high(val: Any, threshold: float = 0.5) -> bool:
 
 
 class McuAdc(Component):
-    """Fixed-period A/D converter with bit quantization and EOC interrupt pulse."""
+    """A/D converter with quantization, delay, busy, EOC flag, overrun & saturation checks."""
 
     def __init__(self, comp_id: str, comp_type: str = "McuAdc") -> None:
         super().__init__(comp_id, comp_type)
@@ -36,43 +38,85 @@ class McuAdc(Component):
             "v_max": 5.0,
             "conversion_delay_ms": 0.0,
             "trigger_mode": "periodic",  # periodic | ext_trigger | both
+            "ignore_trig_while_busy": True,
+            "adc_offset_lsb": 0,
         }
-        self.inputs = {"vin": 0.0, "enable": 1, "trig_in": 0}
-        self.outputs = {"adc_raw": 0, "adc_volt": 0.0, "eoc_irq": False}
+        self.inputs = {"vin": 0.0, "enable": 1, "trig_in": 0, "eoc_clear": 0}
+        self.outputs = {
+            "adc_raw": 0,
+            "adc_volt": 0.0,
+            "eoc_irq": False,
+            "eoc_flag": False,
+            "overrun_flag": False,
+            "busy": False,
+            "saturated": False,
+        }
         self._next_sample_t: float = 0.0
         self._pending_eoc_t: float | None = None
         self._latched_raw: int = 0
         self._latched_volt: float = 0.0
+        self._latched_sat: bool = False
         self._initialized: bool = False
         self._prev_trig: bool = False
+        self._eoc_flag: bool = False
+        self._overrun_flag: bool = False
 
     def reset(self) -> None:
-        self.inputs = {"vin": 0.0, "enable": 1, "trig_in": 0}
-        self.outputs = {"adc_raw": 0, "adc_volt": 0.0, "eoc_irq": False}
+        self.inputs = {"vin": 0.0, "enable": 1, "trig_in": 0, "eoc_clear": 0}
+        self.outputs = {
+            "adc_raw": 0,
+            "adc_volt": 0.0,
+            "eoc_irq": False,
+            "eoc_flag": False,
+            "overrun_flag": False,
+            "busy": False,
+            "saturated": False,
+        }
         self._next_sample_t = 0.0
         self._pending_eoc_t = None
         self._latched_raw = 0
         self._latched_volt = 0.0
+        self._latched_sat = False
         self._initialized = False
         self._prev_trig = False
+        self._eoc_flag = False
+        self._overrun_flag = False
 
-    def _quantize(self, vin: float) -> tuple[int, float]:
+    def _quantize(self, vin: float) -> tuple[int, float, bool]:
         bits = max(1, min(24, int(self.parameters.get("bits", 12))))
         v_min = float(self.parameters.get("v_min", 0.0))
         v_max = float(self.parameters.get("v_max", 5.0))
+        offset_lsb = int(self.parameters.get("adc_offset_lsb", 0) or 0)
         levels = (1 << bits) - 1
         if v_max <= v_min:
-            return 0, v_min
+            return 0, v_min, False
+        saturated = (vin < v_min) or (vin > v_max)
         clamped = max(v_min, min(v_max, vin))
         norm = (clamped - v_min) / (v_max - v_min)
-        raw = int(round(norm * levels))
+        raw = int(round(norm * levels)) + offset_lsb
         raw = max(0, min(levels, raw))
         q_volt = v_min + (raw / levels) * (v_max - v_min)
-        return raw, q_volt
+        return raw, q_volt, saturated
+
+    def _commit_conversion(self, raw: int, volt: float, saturated: bool) -> None:
+        if self._eoc_flag:
+            self._overrun_flag = True
+        self._eoc_flag = True
+        self.outputs["adc_raw"] = raw
+        self.outputs["adc_volt"] = volt
+        self.outputs["saturated"] = saturated
+        self.outputs["eoc_irq"] = True
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
         self.outputs["eoc_irq"] = False
+        if _is_high(self.inputs.get("eoc_clear", 0), 0.5):
+            self._eoc_flag = False
+            self._overrun_flag = False
+
         if not _is_high(self.inputs.get("enable", 1), 0.5):
+            self.outputs["eoc_flag"] = self._eoc_flag
+            self.outputs["overrun_flag"] = self._overrun_flag
+            self.outputs["busy"] = False
             return
 
         period_s = max(0.0, float(self.parameters.get("sample_period_ms", 1.0)) / 1000.0)
@@ -80,6 +124,7 @@ class McuAdc(Component):
         trig_mode = (
             str(self.parameters.get("trigger_mode", "periodic") or "periodic").strip().lower()
         )
+        ignore_busy = bool(self.parameters.get("ignore_trig_while_busy", True))
         vin = float(self.inputs.get("vin", 0.0))
 
         trig_high = _is_high(self.inputs.get("trig_in", 0), 0.5)
@@ -91,35 +136,43 @@ class McuAdc(Component):
             self._initialized = True
 
         eps = max(1e-12, dt * 1e-6)
+        if self._pending_eoc_t is not None and t + eps >= self._pending_eoc_t:
+            self._commit_conversion(self._latched_raw, self._latched_volt, self._latched_sat)
+            self._pending_eoc_t = None
+
         periodic_due = (trig_mode in ("periodic", "both")) and (
             period_s <= 0.0 or t + eps >= self._next_sample_t
         )
         ext_due = (trig_mode in ("ext_trigger", "both")) and trig_rising
 
         if periodic_due or ext_due:
-            raw, volt = self._quantize(vin)
-            self._latched_raw = raw
-            self._latched_volt = volt
-            if delay_s <= 0.0:
-                self.outputs["adc_raw"] = raw
-                self.outputs["adc_volt"] = volt
-                self.outputs["eoc_irq"] = True
-            else:
-                self._pending_eoc_t = t + delay_s
-
             if periodic_due and period_s > 0.0:
                 while self._next_sample_t <= t + eps:
                     self._next_sample_t += period_s
 
-        if self._pending_eoc_t is not None and t + eps >= self._pending_eoc_t:
-            self.outputs["adc_raw"] = self._latched_raw
-            self.outputs["adc_volt"] = self._latched_volt
-            self.outputs["eoc_irq"] = True
-            self._pending_eoc_t = None
+            is_converting = self._pending_eoc_t is not None
+            if is_converting and ignore_busy:
+                if ext_due:
+                    self._overrun_flag = True
+            else:
+                if is_converting:
+                    self._overrun_flag = True
+                raw, volt, sat = self._quantize(vin)
+                self._latched_raw = raw
+                self._latched_volt = volt
+                self._latched_sat = sat
+                if delay_s <= 0.0:
+                    self._commit_conversion(raw, volt, sat)
+                else:
+                    self._pending_eoc_t = t + delay_s
+
+        self.outputs["busy"] = self._pending_eoc_t is not None
+        self.outputs["eoc_flag"] = self._eoc_flag
+        self.outputs["overrun_flag"] = self._overrun_flag
 
 
 class MtuTimeBase(Component):
-    """Composable MTU TCNT counter base with prescaler, clear, and overflow/valley IRQs."""
+    """Composable MTU TCNT counter base with prescaler, clear, RCR, overflow/valley/UEV/TRGO."""
 
     def __init__(self, comp_id: str, comp_type: str = "MtuTimeBase") -> None:
         super().__init__(comp_id, comp_type)
@@ -268,12 +321,11 @@ def _interval_crossed(prev_v: float, cur_v: float, top: float, target: float) ->
         return False
     if cur_v >= prev_v:
         return prev_v < target <= cur_v
-    # Counter wrapped around top -> 0
     return (target > prev_v and target <= top) or (0.0 <= target <= cur_v)
 
 
 class MtuCompareMatch(Component):
-    """Composable timer compare match / PWM / toggle / one-shot unit."""
+    """Composable timer compare/PWM unit with preload (OCxPE), symmetric dead-time & BKIN."""
 
     def __init__(self, comp_id: str, comp_type: str = "MtuCompareMatch") -> None:
         super().__init__(comp_id, comp_type)
@@ -284,18 +336,30 @@ class MtuCompareMatch(Component):
             "initial_level": 0,
             "dead_time_ticks": 0,
             "tick_hz": 1_000_000.0,
+            "preload_enable": False,  # OCxPE shadow register (latch new tgr on Update Event)
             "break_enable": False,
             "break_polarity": "high",
             "break_idle_state": 0,
             "break_comp_idle_state": 0,
         }
-        self.inputs = {"tcnt": 0, "tgr_in": None, "enable": 1, "bkin": 0, "break_clear": 0}
+        self.inputs = {
+            "tcnt": 0,
+            "tgr_in": None,
+            "enable": 1,
+            "bkin": 0,
+            "break_clear": 0,
+            "update_in": None,
+            "match_clear": 0,
+        }
         self.outputs = {
             "pin_out": 0,
             "pin_comp_out": 1,
             "pwm_avg": 0.0,
             "match_irq": False,
+            "match_flag": False,
             "match_count": 0,
+            "active_tgr": 500,
+            "shadow_tgr": 500,
             "break_latched": False,
             "break_irq": False,
             "trgo": False,
@@ -304,16 +368,32 @@ class MtuCompareMatch(Component):
         self._has_prev: bool = False
         self._pin_state: int = 0
         self._break_latched: bool = False
+        self._active_tgr: float | None = None
+        self._prev_update_in: bool = False
+        self._match_flag: bool = False
 
     def reset(self) -> None:
         init_lvl = 1 if _is_high(self.parameters.get("initial_level", 0), 0.5) else 0
-        self.inputs = {"tcnt": 0, "tgr_in": None, "enable": 1, "bkin": 0, "break_clear": 0}
+        top = max(1.0, float(self.parameters.get("top_ticks", 1000)))
+        init_tgr = max(0.0, min(top, float(self.parameters.get("tgr_ticks", 500))))
+        self.inputs = {
+            "tcnt": 0,
+            "tgr_in": None,
+            "enable": 1,
+            "bkin": 0,
+            "break_clear": 0,
+            "update_in": None,
+            "match_clear": 0,
+        }
         self.outputs = {
             "pin_out": init_lvl,
             "pin_comp_out": 0 if init_lvl else 1,
             "pwm_avg": float(init_lvl),
             "match_irq": False,
+            "match_flag": False,
             "match_count": 0,
+            "active_tgr": init_tgr,
+            "shadow_tgr": init_tgr,
             "break_latched": False,
             "break_irq": False,
             "trgo": False,
@@ -322,11 +402,36 @@ class MtuCompareMatch(Component):
         self._has_prev = False
         self._pin_state = init_lvl
         self._break_latched = False
+        self._active_tgr = None
+        self._prev_update_in = False
+        self._match_flag = False
+
+    def _compute_pwm_pair(
+        self, cur_tcnt: float, top: float, tgr: float, dead: float, active_high: bool
+    ) -> tuple[int, int, float]:
+        duty = max(0.0, min(1.0, tgr / top))
+        if tgr <= 0.0:
+            main_hi, comp_hi = 0, 1
+        elif tgr >= top:
+            main_hi, comp_hi = 1, 0
+        elif dead <= 0.0:
+            main_hi = 1 if cur_tcnt < tgr else 0
+            comp_hi = 0 if main_hi else 1
+        else:
+            # Symmetric dead-band at both rising (0..dead) and falling (tgr..tgr+dead) edges
+            main_hi = 1 if (dead <= cur_tcnt < tgr) else 0
+            comp_hi = 1 if cur_tcnt >= min(top, tgr + dead) else 0
+
+        if active_high:
+            return main_hi, comp_hi, duty
+        return comp_hi, main_hi, 1.0 - duty
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
         self.outputs["match_irq"] = False
         self.outputs["break_irq"] = False
         self.outputs["trgo"] = False
+        if _is_high(self.inputs.get("match_clear", 0), 0.5):
+            self._match_flag = False
 
         break_en = bool(self.parameters.get("break_enable", False))
         if _is_high(self.inputs.get("break_clear", 0), 0.5):
@@ -348,16 +453,19 @@ class MtuCompareMatch(Component):
             self.outputs["pin_out"] = idle_main
             self.outputs["pin_comp_out"] = idle_comp
             self.outputs["pwm_avg"] = float(idle_main)
+            self.outputs["match_flag"] = self._match_flag
             return
 
         if not _is_high(self.inputs.get("enable", 1), 0.5):
             self.outputs["pin_out"] = 0
             self.outputs["pin_comp_out"] = 0
             self.outputs["pwm_avg"] = 0.0
+            self.outputs["match_flag"] = self._match_flag
             return
 
         top = max(1.0, float(self.parameters.get("top_ticks", 1000)))
         dead = max(0.0, float(self.parameters.get("dead_time_ticks", 0)))
+        preload = bool(self.parameters.get("preload_enable", False))
         action = (
             str(self.parameters.get("output_action", "pwm_active_high") or "pwm_active_high")
             .strip()
@@ -365,46 +473,69 @@ class MtuCompareMatch(Component):
         )
 
         tgr_override = self.inputs.get("tgr_in", None)
-        if tgr_override is not None:
-            tgr = max(0.0, min(top, float(tgr_override)))
-        else:
-            tgr = max(0.0, min(top, float(self.parameters.get("tgr_ticks", 500))))
+        raw_tgr = (
+            float(tgr_override)
+            if tgr_override is not None
+            else float(self.parameters.get("tgr_ticks", 500))
+        )
+        shadow_tgr = max(0.0, min(top, raw_tgr))
+        self.outputs["shadow_tgr"] = shadow_tgr
 
         cur_tcnt = float(self.inputs.get("tcnt", 0.0))
         if not self._has_prev:
             self._prev_tcnt = cur_tcnt
             self._has_prev = True
             self._pin_state = 1 if _is_high(self.parameters.get("initial_level", 0), 0.5) else 0
+            self._active_tgr = shadow_tgr
 
-        # Detect wrap-safe crossing even when dt advances an exact full period
+        upd_raw = self.inputs.get("update_in", None)
+        upd_rising = False
+        if upd_raw is not None:
+            upd_high = _is_high(upd_raw, 0.5)
+            upd_rising = upd_high and not self._prev_update_in
+            self._prev_update_in = upd_high
+
+        wrapped = cur_tcnt < self._prev_tcnt
+        uev_hit = upd_rising if upd_raw is not None else wrapped
+        if not preload or self._active_tgr is None:
+            tgr = shadow_tgr
+            self._active_tgr = tgr
+        else:
+            if uev_hit:
+                self._active_tgr = shadow_tgr
+            tgr = self._active_tgr
+        self.outputs["active_tgr"] = tgr
+
         tick_hz = max(0.0, float(self.parameters.get("tick_hz", 937_500.0)))
         step_ticks = dt * tick_hz if tick_hz > 0.0 else 0.0
         if step_ticks >= top and dt > 0.0 and self._has_prev:
             matched = tgr > 0.0 or cur_tcnt >= 0.0
+        elif tgr <= 0.0 or tgr >= top:
+            # 0% or 100% boundary duty in continuous PWM avoids spurious mid-cycle compare pulses
+            matched = False if action.startswith("pwm_") else wrapped
         else:
             matched = _interval_crossed(self._prev_tcnt, cur_tcnt, top, tgr)
 
-        wrapped = cur_tcnt < self._prev_tcnt
         self._prev_tcnt = cur_tcnt
 
         if matched:
             self.outputs["match_irq"] = True
+            self._match_flag = True
             self.outputs["trgo"] = True
             self.outputs["match_count"] = int(self.outputs.get("match_count", 0)) + 1
 
-        duty = max(0.0, min(1.0, tgr / top))
         if action == "pwm_active_high":
-            self._pin_state = 1 if cur_tcnt < tgr else 0
-            eff_comp = max(0.0, (tgr - dead) / top)
-            self.outputs["pin_comp_out"] = 1 if cur_tcnt >= min(top, tgr + dead) else 0
-            self.outputs["pwm_avg"] = duty
+            p_main, p_comp, p_avg = self._compute_pwm_pair(cur_tcnt, top, tgr, dead, True)
+            self._pin_state = p_main
             if matched and step_ticks >= top:
-                self._pin_state = 1 if duty >= 0.5 else 0
-            _ = eff_comp
+                self._pin_state = 1 if p_avg >= 0.5 else 0
+            self.outputs["pin_comp_out"] = p_comp
+            self.outputs["pwm_avg"] = p_avg
         elif action == "pwm_active_low":
-            self._pin_state = 0 if cur_tcnt < tgr else 1
-            self.outputs["pin_comp_out"] = 0 if cur_tcnt >= min(top, tgr + dead) else 1
-            self.outputs["pwm_avg"] = 1.0 - duty
+            p_main, p_comp, p_avg = self._compute_pwm_pair(cur_tcnt, top, tgr, dead, False)
+            self._pin_state = p_main
+            self.outputs["pin_comp_out"] = p_comp
+            self.outputs["pwm_avg"] = p_avg
         elif action == "toggle":
             if matched:
                 self._pin_state = 0 if self._pin_state else 1
@@ -427,15 +558,17 @@ class MtuCompareMatch(Component):
             self.outputs["pin_comp_out"] = 0 if self._pin_state else 1
             self.outputs["pwm_avg"] = float(self._pin_state)
         else:
-            self._pin_state = 1 if cur_tcnt < tgr else 0
-            self.outputs["pin_comp_out"] = 0 if self._pin_state else 1
-            self.outputs["pwm_avg"] = duty
+            p_main, p_comp, p_avg = self._compute_pwm_pair(cur_tcnt, top, tgr, dead, True)
+            self._pin_state = p_main
+            self.outputs["pin_comp_out"] = p_comp
+            self.outputs["pwm_avg"] = p_avg
 
         self.outputs["pin_out"] = self._pin_state
+        self.outputs["match_flag"] = self._match_flag
 
 
 class MtuInputCapture(Component):
-    """Composable timer input capture unit: latches counter on edge & computes period/frequency."""
+    """Input capture with noise filter, multi-overflow wrap, overcapture & stall timeout."""
 
     def __init__(self, comp_id: str, comp_type: str = "MtuInputCapture") -> None:
         super().__init__(comp_id, comp_type)
@@ -445,45 +578,80 @@ class MtuInputCapture(Component):
             "tick_hz": 937_500.0,
             "top_ticks": 65536,
             "noise_filter_steps": 0,
+            "timeout_ms": 0.0,
         }
-        self.inputs = {"tcnt": 0, "pin_in": 0.0}
+        self.inputs = {"tcnt": 0, "pin_in": 0.0, "enable": 1, "overflow_in": 0, "ic_clear": 0}
         self.outputs = {
             "captured_tcnt": 0,
             "delta_ticks": 0,
             "period_ms": 0.0,
             "freq_hz": 0.0,
             "ic_irq": False,
+            "ic_flag": False,
+            "overcapture_flag": False,
+            "overflow_count": 0,
+            "timeout_flag": False,
         }
         self._prev_level: bool | None = None
         self._prev_capture_tcnt: int | None = None
         self._prev_capture_t: float | None = None
         self._stable_count: int = 0
         self._candidate_level: bool | None = None
+        self._prev_ovf_in: bool = False
+        self._ovf_since_capture: int = 0
+        self._ic_flag: bool = False
+        self._overcapture_flag: bool = False
 
     def reset(self) -> None:
-        self.inputs = {"tcnt": 0, "pin_in": 0.0}
+        self.inputs = {"tcnt": 0, "pin_in": 0.0, "enable": 1, "overflow_in": 0, "ic_clear": 0}
         self.outputs = {
             "captured_tcnt": 0,
             "delta_ticks": 0,
             "period_ms": 0.0,
             "freq_hz": 0.0,
             "ic_irq": False,
+            "ic_flag": False,
+            "overcapture_flag": False,
+            "overflow_count": 0,
+            "timeout_flag": False,
         }
         self._prev_level = None
         self._prev_capture_tcnt = None
         self._prev_capture_t = None
         self._stable_count = 0
         self._candidate_level = None
+        self._prev_ovf_in = False
+        self._ovf_since_capture = 0
+        self._ic_flag = False
+        self._overcapture_flag = False
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
         self.outputs["ic_irq"] = False
+        if _is_high(self.inputs.get("ic_clear", 0), 0.5):
+            self._ic_flag = False
+            self._overcapture_flag = False
+
+        ovf_high = _is_high(self.inputs.get("overflow_in", 0), 0.5)
+        if ovf_high and not self._prev_ovf_in:
+            self._ovf_since_capture += 1
+        self._prev_ovf_in = ovf_high
+
+        if not _is_high(self.inputs.get("enable", 1), 0.5):
+            self.outputs["ic_flag"] = self._ic_flag
+            self.outputs["overcapture_flag"] = self._overcapture_flag
+            self.outputs["overflow_count"] = self._ovf_since_capture
+            return
+
         thr = float(self.parameters.get("threshold", 0.5))
         raw_level = _is_high(self.inputs.get("pin_in", 0.0), thr)
         req_steps = max(0, int(self.parameters.get("noise_filter_steps", 0)))
+        timeout_s = max(0.0, float(self.parameters.get("timeout_ms", 0.0)) / 1000.0)
 
         if self._prev_level is None:
             self._prev_level = raw_level
             self._candidate_level = raw_level
+            self.outputs["ic_flag"] = self._ic_flag
+            self.outputs["overcapture_flag"] = self._overcapture_flag
             return
 
         stable_level = self._prev_level
@@ -514,19 +682,48 @@ class MtuInputCapture(Component):
             or (edge_mode == "both" and (rising or falling))
         )
         if not triggered:
+            if (
+                timeout_s > 0.0
+                and self._prev_capture_t is not None
+                and (t - self._prev_capture_t + 1e-12 >= timeout_s)
+            ):
+                self.outputs["timeout_flag"] = True
+                self.outputs["freq_hz"] = 0.0
+            self.outputs["ic_flag"] = self._ic_flag
+            self.outputs["overcapture_flag"] = self._overcapture_flag
+            self.outputs["overflow_count"] = self._ovf_since_capture
             return
 
         tcnt_now = int(round(float(self.inputs.get("tcnt", 0))))
         top_ticks = max(1, int(self.parameters.get("top_ticks", 65536)))
         tick_hz = max(1.0, float(self.parameters.get("tick_hz", 937_500.0)))
 
+        if self._ic_flag:
+            self._overcapture_flag = True
+        self._ic_flag = True
+        self.outputs["timeout_flag"] = False
         self.outputs["captured_tcnt"] = tcnt_now
         self.outputs["ic_irq"] = True
 
         if self._prev_capture_tcnt is not None:
-            delta_tcnt = (tcnt_now - self._prev_capture_tcnt) % top_ticks
-            if delta_tcnt == 0 and self._prev_capture_t is not None and t > self._prev_capture_t:
-                delta_tcnt = int(round((t - self._prev_capture_t) * tick_hz))
+            raw_mod = (tcnt_now - self._prev_capture_tcnt) % top_ticks
+            if self._ovf_since_capture > 0:
+                extra_wraps = (
+                    self._ovf_since_capture
+                    if tcnt_now >= self._prev_capture_tcnt
+                    else max(0, self._ovf_since_capture - 1)
+                )
+                delta_tcnt = extra_wraps * top_ticks + raw_mod
+            else:
+                delta_tcnt = raw_mod
+                if self._prev_capture_t is not None and t > self._prev_capture_t:
+                    approx_ticks = (t - self._prev_capture_t) * tick_hz
+                    if approx_ticks - raw_mod > 0.5 * top_ticks:
+                        wraps = int(round((approx_ticks - raw_mod) / top_ticks))
+                        delta_tcnt = raw_mod + wraps * top_ticks
+                    elif raw_mod == 0:
+                        delta_tcnt = int(round(approx_ticks))
+
             self.outputs["delta_ticks"] = delta_tcnt
             if self._prev_capture_t is not None and t > self._prev_capture_t:
                 period_s = t - self._prev_capture_t
@@ -537,12 +734,16 @@ class MtuInputCapture(Component):
                 self.outputs["period_ms"] = period_s * 1000.0
                 self.outputs["freq_hz"] = 1.0 / period_s
 
+        self.outputs["overflow_count"] = self._ovf_since_capture
+        self.outputs["ic_flag"] = self._ic_flag
+        self.outputs["overcapture_flag"] = self._overcapture_flag
         self._prev_capture_tcnt = tcnt_now
         self._prev_capture_t = t
+        self._ovf_since_capture = 0
 
 
 class McuExtIrq(Component):
-    """External IRQ pin / zero-cross detector with hysteresis and blanking."""
+    """External IRQ pin with hysteresis, blanking, debounce & irq_enable pending latch."""
 
     def __init__(self, comp_id: str, comp_type: str = "McuExtIrq") -> None:
         super().__init__(comp_id, comp_type)
@@ -551,41 +752,89 @@ class McuExtIrq(Component):
             "threshold": 0.5,
             "hysteresis": 0.05,
             "blanking_ms": 0.0,
+            "debounce_ms": 0.0,
+            "mask_blocks_flag": False,
         }
-        self.inputs = {"pin": 0.0, "irq_clear": 0}
-        self.outputs = {"irq_pulse": False, "irq_flag": False, "level": 0}
+        self.inputs = {"pin": 0.0, "irq_clear": 0, "irq_enable": 1}
+        self.outputs = {
+            "irq_pulse": False,
+            "irq_flag": False,
+            "pending_flag": False,
+            "level": 0,
+            "irq_count": 0,
+        }
         self._level: int | None = None
+        self._cand_level: int | None = None
+        self._cand_since_t: float = 0.0
         self._last_irq_t: float = -1e9
         self._flag: bool = False
+        self._prev_irq_en: bool = True
+        self._irq_count: int = 0
 
     def reset(self) -> None:
-        self.inputs = {"pin": 0.0, "irq_clear": 0}
-        self.outputs = {"irq_pulse": False, "irq_flag": False, "level": 0}
+        self.inputs = {"pin": 0.0, "irq_clear": 0, "irq_enable": 1}
+        self.outputs = {
+            "irq_pulse": False,
+            "irq_flag": False,
+            "pending_flag": False,
+            "level": 0,
+            "irq_count": 0,
+        }
         self._level = None
+        self._cand_level = None
+        self._cand_since_t = 0.0
         self._last_irq_t = -1e9
         self._flag = False
+        self._prev_irq_en = True
+        self._irq_count = 0
+
+    def _raw_hysteresis_level(self, val: float, cur_lvl: int, thr: float, hyst: float) -> int:
+        if cur_lvl == 0 and val >= thr + hyst * 0.5:
+            return 1
+        if cur_lvl == 1 and val <= thr - hyst * 0.5:
+            return 0
+        return cur_lvl
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
         self.outputs["irq_pulse"] = False
         if _is_high(self.inputs.get("irq_clear", 0), 0.5):
             self._flag = False
 
+        irq_en = _is_high(self.inputs.get("irq_enable", 1), 0.5)
+        unmasked_now = irq_en and not self._prev_irq_en
+        self._prev_irq_en = irq_en
+
         val = float(self.inputs.get("pin", 0.0))
         thr = float(self.parameters.get("threshold", 0.5))
         hyst = max(0.0, float(self.parameters.get("hysteresis", 0.05)))
         blank_s = max(0.0, float(self.parameters.get("blanking_ms", 0.0)) / 1000.0)
+        debounce_s = max(0.0, float(self.parameters.get("debounce_ms", 0.0)) / 1000.0)
+        mask_blocks = bool(self.parameters.get("mask_blocks_flag", False))
 
         if self._level is None:
             self._level = 1 if val >= thr else 0
+            self._cand_level = self._level
+            self._cand_since_t = t
             self.outputs["level"] = self._level
             self.outputs["irq_flag"] = self._flag
+            self.outputs["pending_flag"] = self._flag
             return
 
+        cand = self._raw_hysteresis_level(val, self._level, thr, hyst)
         new_level = self._level
-        if self._level == 0 and val >= thr + hyst * 0.5:
-            new_level = 1
-        elif self._level == 1 and val <= thr - hyst * 0.5:
-            new_level = 0
+        if debounce_s <= 0.0:
+            new_level = cand
+        else:
+            if cand != self._level:
+                if self._cand_level != cand:
+                    self._cand_level = cand
+                    self._cand_since_t = t
+                if t - self._cand_since_t + 1e-12 >= debounce_s:
+                    new_level = cand
+                    self._cand_level = cand
+            else:
+                self._cand_level = self._level
+                self._cand_since_t = t
 
         rising = self._level == 0 and new_level == 1
         falling = self._level == 1 and new_level == 0
@@ -598,12 +847,26 @@ class McuExtIrq(Component):
             or (edge_mode == "falling" and falling)
             or (edge_mode == "both" and (rising or falling))
         )
+
+        fired_this_step = False
         if edge_hit and (t - self._last_irq_t + 1e-12 >= blank_s):
             self._last_irq_t = t
-            self._flag = True
+            if irq_en or not mask_blocks:
+                self._flag = True
+            if irq_en:
+                fired_this_step = True
+
+        # Re-enabling masked IRQ fires pending latched flag (STM32 EXTI PR / NVIC ISPR)
+        if not fired_this_step and unmasked_now and self._flag:
+            fired_this_step = True
+
+        if fired_this_step:
             self.outputs["irq_pulse"] = True
+            self._irq_count += 1
 
         self.outputs["irq_flag"] = self._flag
+        self.outputs["pending_flag"] = self._flag
+        self.outputs["irq_count"] = self._irq_count
 
 
 class McuSysTick(Component):
@@ -677,7 +940,6 @@ class McuSysTick(Component):
         self._rem_ticks -= delta_ticks
         wrapped = 0
         if self._rem_ticks <= eps:
-            # Passed 0 -> reload_v one or more times
             overshoot = -self._rem_ticks
             wrapped = 1 + int(overshoot // reload_v)
             self._rem_ticks = float(reload_v) - (overshoot % reload_v)

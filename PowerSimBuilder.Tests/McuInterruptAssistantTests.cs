@@ -443,5 +443,61 @@ namespace PowerSimBuilder.Tests
                 try { if (File.Exists(pyOut)) File.Delete(pyOut); } catch { }
             }
         }
+
+        [Fact]
+        public void SoftwareEvalPeripherals_DescriptorsAndWizardWiring_ExposeNewPortsAndParams()
+        {
+            var adc = ComponentDescriptorDictionary.Descriptors["MCU ADC"];
+            Assert.Contains("eoc_clear", adc.InputPorts);
+            Assert.Contains("overrun_flag", adc.OutputPorts);
+            Assert.Contains("busy", adc.OutputPorts);
+
+            var cm = ComponentDescriptorDictionary.Descriptors["MTU CompareMatch"];
+            Assert.Contains("update_in", cm.InputPorts);
+            Assert.Contains("active_tgr", cm.OutputPorts);
+            Assert.Contains(cm.Parameters, p => p.Name == "preload_enable");
+
+            var ic = ComponentDescriptorDictionary.Descriptors["MTU InputCapture"];
+            Assert.Contains("overflow_in", ic.InputPorts);
+            Assert.Contains("overcapture_flag", ic.OutputPorts);
+            Assert.Contains("timeout_flag", ic.OutputPorts);
+            Assert.Contains(ic.Parameters, p => p.Name == "timeout_ms");
+
+            var ext = ComponentDescriptorDictionary.Descriptors["MCU ExtIRQ"];
+            Assert.Contains("irq_enable", ext.InputPorts);
+            Assert.Contains("pending_flag", ext.OutputPorts);
+            Assert.Contains(ext.Parameters, p => p.Name == "debounce_ms");
+
+            StaTestRunner.Run(() =>
+            {
+                using var dc = new DesignCanvas();
+                using var dp = new ComponentPalette();
+                var mgr = new CanvasManager(dc, dp);
+
+                var pwmSpec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "mtu_compare_match",
+                    PreloadEnable = true,
+                    DeadTimeTicks = 20,
+                    BindToControllerBox = false,
+                };
+                var pwmRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, pwmSpec);
+                Assert.Contains(mgr.Connections, c => c.StartPort == "uev_irq" && c.EndPort == "update_in");
+                var placedCm = Assert.Single(pwmRes.PlacedComponents, c => c.Descriptor.Type == "MtuCompareMatch");
+                Assert.Equal(true, placedCm.Parameters["preload_enable"]);
+                Assert.Equal(20, Convert.ToInt32(placedCm.Parameters["dead_time_ticks"]));
+
+                var icSpec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "mtu_input_capture",
+                    CaptureTimeoutMs = 15.0,
+                    BindToControllerBox = false,
+                };
+                var icRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, icSpec);
+                Assert.Contains(mgr.Connections, c => c.StartPort == "overflow_irq" && c.EndPort == "overflow_in");
+                var placedIc = Assert.Single(icRes.PlacedComponents, c => c.Descriptor.Type == "MtuInputCapture");
+                Assert.Equal(15.0, Convert.ToDouble(placedIc.Parameters["timeout_ms"]));
+            });
+        }
     }
 }

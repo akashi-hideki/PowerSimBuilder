@@ -15,6 +15,8 @@ for _p in (SRC_DIR, TOOLS_DIR):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import ai_prompt_assistant  # noqa: E402
+
 from python_runtime.components import (  # noqa: E402
     ControllerBox,
     McuAdc,
@@ -24,7 +26,6 @@ from python_runtime.components import (  # noqa: E402
     MtuInputCapture,
     MtuTimeBase,
 )
-import ai_prompt_assistant  # noqa: E402
 
 
 class _FakeSimData:
@@ -58,22 +59,26 @@ def test_mcu_adc_fixed_period_quantization_and_delay():
 
 def test_mtu_timebase_and_compare_match_up_and_wrap():
     tb = MtuTimeBase("tb0")
-    tb.parameters.update({
-        "pclk_hz": 1_000_000.0,
-        "prescaler": 1,
-        "count_mode": "up",
-        "top_ticks": 100,
-        "auto_clear": True,
-    })
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "count_mode": "up",
+            "top_ticks": 100,
+            "auto_clear": True,
+        }
+    )
     tb.reset()
 
     cm = MtuCompareMatch("cm0")
-    cm.parameters.update({
-        "tgr_ticks": 30,
-        "top_ticks": 100,
-        "output_action": "pwm_active_high",
-        "tick_hz": 1_000_000.0,
-    })
+    cm.parameters.update(
+        {
+            "tgr_ticks": 30,
+            "top_ticks": 100,
+            "output_action": "pwm_active_high",
+            "tick_hz": 1_000_000.0,
+        }
+    )
     cm.reset()
 
     sim = _FakeSimData()
@@ -103,21 +108,25 @@ def test_mtu_timebase_and_compare_match_up_and_wrap():
 
 def test_mtu_timebase_up_down_valley_and_toggle():
     tb = MtuTimeBase("tb_ud")
-    tb.parameters.update({
-        "pclk_hz": 1_000_000.0,
-        "prescaler": 1,
-        "count_mode": "up_down",
-        "top_ticks": 40,
-    })
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "count_mode": "up_down",
+            "top_ticks": 40,
+        }
+    )
     tb.reset()
 
     cm = MtuCompareMatch("cm_tog")
-    cm.parameters.update({
-        "tgr_ticks": 20,
-        "top_ticks": 40,
-        "output_action": "toggle",
-        "tick_hz": 1_000_000.0,
-    })
+    cm.parameters.update(
+        {
+            "tgr_ticks": 20,
+            "top_ticks": 40,
+            "output_action": "toggle",
+            "tick_hz": 1_000_000.0,
+        }
+    )
     cm.reset()
 
     sim = _FakeSimData()
@@ -140,20 +149,24 @@ def test_mtu_timebase_up_down_valley_and_toggle():
 
 def test_mtu_input_capture_measures_period_and_frequency():
     tb = MtuTimeBase("tb_ic")
-    tb.parameters.update({
-        "pclk_hz": 1_000_000.0,
-        "prescaler": 1,
-        "top_ticks": 10_000,
-    })
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "top_ticks": 10_000,
+        }
+    )
     tb.reset()
 
     ic = MtuInputCapture("ic0")
-    ic.parameters.update({
-        "edge": "rising",
-        "threshold": 0.5,
-        "tick_hz": 1_000_000.0,
-        "top_ticks": 10_000,
-    })
+    ic.parameters.update(
+        {
+            "edge": "rising",
+            "threshold": 0.5,
+            "tick_hz": 1_000_000.0,
+            "top_ticks": 10_000,
+        }
+    )
     ic.reset()
 
     sim = _FakeSimData()
@@ -178,12 +191,14 @@ def test_mtu_input_capture_measures_period_and_frequency():
 
 def test_mcu_ext_irq_hysteresis_blanking_and_clear():
     ext = McuExtIrq("ext0")
-    ext.parameters.update({
-        "edge": "rising",
-        "threshold": 1.5,
-        "hysteresis": 0.4,
-        "blanking_ms": 2.0,
-    })
+    ext.parameters.update(
+        {
+            "edge": "rising",
+            "threshold": 1.5,
+            "hysteresis": 0.4,
+            "blanking_ms": 2.0,
+        }
+    )
     ext.reset()
 
     sim = _FakeSimData()
@@ -232,7 +247,9 @@ def test_controller_box_irq_bindings_dispatch_to_runtime():
     cb._module = mod
     cb._runtime = rt
     cb._globals = rt.globals
-    cb.parameters["irq_bindings"] = "irq_mtu->MwOven:EV_MTU_MATCH:queue, irq_eoc->MwOven:EV_ADC_EOC:direct"
+    cb.parameters["irq_bindings"] = (
+        "irq_mtu->MwOven:EV_MTU_MATCH:queue, irq_eoc->MwOven:EV_ADC_EOC:direct"
+    )
 
     sim = _FakeSimData()
     # Step 0: IRQ low -> no dispatch
@@ -271,13 +288,15 @@ def test_ai_prompt_assistant_supports_mcu_interrupt_mode():
 
 def test_arm_tim_arbitrary_integer_prescaler_1mhz_tick():
     tb = MtuTimeBase("arm_tim1")
-    tb.parameters.update({
-        "pclk_hz": 72_000_000.0,
-        "prescaler": 72,  # STM32/GD32 PSC = 71 -> divide by 72 -> 1 MHz tick
-        "count_mode": "up",
-        "top_ticks": 1000,  # ARR = 999 -> 1 ms period (1 kHz)
-        "auto_clear": True,
-    })
+    tb.parameters.update(
+        {
+            "pclk_hz": 72_000_000.0,
+            "prescaler": 72,  # STM32/GD32 PSC = 71 -> divide by 72 -> 1 MHz tick
+            "count_mode": "up",
+            "top_ticks": 1000,  # ARR = 999 -> 1 ms period (1 kHz)
+            "auto_clear": True,
+        }
+    )
     tb.reset()
     assert tb.outputs["tick_hz"] == pytest.approx(1_000_000.0, abs=1e-6)
 
@@ -292,25 +311,29 @@ def test_arm_tim_arbitrary_integer_prescaler_1mhz_tick():
 
 def test_mtu_rcr_decimation_and_trgo_triggers_adc():
     tb = MtuTimeBase("arm_tim1")
-    tb.parameters.update({
-        "pclk_hz": 1_000_000.0,
-        "prescaler": 1,
-        "count_mode": "up",
-        "top_ticks": 100,   # 0.1 ms period
-        "auto_clear": True,
-        "rcr": 2,           # UEV/TRGO once every 3 periods (0.3 ms)
-        "trgo_source": "update",
-    })
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "count_mode": "up",
+            "top_ticks": 100,  # 0.1 ms period
+            "auto_clear": True,
+            "rcr": 2,  # UEV/TRGO once every 3 periods (0.3 ms)
+            "trgo_source": "update",
+        }
+    )
     tb.reset()
 
     adc = McuAdc("adc_sync")
-    adc.parameters.update({
-        "sample_period_ms": 10.0,  # ignored in ext_trigger mode
-        "bits": 12,
-        "v_min": 0.0,
-        "v_max": 3.3,
-        "trigger_mode": "ext_trigger",
-    })
+    adc.parameters.update(
+        {
+            "sample_period_ms": 10.0,  # ignored in ext_trigger mode
+            "bits": 12,
+            "v_min": 0.0,
+            "v_max": 3.3,
+            "trigger_mode": "ext_trigger",
+        }
+    )
     adc.reset()
 
     sim = _FakeSimData()
@@ -339,15 +362,17 @@ def test_mtu_rcr_decimation_and_trgo_triggers_adc():
 
 def test_mtu_compare_match_bkin_fault_latches_safe_state():
     cm = MtuCompareMatch("pwm_ch1")
-    cm.parameters.update({
-        "tgr_ticks": 800,
-        "top_ticks": 1000,
-        "output_action": "pwm_active_high",
-        "break_enable": True,
-        "break_polarity": "high",
-        "break_idle_state": 0,
-        "break_comp_idle_state": 1,
-    })
+    cm.parameters.update(
+        {
+            "tgr_ticks": 800,
+            "top_ticks": 1000,
+            "output_action": "pwm_active_high",
+            "break_enable": True,
+            "break_polarity": "high",
+            "break_idle_state": 0,
+            "break_comp_idle_state": 1,
+        }
+    )
     cm.reset()
 
     sim = _FakeSimData()
@@ -381,12 +406,14 @@ def test_mtu_compare_match_bkin_fault_latches_safe_state():
 
 def test_mcu_systick_periodic_downcounter():
     st = McuSysTick("systick0")
-    st.parameters.update({
-        "core_clk_hz": 72_000_000.0,
-        "reload_ticks": 72_000,  # 1.0 ms
-        "tickint_enable": True,
-        "clksource": "core",
-    })
+    st.parameters.update(
+        {
+            "core_clk_hz": 72_000_000.0,
+            "reload_ticks": 72_000,  # 1.0 ms
+            "tickint_enable": True,
+            "clksource": "core",
+        }
+    )
     st.reset()
 
     sim = _FakeSimData()
@@ -400,3 +427,195 @@ def test_mcu_systick_periodic_downcounter():
     assert irq_hits == [2, 4, 6]
     assert st.outputs["tick_count"] == 3
     assert st.outputs["elapsed_ms"] == pytest.approx(3.0, abs=1e-6)
+
+
+def test_mcu_adc_busy_eoc_flag_overrun_and_saturation():
+    adc = McuAdc("adc_eval")
+    adc.parameters.update(
+        {
+            "sample_period_ms": 1.0,
+            "bits": 12,
+            "v_min": 0.0,
+            "v_max": 3.3,
+            "conversion_delay_ms": 0.6,
+            "trigger_mode": "ext_trigger",
+            "ignore_trig_while_busy": True,
+        }
+    )
+    adc.reset()
+    sim = _FakeSimData()
+
+    # Step 0 (t=0.0): trigger conversion with over-range 4.0V
+    adc.inputs["vin"] = 4.0
+    adc.inputs["trig_in"] = 1
+    adc.update(0.0, 0.0002, sim)
+    assert adc.outputs["busy"] is True
+    assert adc.outputs["eoc_flag"] is False
+
+    # Step 1 (t=0.2ms): noisy re-trigger while still converting -> overrun_flag, busy continues
+    adc.inputs["trig_in"] = 0
+    adc.update(0.0002, 0.0002, sim)
+    adc.inputs["trig_in"] = 1
+    adc.update(0.0004, 0.0002, sim)
+    assert adc.outputs["busy"] is True
+    assert adc.outputs["overrun_flag"] is True
+
+    # Step 3 (t=0.6ms): conversion finishes -> eoc_irq=True, eoc_flag stays True, saturated=True
+    adc.inputs["trig_in"] = 0
+    adc.update(0.0006, 0.0002, sim)
+    assert adc.outputs["busy"] is False
+    assert adc.outputs["eoc_irq"] is True
+    assert adc.outputs["eoc_flag"] is True
+    assert adc.outputs["saturated"] is True
+    assert adc.outputs["adc_raw"] == 4095
+
+    # Software clears flags
+    adc.inputs["eoc_clear"] = 1
+    adc.update(0.0008, 0.0002, sim)
+    assert adc.outputs["eoc_flag"] is False
+    assert adc.outputs["overrun_flag"] is False
+
+
+def test_mtu_compare_preload_double_buffer_and_symmetric_deadtime():
+    tb = MtuTimeBase("tb_pwm")
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "top_ticks": 100,
+            "auto_clear": True,
+        }
+    )
+    tb.reset()
+
+    cm = MtuCompareMatch("cm_pwm")
+    cm.parameters.update(
+        {
+            "tgr_ticks": 60,
+            "top_ticks": 100,
+            "output_action": "pwm_active_high",
+            "dead_time_ticks": 10,
+            "preload_enable": True,
+            "tick_hz": 1_000_000.0,
+        }
+    )
+    cm.reset()
+
+    sim = _FakeSimData()
+    dt = 5e-6  # 5 ticks per step -> 20 steps per 100-tick period
+    overlaps = 0
+    rising_dead_ok = False
+    falling_dead_ok = False
+
+    # Cycle 0 (steps 0..19): update tgr_in=20 mid-cycle (step 5); active_tgr must remain 60
+    for i in range(25):
+        t = i * dt
+        tb.update(t, dt, sim)
+        cm.inputs["tcnt"] = tb.outputs["tcnt"]
+        cm.inputs["update_in"] = tb.outputs["uev_irq"]
+        if i >= 5:
+            cm.inputs["tgr_in"] = 20
+        cm.update(t, dt, sim)
+        if cm.outputs["pin_out"] and cm.outputs["pin_comp_out"]:
+            overlaps += 1
+        if i == 1:  # tcnt=5 inside [0, 10) rising deadband
+            rising_dead_ok = cm.outputs["pin_out"] == 0 and cm.outputs["pin_comp_out"] == 0
+        if i == 13:  # tcnt=65 inside [60, 70) falling deadband
+            falling_dead_ok = cm.outputs["pin_out"] == 0 and cm.outputs["pin_comp_out"] == 0
+        if i < 20:
+            assert cm.outputs["active_tgr"] == 60
+            assert cm.outputs["shadow_tgr"] == (20 if i >= 5 else 60)
+        elif i == 20:  # UEV wrapped -> shadow=20 becomes active!
+            assert cm.outputs["active_tgr"] == 20
+
+    assert overlaps == 0
+    assert rising_dead_ok
+    assert falling_dead_ok
+
+
+def test_mtu_input_capture_multi_overflow_overcapture_and_timeout():
+    tb = MtuTimeBase("tb_slow")
+    tb.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "top_ticks": 1000,  # 1.0 ms timer period
+            "auto_clear": True,
+        }
+    )
+    tb.reset()
+
+    ic = MtuInputCapture("ic_slow")
+    ic.parameters.update(
+        {
+            "edge": "rising",
+            "tick_hz": 1_000_000.0,
+            "top_ticks": 1000,
+            "timeout_ms": 5.0,
+        }
+    )
+    ic.reset()
+
+    sim = _FakeSimData()
+    dt = 0.0005  # 0.5 ms steps -> slow 200 Hz signal (period 5.0 ms -> 5 timer overflows)
+    # Edges at step 1 (0.5ms), step 11 (5.5ms -> overcapture because no ic_clear!), then stall
+    for i in range(25):
+        t = i * dt
+        tb.update(t, dt, sim)
+        ic.inputs["tcnt"] = tb.outputs["tcnt"]
+        ic.inputs["overflow_in"] = tb.outputs["overflow_irq"]
+        ic.inputs["pin_in"] = 3.3 if i in (1, 2, 11, 12) else 0.0
+        ic.update(t, dt, sim)
+        if i == 11:
+            assert ic.outputs["overflow_count"] == 5
+            assert ic.outputs["delta_ticks"] == 5000
+            assert ic.outputs["period_ms"] == pytest.approx(5.0, abs=1e-4)
+            assert ic.outputs["freq_hz"] == pytest.approx(200.0, abs=1e-3)
+            assert ic.outputs["overcapture_flag"] is True
+
+    # Stall timeout after 5 ms without edges (step 22 is t=11.0 ms, 5.5 ms after t=5.5 ms)
+    assert ic.outputs["timeout_flag"] is True
+    assert ic.outputs["freq_hz"] == 0.0
+
+    # Clear IC flags
+    ic.inputs["ic_clear"] = 1
+    ic.update(25 * dt, dt, sim)
+    assert ic.outputs["ic_flag"] is False
+    assert ic.outputs["overcapture_flag"] is False
+
+
+def test_mcu_ext_irq_debounce_and_masked_pending_latch():
+    ext = McuExtIrq("ext_sw")
+    ext.parameters.update(
+        {
+            "edge": "rising",
+            "threshold": 1.5,
+            "hysteresis": 0.2,
+            "debounce_ms": 2.0,
+        }
+    )
+    ext.reset()
+
+    sim = _FakeSimData()
+    dt = 0.0005  # 0.5 ms
+
+    # Steps 0..4: short 1.0 ms bounce glitch -> must NOT trigger
+    for i, v in enumerate([0.0, 2.5, 2.5, 0.0, 0.0]):
+        ext.inputs["pin"] = v
+        ext.update(i * dt, dt, sim)
+        assert ext.outputs["irq_pulse"] is False
+
+    # Mask IRQ (irq_enable=0), hold HIGH >= 2.0 ms -> pending_flag=True, pulse=False
+    ext.inputs["irq_enable"] = 0
+    for i in range(5, 11):
+        ext.inputs["pin"] = 2.5
+        ext.update(i * dt, dt, sim)
+        assert ext.outputs["irq_pulse"] is False
+    assert ext.outputs["pending_flag"] is True
+    assert ext.outputs["irq_count"] == 0
+
+    # Unmask IRQ (irq_enable=1) without irq_clear -> pending interrupt fires immediately!
+    ext.inputs["irq_enable"] = 1
+    ext.update(11 * dt, dt, sim)
+    assert ext.outputs["irq_pulse"] is True
+    assert ext.outputs["irq_count"] == 1

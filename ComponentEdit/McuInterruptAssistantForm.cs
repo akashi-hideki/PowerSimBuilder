@@ -46,6 +46,10 @@ namespace PowerSimBuilder.ComponentEdit
             public int Rcr { get; set; } = 0;
             public string TrgoSource { get; set; } = "update";
             public bool BreakEnable { get; set; } = false;
+            public int DeadTimeTicks { get; set; } = 0;
+            public bool PreloadEnable { get; set; } = false;
+            public double CaptureTimeoutMs { get; set; } = 0.0;
+            public double ExtIrqDebounceMs { get; set; } = 0.0;
             public string AdcTriggerMode { get; set; } = "periodic";
             public double SysTickPeriodMs { get; set; } = 1.0;
             public bool BindToControllerBox { get; set; } = true;
@@ -102,8 +106,11 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly NumericUpDown _numRcr;
         private readonly ComboBox _cmbTrgoSource;
         private readonly CheckBox _chkBreakEnable;
+        private readonly NumericUpDown _numDeadTimeTicks;
+        private readonly CheckBox _chkPreloadEnable;
         private readonly ComboBox _cmbCaptureEdge;
         private readonly NumericUpDown _numNoiseFilter;
+        private readonly TextBox _txtCaptureTimeoutMs;
         private readonly NumericUpDown _numAdcPeriodMs;
         private readonly ComboBox _cmbAdcBits;
         private readonly ComboBox _cmbAdcTriggerMode;
@@ -111,6 +118,7 @@ namespace PowerSimBuilder.ComponentEdit
         private readonly ComboBox _cmbExtEdge;
         private readonly TextBox _txtExtThreshold;
         private readonly TextBox _txtExtBlankingMs;
+        private readonly TextBox _txtExtDebounceMs;
         private readonly GroupBox _grpMtu;
         private readonly GroupBox _grpOther;
 
@@ -408,6 +416,21 @@ namespace PowerSimBuilder.ComponentEdit
                 AutoSize = true,
                 Checked = false,
             };
+            _numDeadTimeTicks = new NumericUpDown
+            {
+                Name = "numMtuDeadTimeTicks",
+                Minimum = 0,
+                Maximum = 1000,
+                Value = 0,
+                Dock = DockStyle.Fill,
+            };
+            _chkPreloadEnable = new CheckBox
+            {
+                Name = "chkMtuPreloadEnable",
+                Text = T("McuAssist.PreloadEnable", "Shadow Register Preload (OCxPE)"),
+                AutoSize = true,
+                Checked = false,
+            };
 
             AddGridRow(mtuGrid, 0, T("McuAssist.PclkHz", "TIM Clock (Hz):"), _txtPclkHz);
             AddGridRow(mtuGrid, 1, T("McuAssist.Prescaler", "Prescaler (PSC+1):"), _numPrescaler);
@@ -417,8 +440,11 @@ namespace PowerSimBuilder.ComponentEdit
             AddGridRow(mtuGrid, 5, T("McuAssist.OutputAction", "Compare Action:"), _cmbOutputAction);
             AddGridRow(mtuGrid, 6, T("McuAssist.Rcr", "RCR (Repeat Decimation):"), _numRcr);
             AddGridRow(mtuGrid, 7, T("McuAssist.TrgoSource", "TIM TRGO Source:"), _cmbTrgoSource);
+            AddGridRow(mtuGrid, 8, T("McuAssist.DeadTime", "Dead-Time (ticks):"), _numDeadTimeTicks);
             mtuGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            mtuGrid.Controls.Add(_chkBreakEnable, 1, 8);
+            mtuGrid.Controls.Add(_chkBreakEnable, 1, 9);
+            mtuGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mtuGrid.Controls.Add(_chkPreloadEnable, 1, 10);
             _grpMtu.Controls.Add(mtuGrid);
 
             _grpOther = new GroupBox
@@ -432,6 +458,7 @@ namespace PowerSimBuilder.ComponentEdit
             _cmbCaptureEdge.Items.AddRange(new object[] { "rising", "falling", "both" });
             _cmbCaptureEdge.SelectedIndex = 0;
             _numNoiseFilter = new NumericUpDown { Name = "numMtuNoiseFilter", Minimum = 0, Maximum = 100, Value = 0, Dock = DockStyle.Fill };
+            _txtCaptureTimeoutMs = new TextBox { Name = "txtMtuCaptureTimeout", Text = "0.0", Dock = DockStyle.Fill };
             _numAdcPeriodMs = new NumericUpDown { Name = "numAdcPeriodMs", DecimalPlaces = 2, Increment = 0.5M, Minimum = 0.01M, Maximum = 10000M, Value = 1.00M, Dock = DockStyle.Fill };
             _cmbAdcBits = new ComboBox { Name = "cmbAdcBits", DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             _cmbAdcBits.Items.AddRange(new object[] { "8", "10", "12", "16" });
@@ -445,16 +472,19 @@ namespace PowerSimBuilder.ComponentEdit
             _cmbExtEdge.SelectedIndex = 0;
             _txtExtThreshold = new TextBox { Name = "txtExtIrqThreshold", Text = "0.5", Dock = DockStyle.Fill };
             _txtExtBlankingMs = new TextBox { Name = "txtExtIrqBlanking", Text = "0.0", Dock = DockStyle.Fill };
+            _txtExtDebounceMs = new TextBox { Name = "txtExtIrqDebounce", Text = "0.0", Dock = DockStyle.Fill };
 
             AddGridRow(otherGrid, 0, T("McuAssist.CaptureEdge", "IC Edge:"), _cmbCaptureEdge);
             AddGridRow(otherGrid, 1, T("McuAssist.NoiseFilter", "IC Noise Filter steps:"), _numNoiseFilter);
-            AddGridRow(otherGrid, 2, T("McuAssist.AdcTriggerMode", "ADC Trigger Mode:"), _cmbAdcTriggerMode);
-            AddGridRow(otherGrid, 3, T("McuAssist.AdcPeriodMs", "ADC Sample Period (ms):"), _numAdcPeriodMs);
-            AddGridRow(otherGrid, 4, T("McuAssist.AdcBits", "ADC Resolution (bits):"), _cmbAdcBits);
-            AddGridRow(otherGrid, 5, T("McuAssist.SysTickPeriodMs", "SysTick Interval (ms):"), _numSysTickPeriodMs);
-            AddGridRow(otherGrid, 6, T("McuAssist.ExtEdge", "EXTI Edge:"), _cmbExtEdge);
-            AddGridRow(otherGrid, 7, T("McuAssist.ExtThreshold", "EXTI Threshold:"), _txtExtThreshold);
-            AddGridRow(otherGrid, 8, T("McuAssist.ExtBlanking", "EXTI Blanking (ms):"), _txtExtBlankingMs);
+            AddGridRow(otherGrid, 2, T("McuAssist.CaptureTimeout", "IC Timeout (ms):"), _txtCaptureTimeoutMs);
+            AddGridRow(otherGrid, 3, T("McuAssist.AdcTriggerMode", "ADC Trigger Mode:"), _cmbAdcTriggerMode);
+            AddGridRow(otherGrid, 4, T("McuAssist.AdcPeriodMs", "ADC Sample Period (ms):"), _numAdcPeriodMs);
+            AddGridRow(otherGrid, 5, T("McuAssist.AdcBits", "ADC Resolution (bits):"), _cmbAdcBits);
+            AddGridRow(otherGrid, 6, T("McuAssist.SysTickPeriodMs", "SysTick Interval (ms):"), _numSysTickPeriodMs);
+            AddGridRow(otherGrid, 7, T("McuAssist.ExtEdge", "EXTI Edge:"), _cmbExtEdge);
+            AddGridRow(otherGrid, 8, T("McuAssist.ExtThreshold", "EXTI Threshold:"), _txtExtThreshold);
+            AddGridRow(otherGrid, 9, T("McuAssist.ExtBlanking", "EXTI Blanking (ms):"), _txtExtBlankingMs);
+            AddGridRow(otherGrid, 10, T("McuAssist.ExtDebounce", "EXTI Debounce (ms):"), _txtExtDebounceMs);
             _grpOther.Controls.Add(otherGrid);
 
             step3Grid.Controls.Add(_grpMtu, 0, 0);
@@ -934,6 +964,10 @@ namespace PowerSimBuilder.ComponentEdit
             _numRcr.ValueChanged += onMtuChanged;
             _cmbTrgoSource.SelectedIndexChanged += onMtuChanged;
             _chkBreakEnable.CheckedChanged += onMtuChanged;
+            _numDeadTimeTicks.ValueChanged += onMtuChanged;
+            _chkPreloadEnable.CheckedChanged += onMtuChanged;
+            _txtCaptureTimeoutMs.TextChanged += onMtuChanged;
+            _txtExtDebounceMs.TextChanged += onMtuChanged;
             _cmbCaptureEdge.SelectedIndexChanged += onMtuChanged;
             _cmbAdcTriggerMode.SelectedIndexChanged += onMtuChanged;
             _numAdcPeriodMs.ValueChanged += onMtuChanged;
@@ -1111,6 +1145,10 @@ namespace PowerSimBuilder.ComponentEdit
                 Rcr = (int)_numRcr.Value,
                 TrgoSource = _cmbTrgoSource.SelectedItem?.ToString() ?? "update",
                 BreakEnable = _chkBreakEnable.Checked,
+                DeadTimeTicks = (int)_numDeadTimeTicks.Value,
+                PreloadEnable = _chkPreloadEnable.Checked,
+                CaptureTimeoutMs = Math.Max(0.0, ParseDouble(_txtCaptureTimeoutMs.Text, 0.0)),
+                ExtIrqDebounceMs = Math.Max(0.0, ParseDouble(_txtExtDebounceMs.Text, 0.0)),
                 AdcTriggerMode = _cmbAdcTriggerMode.SelectedItem?.ToString() ?? "periodic",
                 SysTickPeriodMs = (double)_numSysTickPeriodMs.Value,
                 BindToControllerBox = _chkBindController.Checked && _chkBindController.Enabled,
@@ -1140,7 +1178,7 @@ namespace PowerSimBuilder.ComponentEdit
             double uevFreqHz = timerFreqHz / Math.Max(1, spec.Rcr + 1);
             sb.AppendLine($"TIM tick_hz     = {tickHz:N1} Hz (Clock={spec.PclkHz:N0} / PSC={spec.Prescaler})");
             sb.AppendLine($"TIM carrier/ARR = {timerFreqHz:F2} Hz (period={periodMs:F4} ms, mode={spec.CountMode}, ARR+1={spec.TopTicks}, RCR={spec.Rcr} -> UEV={uevFreqHz:F2} Hz)");
-            sb.AppendLine($"Compare duty    = {dutyPct:F1}% (CCR={spec.TgrTicks}, action={spec.OutputAction}, BKIN={(spec.BreakEnable ? "ON" : "OFF")})");
+            sb.AppendLine($"Compare duty    = {dutyPct:F1}% (CCR={spec.TgrTicks}, action={spec.OutputAction}, preload={(spec.PreloadEnable ? "OCxPE" : "OFF")}, dead={spec.DeadTimeTicks}, BKIN={(spec.BreakEnable ? "ON" : "OFF")})");
             sb.AppendLine($"ADC / SysTick   = mode={spec.AdcTriggerMode}, {spec.AdcSamplePeriodMs:F2} ms ({adcFreqHz:F1} Hz, {spec.AdcBits}-bit) | SysTick={spec.SysTickPeriodMs:F2} ms");
             if (spec.PresetKey == "mtu_compare_match")
                 sb.AppendLine("Auto-place/wire : MtuTimeBase.tcnt -> MtuCompareMatch.tcnt (TIM ARR/CCR + optional BKIN)");
@@ -1294,6 +1332,8 @@ namespace PowerSimBuilder.ComponentEdit
                 p["top_ticks"] = spec.TopTicks;
                 p["output_action"] = spec.OutputAction;
                 p["tick_hz"] = tickHz;
+                p["dead_time_ticks"] = spec.DeadTimeTicks;
+                p["preload_enable"] = spec.PreloadEnable;
                 p["break_enable"] = spec.BreakEnable;
             }
 
@@ -1304,6 +1344,7 @@ namespace PowerSimBuilder.ComponentEdit
                 p["tick_hz"] = tickHz;
                 p["top_ticks"] = spec.TopTicks;
                 p["noise_filter_steps"] = spec.NoiseFilterSteps;
+                p["timeout_ms"] = spec.CaptureTimeoutMs;
             }
 
             void ConfigureAdc(Dictionary<string, object> p)
@@ -1326,6 +1367,7 @@ namespace PowerSimBuilder.ComponentEdit
                 p["edge"] = spec.ExtIrqEdge;
                 p["threshold"] = spec.ExtIrqThreshold;
                 p["blanking_ms"] = spec.ExtIrqBlankingMs;
+                p["debounce_ms"] = spec.ExtIrqDebounceMs;
             }
 
             ComponentControl primaryIrqSource = null;
@@ -1339,6 +1381,11 @@ namespace PowerSimBuilder.ComponentEdit
                     var cm = AddTypedBlock("MTU CompareMatch", 1, 0, ConfigureCompare);
                     canvasManager.AddConnection(tb, "tcnt", cm, "tcnt");
                     result.ConnectionsAdded++;
+                    if (spec.PreloadEnable)
+                    {
+                        canvasManager.AddConnection(tb, "uev_irq", cm, "update_in");
+                        result.ConnectionsAdded++;
+                    }
                     primaryIrqSource = cm;
                     primaryIrqOutPort = "match_irq";
                     break;
@@ -1348,7 +1395,8 @@ namespace PowerSimBuilder.ComponentEdit
                     var tb = AddTypedBlock("MTU TimeBase", 0, 0, ConfigureTimeBase);
                     var ic = AddTypedBlock("MTU InputCapture", 1, 0, ConfigureCapture);
                     canvasManager.AddConnection(tb, "tcnt", ic, "tcnt");
-                    result.ConnectionsAdded++;
+                    canvasManager.AddConnection(tb, "overflow_irq", ic, "overflow_in");
+                    result.ConnectionsAdded += 2;
                     primaryIrqSource = ic;
                     primaryIrqOutPort = "ic_irq";
                     break;
@@ -1398,8 +1446,14 @@ namespace PowerSimBuilder.ComponentEdit
                     var ext = AddTypedBlock("MCU ExtIRQ", 2, 1, ConfigureExtIrq);
                     canvasManager.AddConnection(tb, "tcnt", cm, "tcnt");
                     canvasManager.AddConnection(tb, "tcnt", ic, "tcnt");
+                    canvasManager.AddConnection(tb, "overflow_irq", ic, "overflow_in");
                     canvasManager.AddConnection(tb, "trgo", adc, "trig_in");
-                    result.ConnectionsAdded += 3;
+                    result.ConnectionsAdded += 4;
+                    if (spec.PreloadEnable)
+                    {
+                        canvasManager.AddConnection(tb, "uev_irq", cm, "update_in");
+                        result.ConnectionsAdded++;
+                    }
                     _ = st;
                     _ = ext;
                     primaryIrqSource = cm;

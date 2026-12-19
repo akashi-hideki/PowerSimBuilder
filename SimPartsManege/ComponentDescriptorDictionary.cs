@@ -575,10 +575,12 @@ namespace PowerSimBuilder
                             new ParameterDescriptor { Name = "v_min", Type = "double", DefaultValue = 0.0 },
                             new ParameterDescriptor { Name = "v_max", Type = "double", DefaultValue = 5.0 },
                             new ParameterDescriptor { Name = "conversion_delay_ms", Type = "double", DefaultValue = 0.0 },
-                            new ParameterDescriptor { Name = "trigger_mode", Type = "string", DefaultValue = "periodic" }
+                            new ParameterDescriptor { Name = "trigger_mode", Type = "string", DefaultValue = "periodic" },
+                            new ParameterDescriptor { Name = "ignore_trig_while_busy", Type = "bool", DefaultValue = true },
+                            new ParameterDescriptor { Name = "adc_offset_lsb", Type = "int", DefaultValue = 0 }
                         },
-                        InputPorts = new[] { "vin", "enable", "trig_in" },
-                        OutputPorts = new[] { "adc_raw", "adc_volt", "eoc_irq" }
+                        InputPorts = new[] { "vin", "enable", "trig_in", "eoc_clear" },
+                        OutputPorts = new[] { "adc_raw", "adc_volt", "eoc_irq", "eoc_flag", "overrun_flag", "busy", "saturated" }
                     }
                 },
                 {
@@ -615,13 +617,14 @@ namespace PowerSimBuilder
                             new ParameterDescriptor { Name = "initial_level", Type = "int", DefaultValue = 0 },
                             new ParameterDescriptor { Name = "dead_time_ticks", Type = "int", DefaultValue = 0 },
                             new ParameterDescriptor { Name = "tick_hz", Type = "double", DefaultValue = 1000000.0 },
+                            new ParameterDescriptor { Name = "preload_enable", Type = "bool", DefaultValue = false },
                             new ParameterDescriptor { Name = "break_enable", Type = "bool", DefaultValue = false },
                             new ParameterDescriptor { Name = "break_polarity", Type = "string", DefaultValue = "high" },
                             new ParameterDescriptor { Name = "break_idle_state", Type = "int", DefaultValue = 0 },
                             new ParameterDescriptor { Name = "break_comp_idle_state", Type = "int", DefaultValue = 0 }
                         },
-                        InputPorts = new[] { "tcnt", "tgr_in", "enable", "bkin", "break_clear" },
-                        OutputPorts = new[] { "pin_out", "pin_comp_out", "pwm_avg", "match_irq", "match_count", "break_latched", "break_irq", "trgo" }
+                        InputPorts = new[] { "tcnt", "tgr_in", "enable", "bkin", "break_clear", "update_in", "match_clear" },
+                        OutputPorts = new[] { "pin_out", "pin_comp_out", "pwm_avg", "match_irq", "match_flag", "match_count", "active_tgr", "shadow_tgr", "break_latched", "break_irq", "trgo" }
                     }
                 },
                 {
@@ -636,10 +639,11 @@ namespace PowerSimBuilder
                             new ParameterDescriptor { Name = "threshold", Type = "double", DefaultValue = 0.5 },
                             new ParameterDescriptor { Name = "tick_hz", Type = "double", DefaultValue = 937500.0 },
                             new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 65536 },
-                            new ParameterDescriptor { Name = "noise_filter_steps", Type = "int", DefaultValue = 0 }
+                            new ParameterDescriptor { Name = "noise_filter_steps", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "timeout_ms", Type = "double", DefaultValue = 0.0 }
                         },
-                        InputPorts = new[] { "tcnt", "pin_in" },
-                        OutputPorts = new[] { "captured_tcnt", "delta_ticks", "period_ms", "freq_hz", "ic_irq" }
+                        InputPorts = new[] { "tcnt", "pin_in", "enable", "overflow_in", "ic_clear" },
+                        OutputPorts = new[] { "captured_tcnt", "delta_ticks", "period_ms", "freq_hz", "ic_irq", "ic_flag", "overcapture_flag", "overflow_count", "timeout_flag" }
                     }
                 },
                 {
@@ -653,10 +657,12 @@ namespace PowerSimBuilder
                             new ParameterDescriptor { Name = "edge", Type = "string", DefaultValue = "rising" },
                             new ParameterDescriptor { Name = "threshold", Type = "double", DefaultValue = 0.5 },
                             new ParameterDescriptor { Name = "hysteresis", Type = "double", DefaultValue = 0.05 },
-                            new ParameterDescriptor { Name = "blanking_ms", Type = "double", DefaultValue = 0.0 }
+                            new ParameterDescriptor { Name = "blanking_ms", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "debounce_ms", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "mask_blocks_flag", Type = "bool", DefaultValue = false }
                         },
-                        InputPorts = new[] { "pin", "irq_clear" },
-                        OutputPorts = new[] { "irq_pulse", "irq_flag", "level" }
+                        InputPorts = new[] { "pin", "irq_clear", "irq_enable" },
+                        OutputPorts = new[] { "irq_pulse", "irq_flag", "pending_flag", "level", "irq_count" }
                     }
                 },
                 {
