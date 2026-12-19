@@ -819,5 +819,9 @@
   "SimError.BtnCopy": "复制错误",
   "SimError.BtnClose": "关闭",
   "SimError.NoStderr": "（无 stderr 输出 — 进程以退出码 {0} 结束）",
-  "SimError.KeyErrorPortHint": "提示：组件/子系统中未找到端口 {0}。重新保存子系统后端口名可能已变更，请检查主画布连线或子系统端口定义。"
+  "SimError.KeyErrorPortHint": "提示：组件/子系统中未找到端口 {0}。重新保存子系统后端口名可能已变更，请检查主画布连线或子系统端口定义。",
+  "ProjectPath.Label": "项目: {0}",
+  "ProjectPath.Unsaved": "（未保存项目）",
+  "ProjectPath.BtnCopy": "复制完整路径",
+  "ProjectPath.Copied": "已复制: {0}"
 }

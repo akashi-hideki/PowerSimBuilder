@@ -819,5 +819,9 @@
   "SimError.BtnCopy": "Copy Error",
   "SimError.BtnClose": "Close",
   "SimError.NoStderr": "(No stderr output — process exited with code {0})",
-  "SimError.KeyErrorPortHint": "Hint: Port {0} was not found on the component/subsystem. Port names may have changed after re-saving a subsystem; check main canvas wires or subsystem port definitions."
+  "SimError.KeyErrorPortHint": "Hint: Port {0} was not found on the component/subsystem. Port names may have changed after re-saving a subsystem; check main canvas wires or subsystem port definitions.",
+  "ProjectPath.Label": "Project: {0}",
+  "ProjectPath.Unsaved": "(Unsaved Project)",
+  "ProjectPath.BtnCopy": "Copy Full Path",
+  "ProjectPath.Copied": "Copied: {0}"
 }

@@ -21,6 +21,10 @@ namespace PowerSimBuilder
         private DesignCanvas designCanvas1;
         private ComponentPalette componentPalette1;
         private string _currentProjectPath = "";
+        private StatusStrip _projectStatusStrip;
+        private ToolStripStatusLabel _lblProjectNameStatus;
+        private ToolStripButton _btnCopyProjectPath;
+        private ToolStripStatusLabel _lblProjectPathCopied;
         private ProjectSimulationWorkspace _projectWorkspace;
         private string _lastExternalGeneratedDir = "";
 
@@ -43,6 +47,92 @@ namespace PowerSimBuilder
             InitializeComponent();
             EnsureSystematicMenuBar();
             SetupLanguageMenu();
+            InitProjectPathStatusStrip();
+        }
+
+        private void InitProjectPathStatusStrip()
+        {
+            _lblProjectNameStatus = new ToolStripStatusLabel
+            {
+                Name = "lblProjectNameStatus",
+                IsLink = true,
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                Alignment = ToolStripItemAlignment.Right,
+            };
+            _lblProjectNameStatus.Click += (_, __) => CopyCurrentProjectPathToClipboard();
+
+            _btnCopyProjectPath = new ToolStripButton
+            {
+                Name = "btnCopyProjectPath",
+                Text = I18n.T("ProjectPath.BtnCopy"),
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                Alignment = ToolStripItemAlignment.Right,
+            };
+            _btnCopyProjectPath.Click += (_, __) => CopyCurrentProjectPathToClipboard();
+
+            _lblProjectPathCopied = new ToolStripStatusLabel
+            {
+                Name = "lblProjectPathCopied",
+                ForeColor = Color.DarkGreen,
+                Alignment = ToolStripItemAlignment.Right,
+                Text = "",
+            };
+
+            if (MainMenuStrip != null)
+            {
+                MainMenuStrip.ShowItemToolTips = true;
+                // Right-aligned items are laid out right-to-left in MenuStrip
+                MainMenuStrip.Items.Add(_btnCopyProjectPath);
+                MainMenuStrip.Items.Add(_lblProjectNameStatus);
+                MainMenuStrip.Items.Add(_lblProjectPathCopied);
+            }
+            else
+            {
+                _projectStatusStrip = new StatusStrip
+                {
+                    Name = "projectPathStatusStrip",
+                    Dock = DockStyle.Bottom,
+                    SizingGrip = false,
+                    ShowItemToolTips = true,
+                };
+                _projectStatusStrip.Items.Add(_lblProjectNameStatus);
+                _projectStatusStrip.Items.Add(new ToolStripSeparator());
+                _projectStatusStrip.Items.Add(_btnCopyProjectPath);
+                _projectStatusStrip.Items.Add(_lblProjectPathCopied);
+                Controls.Add(_projectStatusStrip);
+            }
+
+            UpdateProjectPathStatus();
+        }
+
+        private void UpdateProjectPathStatus()
+        {
+            if (_lblProjectNameStatus == null) return;
+            string fullPath = _currentProjectPath ?? "";
+            if (string.IsNullOrWhiteSpace(fullPath))
+            {
+                _lblProjectNameStatus.Text = I18n.T("ProjectPath.Label", I18n.T("ProjectPath.Unsaved"));
+                _lblProjectNameStatus.ToolTipText = "";
+                if (_btnCopyProjectPath != null) _btnCopyProjectPath.Enabled = false;
+            }
+            else
+            {
+                string displayName = Path.GetFileName(fullPath);
+                _lblProjectNameStatus.Text = I18n.T("ProjectPath.Label", displayName);
+                _lblProjectNameStatus.ToolTipText = fullPath;
+                if (_btnCopyProjectPath != null) _btnCopyProjectPath.Enabled = true;
+            }
+            if (_lblProjectPathCopied != null) _lblProjectPathCopied.Text = "";
+        }
+
+        internal string CopyCurrentProjectPathToClipboard()
+        {
+            string fullPath = _currentProjectPath ?? "";
+            if (string.IsNullOrWhiteSpace(fullPath)) return "";
+            try { Clipboard.SetText(fullPath); } catch { }
+            if (_lblProjectPathCopied != null)
+                _lblProjectPathCopied.Text = I18n.T("ProjectPath.Copied", fullPath);
+            return fullPath;
         }
         /// <summary>
         /// Adds the language selector to the Language menu on the MenuStrip (or toolbar fallback).
@@ -474,6 +564,7 @@ namespace PowerSimBuilder
 
             CloseAllSubsystemTabs(forceDiscard: true);
             _currentProjectPath = "";
+            UpdateProjectPathStatus();
             _projectWorkspace = ProjectSimulationWorkspace.CreateDraft();
             _lastExternalGeneratedDir = "";
             _currentTEnd = 5.0;
@@ -2116,6 +2207,7 @@ namespace PowerSimBuilder
                     _activeTab.OpenedFromReconstruction = false;
                     _activeTab.Manager.IsModified = false;
                     _currentProjectPath = _activeTab.ProjectPath;
+                    UpdateProjectPathStatus();
                     UpdateSaveStatus();
                     UpdateSubsystemBannerText(_activeTab);
                     RefreshTabTitle(_activeTab);
@@ -2229,6 +2321,7 @@ namespace PowerSimBuilder
             targetWs.MigrateFrom(prevWs, overwriteExisting: false);
             _projectWorkspace = targetWs;
             _currentProjectPath = Path.GetFullPath(filePath);
+            UpdateProjectPathStatus();
 
             if (!string.IsNullOrEmpty(_lastExternalGeneratedDir))
             {
@@ -2413,6 +2506,7 @@ namespace PowerSimBuilder
                 if (session == null || ReferenceEquals(_activeTab, session))
                 {
                     _currentProjectPath = fullPath;
+                    UpdateProjectPathStatus();
                     _projectWorkspace = ws;
                     _lastExternalGeneratedDir = "";
                 }
