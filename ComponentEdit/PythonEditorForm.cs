@@ -851,8 +851,10 @@ public void RefreshEditPanel()
                 {
                     Name = "btnEventSchedule",
                     Text = "Event Schedule...",
-                    AutoSize = true,
+                    Width = 126,
                     Height = btnAiPrompt.Height,
+                    Location = new System.Drawing.Point(Math.Max(290, btnAiPrompt.Left - 134), btnAiPrompt.Top),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right,
                     FlatStyle = FlatStyle.System,
                 };
                 btnEventSchedule.Click += (s, e) =>
