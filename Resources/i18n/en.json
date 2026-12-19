@@ -768,6 +768,7 @@
   "Palette.TabMcuPeripherals": "MCU Peripherals",
   "Palette.McuProfile": "MCU:",
   "Palette.McuProfileAll": "All MCU Peripherals",
+  "LivePlot.ChkEventLog": "IRQ Log",
   "Menu.McuSubsystem": "MCU Subsystem",
   "Palette.BtnCreateMcuSubsystem": "New MCU Subsystem Tab...",
   "Palette.BtnMcuWizard": "Peripheral / TIM / MTU Wizard...",

@@ -678,6 +678,19 @@ class MwOvenController(StaTableControllerBase):
             Assert.Contains("OV_STOP", pkt.Events[0].Label);
             Assert.Equal("state", pkt.Events[1].Kind);
             Assert.Contains("OvIdle", pkt.Events[1].Label);
+
+            StaTestRunner.Run(() =>
+            {
+                using var mon = new LivePlotMonitorForm("test");
+                mon.Show();
+                mon.Hide();
+                mon.PushLiveJson(@"{""t"":10.0,""t_end"":100.0,""pct"":10.0,""done"":false,""aborted"":false,""signals"":{""temp"":80.5}}", refreshUi: false);
+                mon.PushLiveJson(@"{""t"":50.0,""t_end"":100.0,""pct"":50.0,""done"":false,""aborted"":false,""signals"":{""temp"":185.0}}", refreshUi: false);
+                var readout = mon.FormatCrosshairReadout(48.0);
+                Assert.Contains("t=50.000s", readout);
+                Assert.Contains("temp=185", readout);
+                Assert.Single(mon.Controls.Find("chkLiveEventLog", true));
+            });
         }
 
         [Fact]

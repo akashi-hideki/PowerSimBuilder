@@ -768,6 +768,7 @@
   "Palette.TabMcuPeripherals": "MCU 片内外设",
   "Palette.McuProfile": "MCU:",
   "Palette.McuProfileAll": "全部 MCU 外设",
+  "LivePlot.ChkEventLog": "IRQ 日志",
   "Menu.McuSubsystem": "MCU 子系统",
   "Palette.BtnCreateMcuSubsystem": "新建 MCU 子系统标签页...",
   "Palette.BtnMcuWizard": "外设 / TIM / MTU 配置向导...",

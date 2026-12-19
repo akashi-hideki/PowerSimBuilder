@@ -69,6 +69,9 @@ namespace PowerSimBuilder
         private readonly List<LiveEventMarker> _eventMarkers = new List<LiveEventMarker>();
         private readonly Dictionary<string, int> _irqLabelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly ListBox _lstEventLog;
+        private readonly CheckBox _chkEventLog;
+        private RectangleF _lastPlotRect = RectangleF.Empty;
+        private float? _hoverMouseX;
 
         private double _lastTime;
         private double _tEnd = 1.0;
@@ -330,11 +333,26 @@ namespace PowerSimBuilder
                 _plotPanel?.Invalidate();
             };
 
+            _chkEventLog = new CheckBox
+            {
+                Name = "chkLiveEventLog",
+                Text = T("LivePlot.ChkEventLog", "IRQ Log"),
+                AutoSize = true,
+                Checked = true,
+                Margin = new Padding(6, 7, 4, 2),
+            };
+            _chkEventLog.CheckedChanged += (_, __) =>
+            {
+                if (_lstEventLog != null)
+                    _lstEventLog.Visible = _chkEventLog.Checked && _lstEventLog.Items.Count > 0;
+            };
+
             rightControls.Controls.Add(_btnClose);
             rightControls.Controls.Add(_btnSaveImage);
             rightControls.Controls.Add(_btnRestart);
             rightControls.Controls.Add(_btnStopEarly);
             rightControls.Controls.Add(_btnPauseResume);
+            rightControls.Controls.Add(_chkEventLog);
             rightControls.Controls.Add(_chkStacked);
 
             topBar.Controls.Add(_lblTimeProgress, 0, 0);
@@ -366,6 +384,15 @@ namespace PowerSimBuilder
                 BackColor = Color.White,
             };
             _plotPanel.Paint += OnPaintWaveforms;
+            _plotPanel.MouseMove += OnPlotMouseMove;
+            _plotPanel.MouseLeave += (_, __) =>
+            {
+                if (_hoverMouseX.HasValue)
+                {
+                    _hoverMouseX = null;
+                    _plotPanel.Invalidate();
+                }
+            };
 
             _lstEventLog = new ListBox
             {
@@ -514,7 +541,8 @@ namespace PowerSimBuilder
                 Action appendLog = () =>
                 {
                     if (_isClosing || IsDisposed || _lstEventLog == null) return;
-                    if (!_lstEventLog.Visible) _lstEventLog.Visible = true;
+                    if (!_lstEventLog.Visible && (_chkEventLog == null || _chkEventLog.Checked))
+                        _lstEventLog.Visible = true;
                     foreach (var ev in batch)
                     {
                         if (_lstEventLog.Items.Count < 200)
@@ -860,9 +888,62 @@ namespace PowerSimBuilder
             DrawEventMarkers(g, plotRect, xMin, xMax);
         }
 
+        private void OnPlotMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_lastPlotRect.Width <= 1f || e.X < _lastPlotRect.Left || e.X > _lastPlotRect.Right)
+            {
+                if (_hoverMouseX.HasValue)
+                {
+                    _hoverMouseX = null;
+                    _plotPanel.Invalidate();
+                }
+                return;
+            }
+            _hoverMouseX = e.X;
+            double xMax;
+            lock (_dataLock)
+            {
+                if (_times.Count == 0) return;
+                xMax = Math.Max(_tEnd, _times[_times.Count - 1]);
+            }
+            if (xMax <= 1e-9) return;
+            double tCursor = ((e.X - _lastPlotRect.Left) / _lastPlotRect.Width) * xMax;
+            string readout = FormatCrosshairReadout(tCursor);
+            if (!string.IsNullOrEmpty(readout) && _lblFooterValues != null)
+                _lblFooterValues.Text = readout;
+            _plotPanel.Invalidate();
+        }
+
+        internal string FormatCrosshairReadout(double tCursor)
+        {
+            lock (_dataLock)
+            {
+                if (_times.Count == 0 || _signalOrder.Count == 0) return "";
+                int idx = _times.BinarySearch(tCursor);
+                if (idx < 0) idx = ~idx;
+                if (idx >= _times.Count) idx = _times.Count - 1;
+                if (idx > 0 && Math.Abs(_times[idx - 1] - tCursor) < Math.Abs(_times[idx] - tCursor))
+                    idx--;
+                double actualT = _times[idx];
+                var parts = new List<string> { $"[Cursor t={actualT:F3}s]" };
+                foreach (var name in _signalOrder.Take(6))
+                {
+                    if (_series.TryGetValue(name, out var ys) && idx < ys.Count)
+                        parts.Add($"{name}={ys[idx].ToString("G4", CultureInfo.InvariantCulture)}");
+                }
+                return string.Join("   ", parts);
+            }
+        }
+
         private void DrawEventMarkers(Graphics g, RectangleF rect, double xMin, double xMax)
         {
             if (xMax <= xMin) return;
+            _lastPlotRect = rect;
+            if (_hoverMouseX.HasValue && _hoverMouseX.Value >= rect.Left && _hoverMouseX.Value <= rect.Right)
+            {
+                using var crossPen = new Pen(Color.FromArgb(170, 60, 60, 60), 1.0f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                g.DrawLine(crossPen, _hoverMouseX.Value, rect.Top, _hoverMouseX.Value, rect.Bottom);
+            }
             List<LiveEventMarker> snapshot;
             lock (_dataLock)
             {
