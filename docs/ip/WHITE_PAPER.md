@@ -1,7 +1,7 @@
 # PowerSimBuilder Technical White Paper
 
-**Version**: 1.19
-**Date**: 2026-12-17
+**Version**: 1.20
+**Date**: 2026-12-19
 **Author**: Hideki Akashi
 **Status**: Confidential — For Evaluation Purposes Only
 
@@ -14,18 +14,20 @@ embedded engineers to verify state machine designs against physical
 models (FMU) on a Windows PC before deploying to MCU hardware.
 
 **Key Value Propositions:**
-- **StaTable integration** — design in StaTable, simulate in PowerSimBuilder
+- **StaTable integration & MCU Subsystem** — design in StaTable, wire MCU peripherals (`McuAdc`, `McuExtIrq`, `McuSysTick`, `Mtu*`) to StaTable ISR ports (`irq_*`), and simulate in PowerSimBuilder
+- **Multi-vendor MCU Palette & External Vendor Packs** — built-in profiles for China / Europe / USA MCUs (`STM32`, `GD32`, `NXP`, `TI`, `Infineon`, `Nordic`, `Espressif`, etc.) plus JSON Vendor Pack extensibility
+- **Pre-Simulation Validation & Error Diagnostics** — pre-flight warning check for unconnected plot/IRQ ports, plus structured Python traceback parsing and editor line highlighting on failure
 - **FMI Cross Check catalog** — 226 models accessible in one click
 - **Network access control** — explicit consent dialog before any URL fetch
-- **Multi-language** — English / Simplified Chinese
+- **Multi-language** — English / Simplified Chinese (with UTF-8 subprocess I/O and menu-bar project path copy)
 - **Apache-2.0 licensed** — commercially usable
 
-**Current Status:** v1.19.0 released (2026-12-17).
+**Current Status:** v1.20.0 (2026-12-19).
 - Python tests: 537 passed
-- C# tests: 827 passed (2 skipped)
+- C# tests: 867 passed (2 skipped)
 - UI E2E: 53 passed (1 skipped)
 - RoleSnippet tests: 29 passed
-- **Simulation execution: operational** (StaTable 7-layer + OvenChamber + PID validated at ss=200.68degC / ovs=1.45% / settle=64.6s)
+- **Simulation execution: operational** (End-to-end `OvenMcuUnit` MCU Subsystem + `OvenChamber` + `PIDController` + `StepPulseSource` door-open IRQ validated quantitatively: 25.0°C -> 196.9°C heating, door-open IRQ cuts heater duty 1.0 -> 0.0, cools to 52.9°C)
 
 ---
 
@@ -40,9 +42,9 @@ models (FMU) on a Windows PC before deploying to MCU hardware.
 
 ### 2.2 Workflow
 
-1. Design state machine in StaTable
-2. Import physics model (FMU) in PowerSimBuilder
-3. (Under development) Run simulation
+1. Design state machine in StaTable and import into an MCU Subsystem tab (`ControllerBox` with auto-generated `irq_*` ISR ports and 3-column Port Selector)
+2. Wire MCU peripherals (`McuAdc`, `McuExtIrq`, timers) and plant/FMU models on the canvas
+3. Run pre-simulation check, execute simulation with Live Plot Monitor (real-time IRQ/state markers, crosshair cursor, event log), and inspect any errors via `SimulationErrorDialog`
 
 ### 2.3 Model Catalog
 
