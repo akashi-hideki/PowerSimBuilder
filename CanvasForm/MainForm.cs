@@ -3236,7 +3236,7 @@ namespace PowerSimBuilder
                 if (project == null || string.IsNullOrEmpty(genPath)) return;
 
                 var descriptor = ControllerBoxDescriptorBuilder.Build(
-                    project.Name, genPath, srcXml, selectedInputs, selectedOutputs);
+                    project.Name, genPath, srcXml, selectedInputs, selectedOutputs, includeDirectIrqPorts: true);
 
                 var existing = componentPalette1.AvailableComponents
                     .FirstOrDefault(d => d.Name == descriptor.Name

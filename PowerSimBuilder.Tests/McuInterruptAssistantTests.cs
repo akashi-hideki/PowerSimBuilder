@@ -584,6 +584,11 @@ class MwOvenController(StaTableControllerBase):
             Assert.Contains(diEvents, e => e.Name == "SENSOR_TICK" && e.Delivery == "queue");
             Assert.Contains(diEvents, e => e.Name == "ADC_DONE" && e.Delivery == "direct");
             Assert.Contains(diEvents, e => e.Name == "EXTRA_EV");
+
+            var (irqPorts, irqBindings) = ControllerBoxDescriptorBuilder.ExtractDirectIrqPortsAndBindings(samplePy);
+            Assert.Contains("irq_ADC_DONE", irqPorts);
+            Assert.DoesNotContain("irq_SENSOR_TICK", irqPorts);
+            Assert.Contains("irq_ADC_DONE->DriverInput:ADC_DONE:direct", irqBindings);
         }
 
         [Fact]

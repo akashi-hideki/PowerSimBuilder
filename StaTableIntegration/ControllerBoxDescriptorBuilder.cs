@@ -95,7 +95,8 @@ namespace PowerSimBuilder
             string generatedPyPath,
             string sourceXmlPath = null,
             IReadOnlyList<string> selectedInputs = null,
-            IReadOnlyList<string> selectedOutputs = null)
+            IReadOnlyList<string> selectedOutputs = null,
+            bool includeDirectIrqPorts = false)
         {
             if (string.IsNullOrWhiteSpace(projectName))
                 throw new ArgumentException("projectName is empty", nameof(projectName));
@@ -112,6 +113,18 @@ namespace PowerSimBuilder
             // 非 null = ユーザー選択で上書き（空リスト = 明示的にポート無し）
             if (selectedInputs != null)  inputs  = new List<string>(selectedInputs);
             if (selectedOutputs != null) outputs = new List<string>(selectedOutputs);
+
+            string defaultIrqBindings = "";
+            if (includeDirectIrqPorts)
+            {
+                var (irqPorts, bindings) = ExtractDirectIrqPortsAndBindings(py);
+                foreach (var p in irqPorts)
+                {
+                    if (!inputs.Contains(p, StringComparer.Ordinal))
+                        inputs.Add(p);
+                }
+                defaultIrqBindings = bindings;
+            }
 
             var parameters = new List<ParameterDescriptor>
             {
@@ -131,7 +144,7 @@ namespace PowerSimBuilder
                 {
                     Name = "irq_bindings",
                     Type = "string",
-                    DefaultValue = "",
+                    DefaultValue = defaultIrqBindings,
                 },
             };
 
@@ -175,6 +188,33 @@ namespace PowerSimBuilder
                 InputPorts = inputs.ToArray(),
                 OutputPorts = outputs.ToArray(),
             };
+        }
+
+        public static (List<string> irqPorts, string irqBindings) ExtractDirectIrqPortsAndBindings(string pySource)
+        {
+            var ports = new List<string>();
+            var bindings = new List<string>();
+            var usedPorts = new HashSet<string>(StringComparer.Ordinal);
+            var schema = PowerSimBuilder.ComponentEdit.StaTableIrqCatalog.ParsePythonSource(pySource ?? "");
+            foreach (var kv in schema.Layers)
+            {
+                string layer = kv.Key;
+                foreach (var ev in kv.Value)
+                {
+                    if (!string.Equals(ev.Delivery, "direct", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    string portName = "irq_" + ev.Name;
+                    if (!usedPorts.Add(portName))
+                    {
+                        portName = "irq_" + layer + "_" + ev.Name;
+                        if (!usedPorts.Add(portName))
+                            continue;
+                    }
+                    ports.Add(portName);
+                    bindings.Add($"{portName}->{layer}:{ev.Name}:direct");
+                }
+            }
+            return (ports, string.Join(", ", bindings));
         }
 
         private static (List<string> inputs, List<string> outputs) ExtractPorts(string pySource)
