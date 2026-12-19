@@ -1347,9 +1347,158 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     code_toolbar.pack(fill="x", pady=(0, 2))
     lbl_editing_dev = ttk.Label(code_toolbar, text="Editing: VendorAdc (adc)", font=("Segoe UI", 9, "bold"))
     lbl_editing_dev.pack(side="left", padx=4)
+    lbl_cursor_pos = ttk.Label(code_toolbar, text="Ln 1, Col 1", foreground="#555555")
+    lbl_cursor_pos.pack(side="left", padx=(12, 4))
 
-    code_editor = scrolledtext.ScrolledText(dev_right, height=11, font=("Consolas", 9), wrap="none")
-    code_editor.pack(fill="both", expand=True)
+    # Find bar (toggled by Ctrl+F)
+    find_bar = ttk.Frame(dev_right)
+    var_find = tk.StringVar(value="")
+    ttk.Label(find_bar, text="Find:").pack(side="left", padx=2)
+    ent_find = ttk.Entry(find_bar, textvariable=var_find, width=22)
+    ent_find.pack(side="left", padx=2)
+
+    editor_frame = ttk.Frame(dev_right)
+    editor_frame.pack(fill="both", expand=True)
+
+    line_nums = tk.Text(
+        editor_frame,
+        width=5,
+        padx=4,
+        takefocus=0,
+        border=0,
+        background="#F0F0F0",
+        foreground="#666666",
+        font=("Consolas", 10),
+        state="disabled",
+        wrap="none",
+    )
+    line_nums.pack(side="left", fill="y")
+
+    v_scroll = ttk.Scrollbar(editor_frame, orient="vertical")
+    h_scroll = ttk.Scrollbar(dev_right, orient="horizontal")
+
+    code_editor = tk.Text(
+        editor_frame,
+        height=18,
+        font=("Consolas", 10),
+        wrap="none",
+        undo=True,
+        maxundo=-1,
+        tabs=("4c",),
+        yscrollcommand=v_scroll.set,
+        xscrollcommand=h_scroll.set,
+    )
+    code_editor.pack(side="left", fill="both", expand=True)
+    v_scroll.pack(side="right", fill="y")
+    h_scroll.pack(fill="x")
+
+    def _on_editor_yscroll(*args: Any) -> None:
+        v_scroll.set(*args)
+        line_nums.yview_moveto(args[0])
+
+    def _on_vscroll(*args: Any) -> None:
+        code_editor.yview(*args)
+        line_nums.yview(*args)
+
+    code_editor.configure(yscrollcommand=_on_editor_yscroll)
+    v_scroll.configure(command=_on_vscroll)
+    h_scroll.configure(command=code_editor.xview)
+
+    # Syntax highlighting tags (matching PowerSimBuilder PythonEditorForm)
+    code_editor.tag_configure("py_kw", foreground="#0000CC", font=("Consolas", 10, "bold"))
+    code_editor.tag_configure("py_str", foreground="#008000")
+    code_editor.tag_configure("py_comment", foreground="#6A737D", font=("Consolas", 10, "italic"))
+    code_editor.tag_configure("py_num", foreground="#795E26")
+    code_editor.tag_configure("py_self", foreground="#8B4513")
+    code_editor.tag_configure("py_def", foreground="#006688", font=("Consolas", 10, "bold"))
+    code_editor.tag_configure("cur_line", background="#EEF5FF")
+    code_editor.tag_configure("find_hit", background="#FFE58F")
+
+    _py_kw_re = re.compile(
+        r"\b(from|import|as|class|def|return|if|elif|else|for|while|in|not|and|or|try|except|finally|with|pass|break|continue|True|False|None)\b"
+    )
+    _py_def_re = re.compile(r"\b(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)")
+    _py_self_re = re.compile(r"\bself\b")
+    _py_num_re = re.compile(r"\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b", re.IGNORECASE)
+    _py_str_re = re.compile(r'("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"[^"\n]*"|\'[^\'\n]*\')')
+    _py_cmt_re = re.compile(r"#[^\n]*")
+
+    def _update_line_numbers_and_highlight(_event: Any = None) -> None:
+        text = code_editor.get("1.0", "end-1c")
+        n_lines = max(1, text.count("\n") + 1)
+        line_nums.configure(state="normal")
+        line_nums.delete("1.0", "end")
+        line_nums.insert("1.0", "\n".join(str(i) for i in range(1, n_lines + 1)))
+        line_nums.configure(state="disabled")
+        line_nums.yview_moveto(code_editor.yview()[0])
+
+        for tag in ("py_kw", "py_str", "py_comment", "py_num", "py_self", "py_def", "cur_line"):
+            code_editor.tag_remove(tag, "1.0", "end")
+
+        # Highlight current line
+        cur_idx = code_editor.index("insert")
+        cur_ln, cur_col = cur_idx.split(".")
+        lbl_cursor_pos.configure(text=f"Ln {cur_ln}, Col {int(cur_col) + 1}")
+        code_editor.tag_add("cur_line", f"{cur_ln}.0", f"{cur_ln}.end+1c")
+
+        def _apply_re(pattern: re.Pattern[str], tag: str, group: int = 0) -> None:
+            for m in pattern.finditer(text):
+                code_editor.tag_add(tag, f"1.0+{m.start(group)}c", f"1.0+{m.end(group)}c")
+
+        _apply_re(_py_kw_re, "py_kw")
+        _apply_re(_py_def_re, "py_def", 1)
+        _apply_re(_py_self_re, "py_self")
+        _apply_re(_py_num_re, "py_num")
+        _apply_re(_py_str_re, "py_str")
+        _apply_re(_py_cmt_re, "py_comment")
+
+    def _on_tab(_event: Any) -> str:
+        code_editor.insert("insert", "    ")
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _on_return(_event: Any) -> str:
+        line_start = code_editor.index("insert linestart")
+        line_text = code_editor.get(line_start, "insert")
+        indent = re.match(r"^[ \t]*", line_text).group(0) if line_text else ""
+        if line_text.rstrip().endswith(":"):
+            indent += "    "
+        code_editor.insert("insert", "\n" + indent)
+        _update_line_numbers_and_highlight()
+        return "break"
+
+    def _do_find(_event: Any = None) -> None:
+        code_editor.tag_remove("find_hit", "1.0", "end")
+        needle = var_find.get()
+        if not needle:
+            return
+        pos = code_editor.search(needle, "insert+1c", stopindex="end", nocase=True)
+        if not pos:
+            pos = code_editor.search(needle, "1.0", stopindex="end", nocase=True)
+        if pos:
+            end_pos = f"{pos}+{len(needle)}c"
+            code_editor.tag_add("find_hit", pos, end_pos)
+            code_editor.mark_set("insert", pos)
+            code_editor.see(pos)
+
+    ttk.Button(find_bar, text="Next", command=_do_find).pack(side="left", padx=2)
+    ttk.Button(find_bar, text="×", width=3, command=find_bar.pack_forget).pack(side="left", padx=2)
+    ent_find.bind("<Return>", _do_find)
+
+    def _toggle_find(_event: Any = None) -> str:
+        if find_bar.winfo_ismapped():
+            find_bar.pack_forget()
+        else:
+            find_bar.pack(fill="x", before=editor_frame, pady=(0, 2))
+            ent_find.focus_set()
+        return "break"
+
+    code_editor.bind("<KeyRelease>", _update_line_numbers_and_highlight)
+    code_editor.bind("<ButtonRelease-1>", _update_line_numbers_and_highlight)
+    code_editor.bind("<Tab>", _on_tab)
+    code_editor.bind("<Return>", _on_return)
+    code_editor.bind("<Control-f>", _toggle_find)
+    code_editor.bind("<Control-s>", lambda _e: (on_apply_code(), "break")[1])
 
     def _save_editor_to_selected() -> None:
         idx = selected_dev_idx["idx"]
@@ -1368,10 +1517,12 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
             lbl_editing_dev.configure(text=f"Editing: {d['name']} ({d['kind']})")
             code_editor.delete("1.0", "end")
             code_editor.insert("1.0", d["code"])
+            _update_line_numbers_and_highlight()
         else:
             selected_dev_idx["idx"] = -1
             lbl_editing_dev.configure(text="(No devices bundled)")
             code_editor.delete("1.0", "end")
+            _update_line_numbers_and_highlight()
 
     def on_select_device(_event: Any = None) -> None:
         sel = lb_devices.curselection()
@@ -1384,6 +1535,7 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         lbl_editing_dev.configure(text=f"Editing: {d['name']} ({d['kind']})")
         code_editor.delete("1.0", "end")
         code_editor.insert("1.0", d["code"])
+        _update_line_numbers_and_highlight()
 
     lb_devices.bind("<<ListboxSelect>>", on_select_device)
 
@@ -1441,6 +1593,7 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
             d["code"] = render_custom_peripheral_py(d["name"], model_kind=d["kind"])
             code_editor.delete("1.0", "end")
             code_editor.insert("1.0", d["code"])
+            _update_line_numbers_and_highlight()
             log_msg(f"[INFO] Reset '{d['name']}' to default '{d['kind']}' template.")
 
     def on_syntax_check() -> None:
@@ -1461,8 +1614,9 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     ttk.Button(dev_btns, text="+ Typical MCU Set (4)", command=on_add_typical_mcu_set).pack(side="left", padx=2)
 
     ttk.Button(code_toolbar, text="Reset Template", command=on_reset_code).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Find (Ctrl+F)", command=_toggle_find).pack(side="right", padx=2)
     ttk.Button(code_toolbar, text="Syntax Check", command=on_syntax_check).pack(side="right", padx=2)
-    ttk.Button(code_toolbar, text="Apply Code", command=on_apply_code).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Apply Code (Ctrl+S)", command=on_apply_code).pack(side="right", padx=2)
 
     _refresh_device_list(0)
 
