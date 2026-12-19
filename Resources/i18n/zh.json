@@ -747,5 +747,7 @@
   "McuWizard.Card3Trgo": "TIM TRGO -> ADC 同步采样 + RCR — 按定时器更新/比较事件同步触发 ADC（电源/电机）",
   "McuWizard.Card4SysTick": "ARM SysTick 定时器 — 24 位内核周期递减计数器与 tick_irq 控制节拍",
   "McuWizard.Card5Combo": "完整 ARM 外设组合 — 一键生成 TIM、PWM、输入捕获、TRGO->ADC、SysTick 与 EXTI",
-  "McuWizard.Card6Custom": "定制复杂外设 — 生成可编辑 Python 组件并启动 AI 提示词助手"
+  "McuWizard.Card6Custom": "定制复杂外设 — 生成可编辑 Python 组件并启动 AI 提示词助手",
+  "McuWizard.Card7Adv4Ch": "高级 4 通道同步定时器 (ARM TIM SMCR / RX MTU TGRA-D) — 同步复位 / CCLR / 单脉冲 / 双缓冲 / 级联",
+  "McuWizard.Card8CompPwm": "3 相互补 PWM (TIM1/8 / RX MTU3-4) — 死区控制 / 波峰波谷双缓冲 / 偏置 ADC 触发 / BKIN"
 }

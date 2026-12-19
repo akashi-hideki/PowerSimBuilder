@@ -94,7 +94,7 @@ namespace PowerSimBuilder.ComponentEdit
 
         // Step 2 controls (Use Case Cards + synced ComboBox)
         private readonly ComboBox _cmbPreset;
-        private readonly RadioButton[] _rbUseCases = new RadioButton[7];
+        private readonly RadioButton[] _rbUseCases = new RadioButton[9];
 
         // Step 3 controls (Timing & Peripherals)
         private readonly TextBox _txtPclkHz;
@@ -294,12 +294,14 @@ namespace PowerSimBuilder.ComponentEdit
             _cmbPreset = new ComboBox { Name = "cmbMcuPreset", Visible = false, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbPreset.Items.AddRange(new object[]
             {
-                "ARM TIM Compare / PWM (TimeBase + CompareMatch + Optional BKIN / IRQ)",
-                "ARM TIM Input Capture (Edge Latch / Period & Frequency)",
-                "Fixed-Period ADC + EOC IRQ",
+                "ARM/RX TIM Compare / PWM (TimeBase + CompareMatch + Optional BKIN / IRQ)",
+                "TIM Input Capture (Multi-Overflow / Timeout / Overcapture)",
+                "Simple Periodic ADC (Interval Sampling -> EOC IRQ)",
                 "TIM TRGO -> ADC Synchronous Trigger + RCR Decimation",
-                "ARM SysTick Periodic Timer (Core / 8 Clock)",
-                "Full ARM MCU Timing Combo (TIM + PWM + IC + TRGO->ADC + SysTick + EXTI)",
+                "Simple Periodic Timer / SysTick (Interval -> IRQ)",
+                "Full MCU Timing Combo (TIM + PWM + IC + TRGO->ADC + SysTick + EXTI)",
+                "Advanced Timer 4-Ch (ARM TIM SMCR / RX MTU CCLR + Sync/One-Pulse/Cascade)",
+                "3-Phase Complementary PWM (ARM TIM1/8 / RX MTU3-4 + Dead-Time + Offset ADC + BKIN)",
             });
             _cmbPreset.SelectedIndex = 0;
             p2.Controls.Add(_cmbPreset);
@@ -314,30 +316,32 @@ namespace PowerSimBuilder.ComponentEdit
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 7,
+                RowCount = 9,
                 AutoScroll = true,
             };
             string[] cardLabels =
             {
-                T("McuWizard.Card0", "Compare Match / PWM Output — TIM carrier PWM, complementary CH/CHN, & optional BKIN fault shutoff"),
-                T("McuWizard.Card1", "Input Capture — Measure external pulse period / frequency on edge with digital filter"),
-                T("McuWizard.Card2", "Fixed-Period ADC + EOC IRQ — Periodic sampling, bit quantization & End-of-Conversion IRQ"),
-                T("McuWizard.Card3Trgo", "TIM TRGO -> ADC Trigger + RCR — Synchronize ADC conversion to TIM update/compare event (power/motor)"),
-                T("McuWizard.Card4SysTick", "ARM SysTick Timer — Periodic 24-bit core down-counter & tick_irq for control loop / StaTable"),
-                T("McuWizard.Card5Combo", "Full ARM Combo — Place TIM TimeBase, PWM, Capture, TRGO->ADC, SysTick & EXTI together"),
+                T("McuWizard.Card0", "Compare Match / PWM Output — Carrier PWM, shadow preload (OCxPE), symmetric dead-time & BKIN"),
+                T("McuWizard.Card1", "Input Capture — Pulse period/freq with multi-overflow wrap, overcapture & stall timeout"),
+                T("McuWizard.Card2", "Simple Periodic ADC — Set sampling interval (ms) -> quantized adc_raw/volt + eoc_irq"),
+                T("McuWizard.Card3Trgo", "TIM TRGO -> ADC Trigger + RCR — Synchronize ADC conversion to TIM update/compare event"),
+                T("McuWizard.Card4SysTick", "Simple Periodic Timer (SysTick) — Set interval (ms) -> fixed-rate tick_irq"),
+                T("McuWizard.Card5Combo", "Full Combo — Place TimeBase, PWM, Capture, TRGO->ADC, SysTick & EXTI (1.0V edge)"),
                 T("McuWizard.Card6Custom", "Specialized Custom Logic — Scaffold an editable Python block & open AI Prompt Assistant"),
+                T("McuWizard.Card7Adv4Ch", "Advanced Timer 4-Ch (ARM TIM SMCR / RX MTU TGRA-D) — Sync Reset / CCLR / One-Pulse / BFA / Cascade"),
+                T("McuWizard.Card8CompPwm", "Complementary 3-Ph PWM (TIM1/8 / RX MTU3-4) — Dead-time, Peak/Valley transfer, Offset ADC & BKIN"),
             };
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 9; i++)
             {
                 int ucIdx = i;
-                cardStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
+                cardStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
                 var rb = new RadioButton
                 {
                     Name = $"rbMcuUseCase{i}",
                     Text = cardLabels[i],
                     Dock = DockStyle.Fill,
                     Font = new Font("Yu Gothic UI", 9F, i == 0 ? FontStyle.Bold : FontStyle.Regular),
-                    Padding = new Padding(8, 3, 8, 3),
+                    Padding = new Padding(8, 2, 8, 2),
                     Checked = (i == 0),
                 };
                 rb.CheckedChanged += (_, __) =>
@@ -346,9 +350,9 @@ namespace PowerSimBuilder.ComponentEdit
                     for (int k = 0; k < _rbUseCases.Length; k++)
                         if (_rbUseCases[k] != null)
                             _rbUseCases[k].Font = new Font("Yu Gothic UI", 9F, k == ucIdx ? FontStyle.Bold : FontStyle.Regular);
-                    if (ucIdx < 6)
+                    if (ucIdx != 6)
                     {
-                        _cmbPreset.SelectedIndex = ucIdx;
+                        _cmbPreset.SelectedIndex = ucIdx < 6 ? ucIdx : (ucIdx - 1);
                         _rbFinishGui.Checked = true;
                         if (ucIdx == 3)
                             _cmbAdcTriggerMode.SelectedItem = "ext_trigger";
@@ -997,6 +1001,9 @@ namespace PowerSimBuilder.ComponentEdit
                 case 2: return "periodic_adc";
                 case 3: return "tim_trgo_adc";
                 case 4: return "systick_timer";
+                case 5: return "full_rx_combo";
+                case 6: return "adv_timer_4ch";
+                case 7: return "comp_pwm_3ch";
                 default: return "full_rx_combo";
             }
         }
@@ -1190,6 +1197,10 @@ namespace PowerSimBuilder.ComponentEdit
                 sb.AppendLine($"Auto-place/wire : MtuTimeBase.trgo ({spec.TrgoSource}) -> McuAdc.trig_in (sync ADC + RCR={spec.Rcr})");
             else if (spec.PresetKey == "systick_timer")
                 sb.AppendLine($"Auto-place/wire : McuSysTick (interval={spec.SysTickPeriodMs:F2} ms, tick_irq -> ControllerBox)");
+            else if (spec.PresetKey == "adv_timer_4ch")
+                sb.AppendLine("Auto-place/wire : AdvancedTimer4Ch (4-ch CCR1-4/TGRA-D + CCLR/SMCR sync reset/cascade/one-pulse)");
+            else if (spec.PresetKey == "comp_pwm_3ch")
+                sb.AppendLine($"Auto-place/wire : ComplementaryPwm3Ch.trgo_adc -> McuAdc.trig_in (6-pin dead-time PWM + BKIN/POE)");
             else
                 sb.AppendLine("Auto-place/wire : MtuTimeBase + MtuCompareMatch + MtuInputCapture + McuAdc (TRGO) + McuSysTick + McuExtIrq");
 
@@ -1429,6 +1440,45 @@ namespace PowerSimBuilder.ComponentEdit
                     var st = AddTypedBlock("MCU SysTick", 0, 0, ConfigureSysTick);
                     primaryIrqSource = st;
                     primaryIrqOutPort = "tick_irq";
+                    break;
+                }
+                case "adv_timer_4ch":
+                {
+                    var adv = AddTypedBlock("Advanced Timer 4Ch", 0, 0, p =>
+                    {
+                        p["pclk_hz"] = spec.PclkHz;
+                        p["prescaler"] = spec.Prescaler;
+                        p["count_mode"] = spec.CountMode;
+                        p["top_ticks"] = spec.TopTicks;
+                        p["rcr"] = spec.Rcr;
+                        p["preload_enable"] = spec.PreloadEnable;
+                        p["trgo_source"] = spec.TrgoSource ?? "update";
+                    });
+                    primaryIrqSource = adv;
+                    primaryIrqOutPort = "uev_irq";
+                    break;
+                }
+                case "comp_pwm_3ch":
+                {
+                    var cpwm = AddTypedBlock("Complementary PWM 3Ch", 0, 0, p =>
+                    {
+                        p["pclk_hz"] = spec.PclkHz;
+                        p["prescaler"] = spec.Prescaler;
+                        p["count_mode"] = spec.CountMode == "up" ? "up" : "up_down";
+                        p["top_ticks"] = spec.TopTicks;
+                        p["dead_time_ticks"] = spec.DeadTimeTicks;
+                        p["rcr"] = spec.Rcr;
+                        p["break_enable"] = spec.BreakEnable;
+                    });
+                    var adc = AddTypedBlock("MCU ADC", 1, 0, p =>
+                    {
+                        ConfigureAdc(p);
+                        p["trigger_mode"] = "ext_trigger";
+                    });
+                    canvasManager.AddConnection(cpwm, "trgo_adc", adc, "trig_in");
+                    result.ConnectionsAdded++;
+                    primaryIrqSource = adc;
+                    primaryIrqOutPort = "eoc_irq";
                     break;
                 }
                 default:

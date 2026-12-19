@@ -681,6 +681,64 @@ namespace PowerSimBuilder
                         InputPorts = new[] { "enable", "clear" },
                         OutputPorts = new[] { "val", "tick_irq", "elapsed_ms", "tick_count" }
                     }
+                },
+                {
+                    "Advanced Timer 4Ch", new ComponentDescriptor
+                    {
+                        Name = "Advanced Timer 4Ch",
+                        Type = "AdvancedTimer4Ch",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "pclk_hz", Type = "double", DefaultValue = 72000000.0 },
+                            new ParameterDescriptor { Name = "prescaler", Type = "int", DefaultValue = 72 },
+                            new ParameterDescriptor { Name = "count_mode", Type = "string", DefaultValue = "up" },
+                            new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 1000 },
+                            new ParameterDescriptor { Name = "rcr", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "preload_enable", Type = "bool", DefaultValue = true },
+                            new ParameterDescriptor { Name = "slave_mode", Type = "string", DefaultValue = "none" },
+                            new ParameterDescriptor { Name = "auto_clear_ch", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "ch1_mode", Type = "string", DefaultValue = "pwm" },
+                            new ParameterDescriptor { Name = "ch2_mode", Type = "string", DefaultValue = "pwm" },
+                            new ParameterDescriptor { Name = "ch3_mode", Type = "string", DefaultValue = "compare_irq" },
+                            new ParameterDescriptor { Name = "ch4_mode", Type = "string", DefaultValue = "compare_irq" },
+                            new ParameterDescriptor { Name = "ccr1_ticks", Type = "int", DefaultValue = 250 },
+                            new ParameterDescriptor { Name = "ccr2_ticks", Type = "int", DefaultValue = 500 },
+                            new ParameterDescriptor { Name = "ccr3_ticks", Type = "int", DefaultValue = 750 },
+                            new ParameterDescriptor { Name = "ccr4_ticks", Type = "int", DefaultValue = 900 },
+                            new ParameterDescriptor { Name = "buffer_ch3_to_ch1", Type = "bool", DefaultValue = false },
+                            new ParameterDescriptor { Name = "buffer_ch4_to_ch2", Type = "bool", DefaultValue = false },
+                            new ParameterDescriptor { Name = "trgo_source", Type = "string", DefaultValue = "update" }
+                        },
+                        InputPorts = new[] { "enable", "sync_in", "pin1_in", "pin2_in", "pin3_in", "pin4_in", "ccr1_in", "ccr2_in", "ccr3_in", "ccr4_in" },
+                        OutputPorts = new[] { "tcnt", "uev_irq", "overflow_irq", "trgo", "ch1_out", "ch2_out", "ch3_out", "ch4_out", "ch1_irq", "ch2_irq", "ch3_irq", "ch4_irq", "ch1_cap", "ch2_cap", "ch3_cap", "ch4_cap" }
+                    }
+                },
+                {
+                    "Complementary PWM 3Ch", new ComponentDescriptor
+                    {
+                        Name = "Complementary PWM 3Ch",
+                        Type = "ComplementaryPwm3Ch",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "pclk_hz", Type = "double", DefaultValue = 120000000.0 },
+                            new ParameterDescriptor { Name = "prescaler", Type = "int", DefaultValue = 1 },
+                            new ParameterDescriptor { Name = "count_mode", Type = "string", DefaultValue = "up_down" },
+                            new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 3000 },
+                            new ParameterDescriptor { Name = "dead_time_ticks", Type = "int", DefaultValue = 120 },
+                            new ParameterDescriptor { Name = "buffer_transfer", Type = "string", DefaultValue = "valley" },
+                            new ParameterDescriptor { Name = "rcr", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "adc_trig_mode", Type = "string", DefaultValue = "uev" },
+                            new ParameterDescriptor { Name = "adc_trig_ticks", Type = "int", DefaultValue = 1500 },
+                            new ParameterDescriptor { Name = "break_enable", Type = "bool", DefaultValue = true },
+                            new ParameterDescriptor { Name = "break_polarity", Type = "string", DefaultValue = "high" },
+                            new ParameterDescriptor { Name = "safe_idle_hi", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "safe_idle_lo", Type = "int", DefaultValue = 0 }
+                        },
+                        InputPorts = new[] { "enable", "u_duty_in", "v_duty_in", "w_duty_in", "bkin", "fault_clear", "clear" },
+                        OutputPorts = new[] { "tcnt", "u_hi", "u_lo", "v_hi", "v_lo", "w_hi", "w_lo", "uev_irq", "peak_irq", "valley_irq", "trgo_adc", "fault_latched", "fault_irq", "u_active_duty", "v_active_duty", "w_active_duty" }
+                    }
                 }
             };
         }

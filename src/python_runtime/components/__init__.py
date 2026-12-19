@@ -26,6 +26,8 @@ from .induction_motor import InductionMotor
 from .integrator import Integrator
 from .low_pass_filter import LowPassFilter
 from .mcu_peripherals import (
+    AdvancedTimer4Ch,
+    ComplementaryPwm3Ch,
     McuAdc,
     McuExtIrq,
     McuSysTick,
@@ -50,8 +52,11 @@ from .three_phase_sine import ThreePhaseSine
 from .timer import Timer
 
 __all__ = [
+    "AdvancedTimer4Ch",
     "AnalogInput",
     "AnalogOutput",
+    "Clamp",
+    "ComplementaryPwm3Ch",
     "Clamp",
     "Counter",
     "DigitalInput",

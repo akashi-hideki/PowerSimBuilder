@@ -18,6 +18,8 @@ for _p in (SRC_DIR, TOOLS_DIR):
 import ai_prompt_assistant  # noqa: E402
 
 from python_runtime.components import (  # noqa: E402
+    AdvancedTimer4Ch,
+    ComplementaryPwm3Ch,
     ControllerBox,
     McuAdc,
     McuExtIrq,
@@ -619,3 +621,113 @@ def test_mcu_ext_irq_debounce_and_masked_pending_latch():
     ext.update(11 * dt, dt, sim)
     assert ext.outputs["irq_pulse"] is True
     assert ext.outputs["irq_count"] == 1
+
+
+def test_advanced_timer_4ch_zc_sync_reset_one_pulse_buffer_and_cascade():
+    # 1. Zero-cross Reset (ARM SMCR.SMS=Reset / RX TCR.CCLR=Sync) + CH1 one_pulse + BFA buffer
+    adv = AdvancedTimer4Ch("adv_zc")
+    adv.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "top_ticks": 1000,
+            "preload_enable": True,
+            "slave_mode": "reset",
+            "ch1_mode": "one_pulse",
+            "ccr1_ticks": 200,
+            "ccr3_ticks": 200,
+            "buffer_ch3_to_ch1": True,  # RX BFA: TGRC(ccr3_in) -> TGRA(ccr1) on UEV
+            "trgo_source": "overflow",
+        }
+    )
+    adv.reset()
+
+    # 2. Cascade 32-bit slave (ARM External Clock 1 / RX MTU1<-MTU2 cascade)
+    slave = AdvancedTimer4Ch("adv_cascade")
+    slave.parameters.update(
+        {
+            "top_ticks": 100,
+            "slave_mode": "ext_clk",
+        }
+    )
+    slave.reset()
+
+    sim = _FakeSimData()
+    dt = 0.0001  # 100 ticks/step
+    ch1_pulses: list[int] = []
+
+    for i in range(15):
+        t = i * dt
+        # Inject ZC sync reset at step 4 (after 300 ticks) and test BFA update via ccr3_in=300
+        adv.inputs["sync_in"] = 1 if i == 4 else 0
+        adv.inputs["ccr3_in"] = 300 if i >= 2 else 200
+        adv.update(t, dt, sim)
+        slave.inputs["sync_in"] = 1 if (i in (3, 9)) else 0
+        slave.update(t, dt, sim)
+        if adv.outputs["ch1_out"]:
+            ch1_pulses.append(i)
+        if i == 4:
+            # ZC reset reset counter cleanly to 0 & switched one_pulse off
+            assert adv.outputs["tcnt"] == 0
+            assert adv.outputs["ch1_out"] == 0
+
+    # First cycle fires at ccr1=200 (step 3); reset at 4 loads ccr3=300 -> step 7..
+    assert 3 in ch1_pulses
+    assert 7 in ch1_pulses
+    assert 5 not in ch1_pulses
+    assert 6 not in ch1_pulses
+    assert slave.outputs["tcnt"] == 2
+
+
+def test_complementary_pwm_3ch_deadtime_valley_buffer_offset_adc_and_bkin():
+    pwm = ComplementaryPwm3Ch("pwm3")
+    pwm.parameters.update(
+        {
+            "pclk_hz": 1_000_000.0,
+            "prescaler": 1,
+            "count_mode": "up_down",
+            "top_ticks": 100,
+            "dead_time_ticks": 20,  # 10 ticks half-dead around valley & compare edges
+            "buffer_transfer": "valley",
+            "rcr": 1,  # UEV once every 2 half-cycles (Peak + Valley = full triangular period)
+            "adc_trig_mode": "offset_down",
+            "adc_trig_ticks": 40,  # Trigger ADC on down-slope at 40 ticks
+            "break_enable": True,
+        }
+    )
+    pwm.reset()
+
+    sim = _FakeSimData()
+    dt = 20e-6  # 20 ticks/step -> 5 steps up (peak=step 5), 5 steps down (valley=step 10)
+    overlaps = 0
+    adc_triggers: list[int] = []
+    peak_active_duty = None
+    valley_active_duty = None
+
+    for i in range(13):
+        t = i * dt
+        pwm.inputs["u_duty_in"] = 0.8 if i >= 3 else 0.5
+        pwm.update(t, dt, sim)
+        for ph in ("u", "v", "w"):
+            if pwm.outputs[f"{ph}_hi"] and pwm.outputs[f"{ph}_lo"]:
+                overlaps += 1
+        if pwm.outputs["trgo_adc"]:
+            adc_triggers.append(i)
+        if i == 5:  # Peak reached: valley-only buffer transfer MUST still keep 0.5!
+            peak_active_duty = pwm.outputs["u_active_duty"]
+        if i == 10:  # Valley reached: shadow=0.8 transfers to active_duty!
+            valley_active_duty = pwm.outputs["u_active_duty"]
+
+    assert overlaps == 0
+    assert peak_active_duty == pytest.approx(0.5)
+    assert valley_active_duty == pytest.approx(0.8)
+    assert len(adc_triggers) == 1  # Triggered once at 40 on down-slope
+
+    # Hardware BKIN/POE shutoff forces all 6 pins to safe 0/0 immediately
+    pwm.inputs["bkin"] = 1
+    pwm.update(13 * dt, dt, sim)
+    assert pwm.outputs["fault_latched"] is True
+    assert pwm.outputs["fault_irq"] is True
+    for ph in ("u", "v", "w"):
+        assert pwm.outputs[f"{ph}_hi"] == 0
+        assert pwm.outputs[f"{ph}_lo"] == 0

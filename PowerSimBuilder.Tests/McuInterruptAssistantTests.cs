@@ -497,6 +497,25 @@ namespace PowerSimBuilder.Tests
                 Assert.Contains(mgr.Connections, c => c.StartPort == "overflow_irq" && c.EndPort == "overflow_in");
                 var placedIc = Assert.Single(icRes.PlacedComponents, c => c.Descriptor.Type == "MtuInputCapture");
                 Assert.Equal(15.0, Convert.ToDouble(placedIc.Parameters["timeout_ms"]));
+
+                var advSpec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "adv_timer_4ch",
+                    PreloadEnable = true,
+                    BindToControllerBox = false,
+                };
+                var advRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, advSpec);
+                Assert.Contains(advRes.PlacedComponents, c => c.Descriptor.Type == "AdvancedTimer4Ch");
+
+                var compSpec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "comp_pwm_3ch",
+                    DeadTimeTicks = 100,
+                    BindToControllerBox = false,
+                };
+                var compRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, compSpec);
+                Assert.Contains(compRes.PlacedComponents, c => c.Descriptor.Type == "ComplementaryPwm3Ch");
+                Assert.Contains(mgr.Connections, c => c.StartPort == "trgo_adc" && c.EndPort == "trig_in");
             });
         }
     }

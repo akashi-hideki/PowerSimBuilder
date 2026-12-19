@@ -747,5 +747,7 @@
   "McuWizard.Card3Trgo": "TIM TRGO -> ADC Trigger + RCR — Synchronize ADC conversion to TIM update/compare event (power/motor)",
   "McuWizard.Card4SysTick": "ARM SysTick Timer — Periodic 24-bit core down-counter & tick_irq for control loop / StaTable",
   "McuWizard.Card5Combo": "Full ARM Combo — Place TIM TimeBase, PWM, Capture, TRGO->ADC, SysTick & EXTI together",
-  "McuWizard.Card6Custom": "Specialized Custom Logic — Scaffold an editable Python block & open AI Prompt Assistant"
+  "McuWizard.Card6Custom": "Specialized Custom Logic — Scaffold an editable Python block & open AI Prompt Assistant",
+  "McuWizard.Card7Adv4Ch": "Advanced Timer 4-Ch (ARM TIM SMCR / RX MTU TGRA-D) — Sync Reset / CCLR / One-Pulse / BFA / Cascade",
+  "McuWizard.Card8CompPwm": "Complementary 3-Ph PWM (TIM1/8 / RX MTU3-4) — Dead-time, Peak/Valley transfer, Offset ADC & BKIN"
 }
