@@ -219,7 +219,16 @@ namespace PowerSimBuilder
                 {
                     var subName = comp.Descriptor.Name;
                     var destSub = Path.Combine(UserComponentsDir, subName);
-                    var srcSub = FindExistingSubdir(new[] { cwd, repoRoot }, Path.Combine("user_components", subName));
+                    var srcSub = (!string.IsNullOrWhiteSpace(comp.Descriptor.SubsystemDir) &&
+                                  Directory.Exists(comp.Descriptor.SubsystemDir))
+                        ? comp.Descriptor.SubsystemDir
+                        : FindExistingSubdir(new[] { cwd, repoRoot }, Path.Combine("user_components", subName));
+                    if (string.IsNullOrEmpty(srcSub) && !string.IsNullOrWhiteSpace(AppSettings.SharedSubsystemsRoot))
+                    {
+                        var sharedCandidate = Path.Combine(AppSettings.SharedSubsystemsRoot, subName);
+                        if (Directory.Exists(sharedCandidate))
+                            srcSub = sharedCandidate;
+                    }
                     if (!string.IsNullOrEmpty(srcSub))
                     {
                         bool shouldCopy = !Directory.Exists(destSub);
@@ -240,6 +249,18 @@ namespace PowerSimBuilder
                         }
                         if (shouldCopy)
                             CopyDirectoryRecursive(srcSub, destSub, true);
+
+                        // Also localize any bundled ControllerBox scripts from controllers/ into GeneratedDir
+                        var subControllersDir = Path.Combine(destSub, "controllers");
+                        if (Directory.Exists(subControllersDir))
+                        {
+                            foreach (var ctrlFile in Directory.GetFiles(subControllersDir, "*.py"))
+                            {
+                                var dstCtrl = Path.Combine(GeneratedDir, Path.GetFileName(ctrlFile));
+                                if (!File.Exists(dstCtrl))
+                                    File.Copy(ctrlFile, dstCtrl, false);
+                            }
+                        }
                     }
                 }
 

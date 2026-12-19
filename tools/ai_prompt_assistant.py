@@ -38,7 +38,15 @@ APPLY_START_TAG = "# === PSB_APPLY_START ==="
 APPLY_END_TAG = "# === PSB_APPLY_END ==="
 FENCE_RE = re.compile(r"```(?:python|py)?[ \t]*\r?\n(.*?)(?:\r?\n```|$)", re.DOTALL | re.IGNORECASE)
 
-VALID_MODES = ("auto", "component_logic", "role_function", "debug_error", "tune_sim", "custom")
+VALID_MODES = (
+    "auto",
+    "component_logic",
+    "role_function",
+    "mcu_interrupt",
+    "debug_error",
+    "tune_sim",
+    "custom",
+)
 
 
 def _try_scan_statable(code: str, file_path: str) -> dict[str, Any] | None:
@@ -206,6 +214,11 @@ def _localize_mode_header(mode: str, lang: str) -> tuple[str, str]:
             "PowerSimBuilder StaTable 角色函数编写",
             "PowerSimBuilder StaTable Role Function Implementation",
         ),
+        "mcu_interrupt": (
+            "PowerSimBuilder ARM マイコン (STM32 / GD32 / AT32 TIM / ADC / EXTI) 割り込み構築",
+            "PowerSimBuilder ARM 单片机 (STM32 / GD32 / AT32 TIM / ADC / EXTI) 外设与中断编写",
+            "PowerSimBuilder ARM Cortex-M MCU (STM32 / GD32 / AT32 TIM / ADC / EXTI) Authoring",
+        ),
         "debug_error": (
             "PowerSimBuilder シミュレーション実行エラー診断・修正",
             "PowerSimBuilder 仿真执行错误诊断与修复",
@@ -297,6 +310,37 @@ def build_prompt(
     if ctx["physics_models"]:
         contract.append(f"- Connected FMU physics blocks: {', '.join(ctx['physics_models'])}")
     sections.append("\n".join(contract))
+
+    # MCU Interrupt context
+    if chosen_mode == "mcu_interrupt":
+        if lang_norm == "ja":
+            mcu_lines = [
+                "## ARM Cortex-M（STM32 / GD32 / AT32 / APM32 TIM・ADC・EXTI）構築指針",
+                "- 既存標準ブロック: `McuAdc` (一定周期ADC), `MtuTimeBase` (TIM CNT/PSC/ARR), `MtuCompareMatch` (TIM CCR比較/相補PWM), `MtuInputCapture` (TIM入力キャプチャ), `McuExtIrq` (EXTI/NVIC)",
+                "- STM32 HAL (`HAL_TIM_*`), GD32 StdPeriph (`timer_*`), AT32 (`tmr_*`) のレジスタ設計 (`PSC+1`, `ARR`, `CCR`, CMSセンターアライン) を基準にモデル化すること",
+                "- 割り込み出力パルス（`eoc_irq`, `match_irq`, `ic_irq`, `irq_pulse`）は発火ステップのみ `True` (または `1`), 次ステップ先頭で `False` に戻すこと",
+                "- `dt` ステップ幅でカウンタ `tcnt` が比較値を飛び越えないよう、`(prev_tcnt, cur_tcnt]` の区間通過判定＋ロールオーバ考慮を実装すること",
+                "- `ControllerBox` の `parameters[\"irq_bindings\"]`（例: `\"irq_adc->DriverInput:EV_ADC_EOC, irq_tim->DriverOutput:EV_TIM_UPDATE\"`）へ接続可能",
+            ]
+        elif lang_norm == "zh":
+            mcu_lines = [
+                "## ARM Cortex-M (STM32 / GD32 / AT32 / APM32 TIM / ADC / EXTI) 开发规范",
+                "- 内置模块: `McuAdc` (固定周期ADC), `MtuTimeBase` (TIM CNT/PSC/ARR 时基), `MtuCompareMatch` (TIM CCR 比较/互补PWM), `MtuInputCapture` (输入捕获), `McuExtIrq` (EXTI外部中断)",
+                "- 支持按 STM32 HAL (`HAL_TIM_*`)、GD32 标准库 (`timer_*`) 或 AT32 (`tmr_*`) 的 `PSC+1` / `ARR` / `CCR` / 中心对齐逻辑建模",
+                "- 中断脉冲输出（`eoc_irq`, `match_irq`, `ic_irq`, `irq_pulse`）仅在触发步为 `True`/`1`，下一步复位为 `False`",
+                "- 请使用 `(prev_tcnt, cur_tcnt]` 区间穿越判断处理比较匹配，避免离散步长 `dt` 漏检",
+                "- 可连接至 `ControllerBox` 的 `irq_bindings` 触发 StaTable 状态机事件",
+            ]
+        else:
+            mcu_lines = [
+                "## ARM Cortex-M (STM32 / GD32 / AT32 / APM32 TIM / ADC / EXTI) Guidelines",
+                "- Built-in blocks: `McuAdc` (periodic ADC), `MtuTimeBase` (TIM CNT/PSC/ARR), `MtuCompareMatch` (TIM CCR / complementary PWM), `MtuInputCapture` (TIM IC), `McuExtIrq` (EXTI)",
+                "- Map STM32 HAL (`HAL_TIM_*`), GD32 StdPeriph (`timer_*`), or AT32 (`tmr_*`) `PSC`/`ARR`/`CCR` logic into clean Python state.",
+                "- Emit 1-step IRQ pulses (`True`/`1` only on trigger step, reset to `False` on next step).",
+                "- Use interval crossing `(prev_tcnt, cur_tcnt]` (handling wrap-around) so compare matches are never skipped across `dt` steps.",
+                "- Can wire IRQ pulses to `ControllerBox` `parameters[\"irq_bindings\"]` (e.g. `\"irq_adc->DriverInput:EV_ADC_EOC\"`).",
+            ]
+        sections.append("\n".join(mcu_lines))
 
     # Role-specific context (StaTable)
     active_role = ctx["active_role"]

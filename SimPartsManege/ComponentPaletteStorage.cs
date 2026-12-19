@@ -20,6 +20,10 @@ namespace PowerSimBuilder
             {
                 LogcatTraceHelper.Instance.SimpleMessage(LogCategory, $"Loading descriptors from: {filePath}");
                 var loadedData = LoadFromFile(filePath);
+                if (MergeMissingBuiltInDescriptors(loadedData))
+                {
+                    SaveToFile(loadedData, filePath);
+                }
                 LogDescriptors("Loaded", loadedData);
                 return loadedData;
             }
@@ -170,6 +174,106 @@ namespace PowerSimBuilder
                 }
 #endif
             }
+        }
+
+        internal static bool MergeMissingBuiltInDescriptors(List<ComponentDescriptor> loadedData)
+        {
+            if (loadedData == null) return false;
+            bool changed = false;
+            var existingTypes = new HashSet<string>(
+                loadedData.Where(d => d != null && !string.IsNullOrEmpty(d.Type)).Select(d => d.Type),
+                StringComparer.Ordinal);
+            var existingNames = new HashSet<string>(
+                loadedData.Where(d => d != null && !string.IsNullOrEmpty(d.Name)).Select(d => d.Name),
+                StringComparer.Ordinal);
+
+            foreach (var builtIn in ComponentDescriptorDictionary.Descriptors.Values)
+            {
+                if (!existingTypes.Contains(builtIn.Type) && !existingNames.Contains(builtIn.Name))
+                {
+                    loadedData.Add(builtIn);
+                    existingTypes.Add(builtIn.Type);
+                    existingNames.Add(builtIn.Name);
+                    changed = true;
+                }
+                else
+                {
+                    var match = loadedData.FirstOrDefault(d => d != null && string.Equals(d.Type, builtIn.Type, StringComparison.Ordinal));
+                    if (match != null && MergeDescriptorMembers(match, builtIn))
+                    {
+                        changed = true;
+                    }
+                }
+            }
+
+            // Ensure Controller Box also exposes irq_bindings parameter on cached XMLs
+            var cb = loadedData.FirstOrDefault(d => d != null && string.Equals(d.Type, "ControllerBox", StringComparison.Ordinal));
+            if (cb != null && cb.Parameters != null && !cb.Parameters.Any(p => string.Equals(p.Name, "irq_bindings", StringComparison.Ordinal)))
+            {
+                cb.Parameters.Add(new ParameterDescriptor
+                {
+                    Name = "irq_bindings",
+                    Type = "string",
+                    DefaultValue = ""
+                });
+                changed = true;
+            }
+            return changed;
+        }
+
+        private static bool MergeDescriptorMembers(ComponentDescriptor target, ComponentDescriptor builtIn)
+        {
+            if (target == null || builtIn == null) return false;
+            bool changed = false;
+
+            if (target.Parameters == null)
+                target.Parameters = new List<ParameterDescriptor>();
+            if (builtIn.Parameters != null)
+            {
+                foreach (var bp in builtIn.Parameters)
+                {
+                    if (!target.Parameters.Any(p => string.Equals(p.Name, bp.Name, StringComparison.Ordinal)))
+                    {
+                        target.Parameters.Add(new ParameterDescriptor
+                        {
+                            Name = bp.Name,
+                            Type = bp.Type,
+                            DefaultValue = bp.DefaultValue,
+                        });
+                        changed = true;
+                    }
+                }
+            }
+
+            if (builtIn.InputPorts != null)
+            {
+                var inList = (target.InputPorts ?? Array.Empty<string>()).ToList();
+                foreach (var ip in builtIn.InputPorts)
+                {
+                    if (!inList.Contains(ip, StringComparer.Ordinal))
+                    {
+                        inList.Add(ip);
+                        changed = true;
+                    }
+                }
+                target.InputPorts = inList.ToArray();
+            }
+
+            if (builtIn.OutputPorts != null)
+            {
+                var outList = (target.OutputPorts ?? Array.Empty<string>()).ToList();
+                foreach (var op in builtIn.OutputPorts)
+                {
+                    if (!outList.Contains(op, StringComparer.Ordinal))
+                    {
+                        outList.Add(op);
+                        changed = true;
+                    }
+                }
+                target.OutputPorts = outList.ToArray();
+            }
+
+            return changed;
         }
     }
 }

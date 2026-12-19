@@ -276,6 +276,23 @@ Validated control loops (PID speed loops, protected heater drivers, filter + com
 
 ---
 
+### Step 12: Guided MCU / TIM & Interrupt Wizard, Vendor Packs & Slow-Motion Demo
+
+1. **Systematic Navigation (`MenuStrip` + 1-Row Toolbar + Left Palette)**:
+   - Use the top menu bar (`File`, `Edit`, `Controller`, `Subsystems`, `Simulation`, `Language`) and the single-row quick toolbar for everyday actions. **Subsystem Library** now sits in the left Component Palette footer (with `.psbsubsystem`/`.zip` package import/export).
+2. **Contextual 5-Step MCU / TIM & Interrupt Wizard**:
+   - Open the wizard right where MCU context lives: inside **StaTable Import -> `MCU / TIM & IRQ...`**, by right-clicking a `ControllerBox` on the Canvas -> **MCU / TIM & Interrupt Assistant...**, or inside `PythonEditorForm` (`btnMcuAssistant`).
+   - Walk through **Steps 1–5**:
+     1. **MCU & SDK**: Choose a built-in ARM Cortex-M profile (`STM32` / `GD32` / `AT32` / `APM32`), or load external `.json`/`.zip` vendor packs via **`Import Vendor Pack (.json/.zip)...`** (see [MCU Vendor Pack Spec](SPEC_MCU_VENDOR_PACK.en.md)).
+     2. **Use Case**: Pick `Compare / PWM`, `Input Capture`, `Fixed-Period ADC`, **`TIM TRGO -> ADC Synchronous Trigger + RCR`**, `External IRQ`, or `SysTick / OS Tick`.
+     3. **Timing & Pins**: Configure `PCLK`, `Prescaler`, `TOP/ARR`, `TGR/CCR`, Repetition Counter (`rcr`), `trgo_source`, `break_enable` (`BKIN` fault latch), or `McuSysTick` interval.
+     4. **StaTable IRQ / Custom Python & AI**: Bind timer/ADC/fault interrupts (`irq_*`) to `ControllerBox` globals, or generate custom peripheral/AI logic when specialized hardware behavior is needed.
+     5. **Review & Apply**: Click finish/attach so importing or updating the `ControllerBox` automatically places and wires `MtuTimeBase`, `MtuCompareMatch`, `McuAdc` (`ext_trigger`), `McuSysTick`, or `McuExtIrq` on the Canvas.
+3. **Slow-Motion Automated GUI Walkthrough**:
+   - Run `.\tools\run_slow_demo.ps1` (adjust speed with `-StepDelayMs 2000`) to watch the entire MenuBar -> StaTable XML -> `GD32F303` / `TIM TRGO -> ADC` + `RCR=1` Wizard -> Code Generation -> Auto-Wired Canvas flow execute slowly step by step.
+
+---
+
 ## Part 4: CLI Quantitative Evaluation & Troubleshooting
 
 ### 4.1 CLI Evaluation & Screenshot Regeneration Commands
@@ -296,6 +313,10 @@ python -m pytest tests\test_ai_prompt_assistant.py -v
 
 # 4. Recapture all 23 manual screenshots (01..23) via FlaUI E2E tests
 .\tools\capture_manual_screenshots.ps1
+
+# 5. Run MCU peripheral tests + slow-motion live walkthrough demo
+python -m pytest tests\test_mcu_peripherals.py -v
+.\tools\run_slow_demo.ps1 -StepDelayMs 1300
 ```
 
 ### 4.2 Common Issues & Fixes

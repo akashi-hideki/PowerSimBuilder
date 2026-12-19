@@ -1,7 +1,7 @@
 # PowerSimBuilder Detailed Design Specification (v1.17.0)
 
 > **Target Version**: PowerSimBuilder v1.17.0 (`.NET 10 WinForms x64` + `Python 3.10+`)
-> **Related Manuals**: [User Manual (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [Architecture Overview](ARCHITECTURE.md)
+> **Related Manuals**: [User Manual (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [Architecture Overview](ARCHITECTURE.md) · [MCU Vendor Pack Spec (EN)](SPEC_MCU_VENDOR_PACK.en.md)
 
 ---
 
@@ -23,8 +23,8 @@ Design constraints enforced across the codebase:
 
 | Layer | Directory / Assembly | Key Types / Files | Responsibilities |
 |---|---|---|---|
-| **Desktop UI** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | Visual schematic editing, palette management, `.psbproj` persistence, dirty-state (`IsModified`) tracking |
-| **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python editing, physics FMU binding, subsystem interface wizard, StaTable Role Function authoring & temp review UI |
+| **Desktop UI** | `CanvasForm/` | `MainForm` (`menuStripMain` + `toolStrip1`), `DesignCanvas`, `ComponentControl`, `ComponentPalette` (`subsystemLibraryButton`), `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | Systematic `File/Edit/Controller/Subsystems/Simulation/Language` menu, grouped quick-access toolbar, palette library footer, schematic editing, `.psbproj` persistence |
+| **Editors & Wizards** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `SubsystemPackageDialogs`, `PhysicsConnectionDialog`, `McuInterruptAssistantForm`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python editing, physics FMU binding, subsystem `.psbsubsystem`/`.zip` packaging, 5-step MCU/TIM & Interrupt Wizard, Role Function authoring & AI assistant |
 | **StaTable Bridge** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML ingestion, NCalc condition/action translation, I/O port selection, `*_powersim.py` synthesis |
 | **Parts & Packaging** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | C#–Python CLI bridges for subsystem export/import/scanning and `.psblog` ingestion |
 | **Simulation Engine** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `LivePlotMonitorForm`, `PsblogParser`, `PsblogTraceDto` | Builds `demo_main.py`, streams live waveforms (`PSB_LIVE:`) & `PSB_CONTROL_FILE` pause/stop control, parses UART signal logs |
@@ -136,3 +136,19 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
   - `PowerSimBuilder.Tests/` (`.NET 10` xUnit unit tests, `parallelizeAssembly=false`)
   - `tests/PowerSimBuilder.UITests/` (FlaUI UIA3 GUI E2E + `ManualScreenshotTests` capturing `01`–`23` using non-blocking Win32 `BM_CLICK` on modal triggers)
   - `tests/test_subsystem_export_qa.py`, `tests/test_subsystem_quantitative_eval.py`, `tests/test_role_function_assistant.py`, `tests/test_ai_prompt_assistant.py`, `tests/test_role_function_quant_eval.py`, and `tests/python/` (`pytest` suites with explicit `sys.modules['user_components*']` cache isolation across temp test directories).
+
+---
+
+## 7. Systematic UI, Pluggable MCU Vendor Packs & TIM / Interrupt Architecture
+
+1. **Systematic MainForm Navigation (`MainForm.cs`, `MainForm.Designer.cs`)**:
+   - Adds a top-level `MenuStrip` (`menuStripMain`: `File`, `Edit`, `Controller`, `Subsystems`, `Simulation`, `Language`) paired with a compact 1-row quick-access `toolStrip1`.
+   - Moves `Subsystem Library` into the left Component Palette 2-row footer (`subsystemLibraryButton`) and removes global MCU setup clutter from the main toolbar in favor of contextual entry points (`StaTableImportForm.btnMcuSetup`, `DesignCanvas` right-click `MenuMcuInterruptSetup`, and `PythonEditorForm.btnMcuAssistant` when editing `ControllerBox` / `STABLE_USER_CODE`).
+2. **Pluggable MCU Vendor Packs (`SimPartsManege/McuVendorPackLoader.cs`, `Resources/mcu_vendors/arm_cortex_m_popular.json`)**:
+   - Loads standalone JSON chip/timer packs (`schema_version: 1`) from bundled `Resources/mcu_vendors/`, shared `%APPDATA%\PowerSimBuilder\mcu_vendors` (`PSB_MCU_VENDORS_DIR` / `AppSettings.McuVendorsRoot`), and `<project>\mcu_vendors\`, plus `.zip` vendor bundles carrying optional `user_components/<CompName>/`.
+   - Built-in defaults target mainstream ARM Cortex-M controllers (`STM32`, `GD32`, `AT32`, `APM32`); silicon vendors (e.g., Renesas RA/RZ) can export templates (`BuildTemplatePackJson`) and supply packs externally without rebuilding PowerSimBuilder (see [SPEC_MCU_VENDOR_PACK.en.md](SPEC_MCU_VENDOR_PACK.en.md)).
+3. **5-Step Guided MCU / TIM & Interrupt Wizard & Hardware Peripherals (`McuInterruptAssistantForm.cs`, `src/python_runtime/components/mcu_peripherals.py`)**:
+   - Guides users through Steps 1–5 (`MCU & SDK`, `Use Case 0..6`, `Timing & Pins`, `StaTable IRQ`, `Review & Apply` / `Custom Python & AI`) and attaches `StaTableImportForm.PendingMcuPreset` so `MainForm.ApplyPendingMcuPresetOnImport` auto-places and wires peripherals when importing StaTable XML.
+   - `mcu_peripherals.py` implements hardware-accurate simulation blocks exposed in the palette (`ComponentDescriptorDictionary` & `ComponentPaletteStorage.MergeDescriptorMembers`): `McuSysTick`, `MtuTimeBase` (`rcr` repetition counter, `trgo_source`, `uev_irq`, `trgo`), `MtuCompareMatch` (`break_enable`, `bkin`, `break_clear`, `break_latched`, `break_irq`, `trgo`), `MtuInputCapture`, `McuAdc` (`trigger_mode` = `periodic` / `ext_trigger` / `both`, `trig_in`), and `McuExtIrq`.
+4. **Opt-In Live Slow-Motion GUI Walkthrough (`SlowMotionDemoTests.cs`, `tools/run_slow_demo.ps1`)**:
+   - End-to-end FlaUI desktop demo (`PSB_RUN_SLOW_DEMO=1`, configurable `PSB_DEMO_STEP_DELAY_MS`) visually exercising StaTable import, GD32F303 TIM `TRGO->ADC` + `RCR=1` wizard configuration, code generation, and live Canvas block wiring while remaining a fast no-op in regular CI runs.

@@ -11,6 +11,7 @@ namespace PowerSimBuilder
         private System.Windows.Forms.TextBox txtPreview;
         private System.Windows.Forms.Button btnGenerate;
         private System.Windows.Forms.Button btnCancel;
+        private System.Windows.Forms.Button btnMcuSetup;
 
         protected override void Dispose(bool disposing)
         {
@@ -30,6 +31,7 @@ namespace PowerSimBuilder
             this.txtPreview = new System.Windows.Forms.TextBox();
             this.btnGenerate = new System.Windows.Forms.Button();
             this.btnCancel = new System.Windows.Forms.Button();
+            this.btnMcuSetup = new System.Windows.Forms.Button();
             this.SuspendLayout();
             //
             // lblFilePath
@@ -109,11 +111,25 @@ namespace PowerSimBuilder
             this.btnCancel.Text = I18n.T("Common.BtnCancel");
             this.btnCancel.UseVisualStyleBackColor = true;
             //
+            // btnMcuSetup
+            //
+            this.btnMcuSetup.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+            this.btnMcuSetup.Location = new System.Drawing.Point(12, 430);
+            this.btnMcuSetup.Name = "btnMcuSetup";
+            this.btnMcuSetup.Size = new System.Drawing.Size(176, 30);
+            this.btnMcuSetup.TabIndex = 7;
+            this.btnMcuSetup.Text = I18n.T("StaTableImport.BtnMcuSetup") == "StaTableImport.BtnMcuSetup"
+                ? "MCU / TIM & IRQ..."
+                : I18n.T("StaTableImport.BtnMcuSetup");
+            this.btnMcuSetup.UseVisualStyleBackColor = true;
+            this.btnMcuSetup.Click += new System.EventHandler(this.btnMcuSetup_Click);
+            //
             // StaTableImportForm
             //
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(722, 472);
+            this.Controls.Add(this.btnMcuSetup);
             this.Controls.Add(this.btnCancel);
             this.Controls.Add(this.btnGenerate);
             this.Controls.Add(this.txtPreview);

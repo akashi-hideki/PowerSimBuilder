@@ -25,6 +25,12 @@
 </p>
 <!-- SCREENSHOT GALLERY END -->
 
+## Unreleased (Local Branch Additions)
+
+- **Systematic UI & Contextual 5-Step MCU / TIM & Interrupt Wizard (`McuInterruptAssistantForm`)**:
+  - Top `MenuStrip` (`File`, `Edit`, `Controller`, `Subsystems`, `Simulation`, `Language`), single-row quick toolbar, and Left Palette `Subsystem Library` footer (with `.psbsubsystem` / `.zip` package dialogs).
+  - Pluggable external MCU Vendor Packs (`arm_cortex_m_popular.json` for STM32 / GD32 / AT32 / APM32, plus external `.json`/`.zip` vendor drop-ins — see [MCU Vendor Pack Spec (EN)](docs/SPEC_MCU_VENDOR_PACK.en.md) · [(ZH)](docs/SPEC_MCU_VENDOR_PACK.zh.md)), `McuSysTick`, `MtuTimeBase` (`RCR` / `TRGO`), `McuAdc` (`ext_trigger`), and `MtuCompareMatch` (`BKIN`), plus opt-in slow-motion GUI walkthrough (`.\tools\run_slow_demo.ps1`).
+
 ## What's New in v1.19.0
 
 - **Interactive Plot Signal Selector, Graph Layout Presets & Y-Range Controls (`PlotSignalsForm`, `PlotPresetStore`)**:

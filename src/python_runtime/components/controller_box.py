@@ -90,6 +90,7 @@ class ControllerBox(Component):
             "overheat_fired": False,
             "door_fired": False,
         }
+        self._prev_irq_inputs: dict[str, bool] = {}
 
         self._input_globals = list(input_globals) if input_globals else list(DEFAULT_INPUT_GLOBALS)
         self._output_globals = (
@@ -142,7 +143,10 @@ class ControllerBox(Component):
         else:
             self._globals["g_system_tick"] = int(round(t * 1000.0))
 
-        # 2.5) Auto-fire events (demo driver) BEFORE tick, so transitions run this tick
+        # 2.5) Dispatch bound IRQ input pulses -> StaTable layer events
+        self._dispatch_irq_bindings()
+
+        # 2.6) Auto-fire events (demo driver) BEFORE tick, so transitions run this tick
         self._fire_auto_events()
 
         # 3) Tick the StaTable runtime (drives all 7 layers)
@@ -176,6 +180,35 @@ class ControllerBox(Component):
             "overheat_fired": False,
             "door_fired": False,
         }
+        self._prev_irq_inputs = {}
+
+    def _dispatch_irq_bindings(self) -> None:
+        """Fire StaTable events when bound IRQ input ports see a rising edge."""
+        raw = str(self.parameters.get("irq_bindings", "") or "").strip()
+        if not raw or self._runtime is None:
+            return
+        for item in raw.replace(";", ",").split(","):
+            entry = item.strip()
+            if "->" not in entry:
+                continue
+            port_name, target_spec = (p.strip() for p in entry.split("->", 1))
+            if not port_name or ":" not in target_spec:
+                continue
+            parts = [p.strip() for p in target_spec.split(":")]
+            layer_name, event_name = parts[0], parts[1]
+            mode = parts[2].lower() if len(parts) >= 3 else "direct"
+            cur_val = self.inputs.get(port_name, 0)
+            try:
+                cur_high = bool(float(cur_val) >= 0.5) if not isinstance(cur_val, bool) else cur_val
+            except (TypeError, ValueError):
+                cur_high = False
+            prev_high = self._prev_irq_inputs.get(port_name, False)
+            self._prev_irq_inputs[port_name] = cur_high
+            if cur_high and not prev_high and layer_name and event_name:
+                if mode == "queue":
+                    self._runtime.queue_event(layer_name, event_name)
+                else:
+                    self._runtime.fire_event(layer_name, event_name)
 
     # ------------------------------------------------------------------
     # Debug helpers
@@ -255,7 +288,33 @@ class ControllerBox(Component):
     @staticmethod
     def _resolve_generated_path(generated_path: str | None) -> Path:
         if generated_path:
-            return Path(generated_path).resolve()
+            raw = Path(generated_path)
+            if raw.is_file():
+                return raw.resolve()
+            fname = raw.name
+            if fname:
+                cwd = Path.cwd()
+                search_roots = [
+                    cwd,
+                    cwd / "controllers",
+                    cwd / "generated",
+                    cwd.parent,
+                    cwd.parent / "generated",
+                ]
+                for base_uc in (cwd / "user_components", cwd.parent / "user_components"):
+                    if base_uc.is_dir():
+                        try:
+                            for sub_dir in base_uc.iterdir():
+                                if sub_dir.is_dir():
+                                    search_roots.append(sub_dir / "controllers")
+                                    search_roots.append(sub_dir)
+                        except OSError:
+                            pass
+                for folder in search_roots:
+                    cand = folder / fname
+                    if cand.is_file():
+                        return cand.resolve()
+            return raw.resolve()
         # Priority 1: legacy test fixture (only exists in dev repo, contains real impls)
         legacy = (
             Path(__file__).resolve().parents[3]

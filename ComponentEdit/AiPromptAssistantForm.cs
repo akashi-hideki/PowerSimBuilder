@@ -103,7 +103,9 @@ namespace PowerSimBuilder.ComponentEdit
             double simTime,
             string lastStderr,
             string initialLayer,
-            string initialFunc)
+            string initialFunc,
+            string initialMode = "auto",
+            string initialGoal = "")
         {
             _codeProvider = codeProvider ?? (() => "");
             _caretLineProvider = caretLineProvider ?? (() => 1);
@@ -152,11 +154,13 @@ namespace PowerSimBuilder.ComponentEdit
                 "auto",
                 "component_logic",
                 "role_function",
+                "mcu_interrupt",
                 "debug_error",
                 "tune_sim",
                 "custom",
             });
-            _cmbMode.SelectedIndex = 0;
+            int modeIdx = !string.IsNullOrWhiteSpace(initialMode) ? _cmbMode.Items.IndexOf(initialMode) : 0;
+            _cmbMode.SelectedIndex = modeIdx >= 0 ? modeIdx : 0;
 
             row1.Controls.Add(_cmbMode);
             row1.Controls.Add(new Label { Text = T("AiPrompt.LblLang", "Prompt Lang:"), AutoSize = true, Margin = new Padding(0, 5, 4, 0) });
@@ -235,6 +239,7 @@ namespace PowerSimBuilder.ComponentEdit
                 _cmbPresets.Items.AddRange(new object[]
                 {
                     "使用 numpy 清晰实现当前角色函数/控制逻辑",
+                    "实现 STM32 / GD32 / AT32 定时器比较匹配、输入捕获与 EXTI/ADC 中断组件",
                     "排查本次仿真报错堆栈并给出简明修复原因与代码",
                     "优化 PID 阶跃响应收敛时间并抑制超调",
                     "添加过温保护联锁及安全占空比限幅 (0..100%)",
@@ -246,6 +251,7 @@ namespace PowerSimBuilder.ComponentEdit
                 _cmbPresets.Items.AddRange(new object[]
                 {
                     "Implement role/control logic cleanly with numpy",
+                    "Implement STM32 / GD32 / AT32 TIM compare-match / input-capture / EXTI / ADC IRQ component",
                     "Fix the simulation traceback and explain root cause briefly",
                     "Improve PID step response settling time & prevent overshoot",
                     "Add thermal overheat protection & safe duty clamp (0..100%)",
@@ -585,6 +591,11 @@ namespace PowerSimBuilder.ComponentEdit
             Controls.Add(topPanel);
             Controls.Add(bottomContainer);
 
+            if (!string.IsNullOrWhiteSpace(initialGoal))
+            {
+                SetGoalText(initialGoal);
+            }
+
             _cmbMode.SelectedIndexChanged += async (_, __) => await RebuildPromptAsync();
             _cmbLang.SelectedIndexChanged += async (_, __) => await RebuildPromptAsync();
             _chkSlim.CheckedChanged += async (_, __) => await RebuildPromptAsync();
@@ -842,6 +853,14 @@ namespace PowerSimBuilder.ComponentEdit
             sb.AppendLine("## Runtime Contract");
             sb.AppendLine("- Standard library + numpy only; preserve inputs / outputs / parameters / update(self, t, dt, sim_data).");
             sb.AppendLine($"- Simulation t_end = {simTime:g} s.");
+            if (chosen == "mcu_interrupt")
+            {
+                sb.AppendLine();
+                sb.AppendLine("## ARM MCU (STM32 / GD32 / AT32) TIM / EXTI / ADC Guidelines");
+                sb.AppendLine("- Built-in composable helpers: McuAdc, MtuTimeBase (TIM PSC/ARR), MtuCompareMatch (TIM CCR/PWM), MtuInputCapture, McuExtIrq (EXTI).");
+                sb.AppendLine("- Model STM32 HAL / GD32 timer_* / AT32 tmr_* logic with wrap-safe crossing across dt steps and 1-step IRQ pulses.");
+                sb.AppendLine("- Connect IRQ outputs to ControllerBox irq_bindings (port->Layer:EVENT[:queue|direct]).");
+            }
             if (!string.IsNullOrWhiteSpace(lastStderr))
             {
                 sb.AppendLine();

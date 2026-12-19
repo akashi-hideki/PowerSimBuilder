@@ -69,6 +69,8 @@ namespace PowerSimBuilder
             if (activeWorkspace != null && !string.IsNullOrWhiteSpace(activeWorkspace.UserComponentsDir))
                 AddDir(Path.Combine(activeWorkspace.UserComponentsDir, subsystemName));
             AddDir(Path.Combine(baseCwd, "user_components", subsystemName));
+            if (!string.IsNullOrWhiteSpace(AppSettings.SharedSubsystemsRoot))
+                AddDir(Path.Combine(AppSettings.SharedSubsystemsRoot, subsystemName));
 
             // 1. Prefer editable source_project.psbproj
             foreach (var dir in candidateDirs)

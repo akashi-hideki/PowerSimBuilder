@@ -43,9 +43,31 @@ namespace PowerSimBuilder
         /// <summary>Optional per-project generated/ directory preferred as SaveFileDialog initial dir.</summary>
         public string InitialGeneratedDirectory { get; set; } = "";
 
+        /// <summary>Optional Phase 2 MCU/TIM plan attached during StaTable import.</summary>
+        public PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm.McuPresetSpec PendingMcuPreset { get; private set; }
+
         // ==============================================================
         // Browse
         // ==============================================================
+
+        private void btnMcuSetup_Click(object sender, EventArgs e)
+        {
+            string projDir = !string.IsNullOrWhiteSpace(InitialGeneratedDirectory)
+                ? (Path.GetDirectoryName(InitialGeneratedDirectory) ?? Directory.GetCurrentDirectory())
+                : Directory.GetCurrentDirectory();
+            string defaultLayer = (_currentProject != null && _currentProject.Tabs != null && _currentProject.Tabs.Count > 0)
+                ? _currentProject.Tabs[0].LayerName
+                : null;
+            using var dlg = new PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm(
+                null,
+                projDir,
+                initialIrqLayer: defaultLayer);
+            if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ConfirmedPresetSpec != null)
+            {
+                PendingMcuPreset = dlg.ConfirmedPresetSpec;
+                btnMcuSetup.Text = "MCU / TIM (Ready)";
+            }
+        }
 
         private void btnBrowse_Click(object sender, EventArgs e)
         {

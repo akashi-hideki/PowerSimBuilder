@@ -41,17 +41,37 @@ namespace PowerSimBuilder
         public MainForm()
         {
             InitializeComponent();
+            EnsureSystematicMenuBar();
             SetupLanguageMenu();
         }
         /// <summary>
-        /// Adds the language selector to the toolbar.
+        /// Adds the language selector to the Language menu on the MenuStrip (or toolbar fallback).
         /// Changing the language writes settings.json and asks the user to
         /// restart (real-time refresh is out of scope; matches StaTable).
         /// </summary>
         private void SetupLanguageMenu()
         {
-            if (toolStrip1 == null) return;
+            var enItem = new ToolStripMenuItem(I18n.T("I18n.LangEnglish"))
+            {
+                Checked = I18n.CurrentLanguage == "en"
+            };
+            enItem.Click += (s, e) => OnChangeLanguage("en");
 
+            var zhItem = new ToolStripMenuItem(I18n.T("I18n.LangChinese"))
+            {
+                Checked = I18n.CurrentLanguage == "zh"
+            };
+            zhItem.Click += (s, e) => OnChangeLanguage("zh");
+
+            if (_menuLanguage != null)
+            {
+                _menuLanguage.DropDownItems.Clear();
+                _menuLanguage.DropDownItems.Add(enItem);
+                _menuLanguage.DropDownItems.Add(zhItem);
+                return;
+            }
+
+            if (toolStrip1 == null) return;
             var langMenu = new ToolStripDropDownButton
             {
                 Name = "languageButton",
@@ -59,21 +79,8 @@ namespace PowerSimBuilder
                 Text = I18n.T("I18n.LangMenu"),
                 ToolTipText = "Language / 语言"
             };
-
-            var enItem = new ToolStripMenuItem(I18n.T("I18n.LangEnglish"))
-            {
-                Checked = I18n.CurrentLanguage == "en"
-            };
-            enItem.Click += (s, e) => OnChangeLanguage("en");
             langMenu.DropDownItems.Add(enItem);
-
-            var zhItem = new ToolStripMenuItem(I18n.T("I18n.LangChinese"))
-            {
-                Checked = I18n.CurrentLanguage == "zh"
-            };
-            zhItem.Click += (s, e) => OnChangeLanguage("zh");
             langMenu.DropDownItems.Add(zhItem);
-
             toolStrip1.Items.Add(langMenu);
         }
 
@@ -191,7 +198,7 @@ namespace PowerSimBuilder
                 }
                 catch (Exception) { /* user_components may not exist */ }
 
-                var subsystemDescs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                var subsystemDescs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(cwd, AppSettings.SharedSubsystemsRoot);
 
                 int paletteBefore = componentPalette1.AvailableComponents.Count;
                 int addOk = 0, addFail = 0;
@@ -238,9 +245,9 @@ namespace PowerSimBuilder
             InitializeTabbedCanvasHost(canvasPanel, designCanvas1);
             ReplaceControl(palettePanel, componentPalette1);
 
-            // パレット下端にボタン（追加/編集/削除）用の余白を確保
+            // パレット下端にボタン（追加/編集/削除 + サブシステムパック管理）用の余白を確保
             // これにより末尾コンポーネントがボタンに隠れず、スクロールで表示可能
-            componentPalette1.Padding = new Padding(0, 0, 0, 40);
+            componentPalette1.Padding = new Padding(0, 0, 0, 78);
 
             InitializeRuntimeComponents();
             RegisterRootTabSession();
@@ -334,6 +341,8 @@ namespace PowerSimBuilder
             componentPalette1.ReregisterSubsystemRequested += (_, subName) => ReregisterSubsystem(subName);
             componentPalette1.VersionHistoryRequested += (_, subName) => ShowSubsystemVersionHistory(subName);
             componentPalette1.ExportPackageRequested += (_, subName) => ExportSubsystemPackage(subName);
+            designCanvas1.PackageFileDropped += (_, filePath) => ImportDroppedSubsystemPackage(filePath);
+            designCanvas1.McuInterruptSetupRequested += (_, ctrl) => ShowMcuInterruptAssistantDialog(ctrl);
             this.Shown += OnPsblogImportTestShown;
             EnsureSubsystemMenu();
         }
@@ -378,47 +387,11 @@ namespace PowerSimBuilder
             removePalletButton.Click += deletePaletteButton_Click;
             propertyGrid1.PropertyValueChanged += propertyGrid1_PropertyValueChanged;
 
-            // Task 3-C-9: パラメータ編集ボタン（動的追加）
-            var paramsEditButton = new ToolStripButton
-            {
-                Name = "paramsEditButton",
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                Text = I18n.T("MainForm.BtnParametersEdit"),
-            };
-            paramsEditButton.Click += paramsEditButton_Click;
-            toolStrip1.Items.Add(paramsEditButton);
-
-            // Phase 3b: Save selection as group
-            var saveGroupButton = new ToolStripButton
-            {
-                Name = "saveGroupButton",
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                Text = I18n.T("MainForm.BtnSaveGroup"),
-            };
-            saveGroupButton.Click += saveGroupButton_Click;
-            toolStrip1.Items.Add(saveGroupButton);
-
-            // Phase 4b: Load group
-            var loadGroupButton = new ToolStripButton
-            {
-                Name = "loadGroupButton",
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                Text = I18n.T("MainForm.BtnLoadGroup"),
-            };
-            loadGroupButton.Click += loadGroupButton_Click;
-            toolStrip1.Items.Add(loadGroupButton);
-
-            // Phase 5-2b: Import signal log
-            var importPsblogButton = new ToolStripButton
-            {
-                Name = "importPsblogButton",
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                Text = I18n.T("MainForm.BtnImportPsblog"),
-            };
-            importPsblogButton.Click += importPsblogButton_Click;
-            toolStrip1.Items.Add(importPsblogButton);
-
-            // [v1.10.2] New Project button (leftmost)
+            // Organize Quick-Access Toolbar (toolStrip1) in systematic left-to-right workflow order:
+            //   1) Project (New / Load / Save)
+            //   2) Edit & Canvas (Undo / Redo / Edit Parameters / Arrange)
+            //   3) Controller & Subsystems (StaTable Import / Register Subsystem appended in EnsureSubsystemMenu)
+            //   4) Simulate & Archive (Create Simulation / Simulation Archive dropdown appended in EnsureSubsystemMenu)
             var newProjectButton = new ToolStripButton
             {
                 Name = "newProjectButton",
@@ -426,7 +399,33 @@ namespace PowerSimBuilder
                 Text = I18n.T("MainForm.BtnNewProject"),
             };
             newProjectButton.Click += newProjectButton_Click;
-            toolStrip1.Items.Insert(0, newProjectButton);
+
+            var paramsEditButton = new ToolStripButton
+            {
+                Name = "paramsEditButton",
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                Text = I18n.T("MainForm.BtnParametersEdit"),
+            };
+            paramsEditButton.Click += paramsEditButton_Click;
+
+            toolStrip1.SuspendLayout();
+            toolStrip1.GripStyle = ToolStripGripStyle.Hidden;
+            toolStrip1.Items.Clear();
+            toolStrip1.Items.AddRange(new ToolStripItem[]
+            {
+                newProjectButton,
+                loadButton,
+                saveButton,
+                new ToolStripSeparator(),
+                undoButton,
+                redoButton,
+                paramsEditButton,
+                arrangeButton,
+                new ToolStripSeparator(),
+                staTableImportButton,
+                createSimButton,
+            });
+            toolStrip1.ResumeLayout(true);
         }
 
         private static void TraceDiag(string msg)
@@ -936,6 +935,12 @@ namespace PowerSimBuilder
         /// Save current canvas to path (ZIP if .psbproj, JSON otherwise).
         /// Extracted from saveButton_Click for headless automation.
         /// </summary>
+        private MenuStrip _mainMenuStrip;
+        private ToolStripMenuItem _menuSave;
+        private ToolStripMenuItem _menuUndo;
+        private ToolStripMenuItem _menuRedo;
+        private ToolStripMenuItem _menuLanguage;
+        private Button _subsystemLibraryPaletteButton;
         private double _currentTEnd = 5.0;
         // ===== v1.15.x: サブシステム登録機能 =====
 
@@ -945,44 +950,167 @@ namespace PowerSimBuilder
             return string.IsNullOrEmpty(s) || s == key ? fallback : s;
         }
 
+        private void EnsureSystematicMenuBar()
+        {
+            if (_mainMenuStrip != null) return;
+
+            _mainMenuStrip = new MenuStrip
+            {
+                Name = "menuStripMain",
+                Dock = DockStyle.Top,
+                GripStyle = ToolStripGripStyle.Hidden,
+            };
+
+            // 1. File
+            var mFile = new ToolStripMenuItem(T("Menu.File", "File")) { Name = "menuFile" };
+            var mNew = new ToolStripMenuItem(I18n.T("MainForm.BtnNewProject")) { Name = "menuFileNew", ShortcutKeys = Keys.Control | Keys.N };
+            mNew.Click += newProjectButton_Click;
+            var mLoad = new ToolStripMenuItem(I18n.T("Common.BtnLoad")) { Name = "menuFileOpen" };
+            mLoad.Click += loadButton_Click;
+            _menuSave = new ToolStripMenuItem(I18n.T("Common.BtnSave")) { Name = "menuFileSave", ShortcutKeys = Keys.Control | Keys.S, Enabled = false };
+            _menuSave.Click += saveButton_Click;
+            var mSaveAs = new ToolStripMenuItem(I18n.T("MainForm.BtnSaveAs")) { Name = "menuFileSaveAs" };
+            mSaveAs.Click += saveAsButton_Click;
+            var mExit = new ToolStripMenuItem(T("Menu.FileExit", "Exit")) { Name = "menuFileExit" };
+            mExit.Click += (_, __) => Close();
+            mFile.DropDownItems.AddRange(new ToolStripItem[] { mNew, mLoad, _menuSave, mSaveAs, new ToolStripSeparator(), mExit });
+
+            // 2. Edit
+            var mEdit = new ToolStripMenuItem(T("Menu.Edit", "Edit")) { Name = "menuEdit" };
+            _menuUndo = new ToolStripMenuItem(I18n.T("Common.BtnUndo")) { Name = "menuEditUndo", Enabled = false };
+            _menuUndo.Click += undoButton_Click;
+            _menuRedo = new ToolStripMenuItem(I18n.T("Common.BtnRedo")) { Name = "menuEditRedo", Enabled = false };
+            _menuRedo.Click += redoButton_Click;
+            var mParams = new ToolStripMenuItem(I18n.T("MainForm.BtnParametersEdit")) { Name = "menuEditParams" };
+            mParams.Click += paramsEditButton_Click;
+            var mArrange = new ToolStripMenuItem(I18n.T("MainForm.BtnArrange")) { Name = "menuEditArrange" };
+            mArrange.Click += arrangeButton_Click;
+            var mSaveGroup = new ToolStripMenuItem(I18n.T("MainForm.BtnSaveGroup")) { Name = "menuEditSaveGroup" };
+            mSaveGroup.Click += saveGroupButton_Click;
+            var mLoadGroup = new ToolStripMenuItem(I18n.T("MainForm.BtnLoadGroup")) { Name = "menuEditLoadGroup" };
+            mLoadGroup.Click += loadGroupButton_Click;
+            mEdit.DropDownItems.AddRange(new ToolStripItem[] { _menuUndo, _menuRedo, new ToolStripSeparator(), mParams, mArrange, new ToolStripSeparator(), mSaveGroup, mLoadGroup });
+
+            // 3. Controller / StaTable
+            var mCtrl = new ToolStripMenuItem(T("Menu.Controller", "Controller")) { Name = "menuController" };
+            var mStaTable = new ToolStripMenuItem(I18n.T("MainForm.BtnStaTableImport")) { Name = "menuCtrlStaTableImport" };
+            mStaTable.Click += staTableImportButton_Click;
+            mCtrl.DropDownItems.Add(mStaTable);
+
+            // 4. Subsystems
+            var mSub = new ToolStripMenuItem(T("Menu.Subsystems", "Subsystems")) { Name = "menuSubsystems" };
+            var mRegSub = new ToolStripMenuItem(T("Subsystem.ToolbarButton", "Register Subsystem")) { Name = "menuSubRegister" };
+            mRegSub.Click += registerSubsystemMenuItem_Click;
+            var mSubLib = new ToolStripMenuItem(T("Subsystem.LibraryButton", "Subsystem Library")) { Name = "menuSubLibrary" };
+            mSubLib.Click += (_, __) => ShowSubsystemLibraryDialog();
+            mSub.DropDownItems.AddRange(new ToolStripItem[] { mRegSub, mSubLib });
+
+            // 5. Simulation
+            var mSim = new ToolStripMenuItem(T("Menu.Simulation", "Simulation")) { Name = "menuSimulation" };
+            var mCreateSim = new ToolStripMenuItem(I18n.T("MainForm.BtnCreateSim")) { Name = "menuSimCreateRun" };
+            mCreateSim.Click += createSimButton_Click;
+            var mPlotSig = new ToolStripMenuItem(T("PlotSignals.ToolbarButton", "Plot Signals...")) { Name = "menuSimPlotSignals" };
+            mPlotSig.Click += (_, __) => ShowPlotSignalsDialog();
+            var mRebuild = new ToolStripMenuItem(T("SimArchive.MenuRebuild", "Rebuild Simulation Script from Canvas")) { Name = "menuSimRebuildTop" };
+            mRebuild.Click += (_, __) => RebuildSimulationFromCanvas();
+            var mHistory = new ToolStripMenuItem(T("SimArchive.MenuHistory", "Run History & Reproduce...")) { Name = "menuSimHistoryTop" };
+            mHistory.Click += (_, __) => ShowSimulationHistoryDialog();
+            var mPsblog = new ToolStripMenuItem(I18n.T("MainForm.BtnImportPsblog")) { Name = "menuSimImportPsblog" };
+            mPsblog.Click += importPsblogButton_Click;
+            var mExportZip = new ToolStripMenuItem(T("SimArchive.MenuExportZip", "Export Simulation ZIP...")) { Name = "menuSimExportZipTop" };
+            mExportZip.Click += (_, __) => ExportCurrentSimulationZip();
+            var mOpenFolder = new ToolStripMenuItem(T("SimArchive.MenuOpenFolder", "Open Project Simulation Folder")) { Name = "menuSimOpenFolderTop" };
+            mOpenFolder.Click += (_, __) => OpenProjectSimulationFolder();
+            mSim.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                mCreateSim,
+                mPlotSig,
+                new ToolStripSeparator(),
+                mRebuild,
+                mHistory,
+                mPsblog,
+                new ToolStripSeparator(),
+                mExportZip,
+                mOpenFolder,
+            });
+
+            // 6. Language
+            _menuLanguage = new ToolStripMenuItem(I18n.T("I18n.LangMenu")) { Name = "menuLanguage" };
+
+            _mainMenuStrip.Items.AddRange(new ToolStripItem[] { mFile, mEdit, mCtrl, mSub, mSim, _menuLanguage });
+
+            // Add LAST to Controls (highest child index among Dock=Top controls) so MenuStrip docks
+            // at y=0 (Row 1), while toolStrip1 remains at a lower index so toolStrip1 docks below it (y=24)
+            // and Controls.OfType<ToolStrip>().FirstOrDefault() continues returning toolStrip1.
+            this.MainMenuStrip = _mainMenuStrip;
+            this.Controls.Add(_mainMenuStrip);
+        }
+
         private void EnsureSubsystemMenu()
         {
-            // 新規コンテナを作らず既存 toolStrip1 に統合（レイアウト変動ゼロ）
-            var ts = System.Linq.Enumerable.FirstOrDefault(
-                this.Controls.OfType<ToolStrip>());
+            EnsureSystematicMenuBar();
+            var ts = toolStrip1;
             if (ts == null) return;
 
             var existing = System.Linq.Enumerable.FirstOrDefault(
                 ts.Items.OfType<ToolStripButton>(),
                 b => b.Name == "subsystemRegisterButton");
-            if (existing != null) return;
-
-            var btn = new ToolStripButton
+            if (existing == null)
             {
-                Name = "subsystemRegisterButton",
-                AccessibleName = "subsystemRegisterButton",   // for UIA / FlaUI
-                Text = T("Subsystem.ToolbarButton", "サブシステム登録"),
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                ToolTipText = T("Subsystem.ToolbarTooltip",
-                    "現在のキャンバスをサブシステムとして登録"),
-            };
-            btn.Click += registerSubsystemMenuItem_Click;
-            ts.Items.Add(new ToolStripSeparator());
-            ts.Items.Add(btn);
+                var btn = new ToolStripButton
+                {
+                    Name = "subsystemRegisterButton",
+                    AccessibleName = "subsystemRegisterButton",   // for UIA / FlaUI
+                    Text = T("Subsystem.ToolbarButton", "サブシステム登録"),
+                    DisplayStyle = ToolStripItemDisplayStyle.Text,
+                    ToolTipText = T("Subsystem.ToolbarTooltip",
+                        "現在のキャンバスをサブシステムとして登録"),
+                };
+                btn.Click += registerSubsystemMenuItem_Click;
+                int simIdx = ts.Items.IndexOf(createSimButton);
+                if (simIdx >= 0)
+                {
+                    ts.Items.Insert(simIdx, btn);
+                    ts.Items.Insert(simIdx + 1, new ToolStripSeparator());
+                }
+                else
+                {
+                    ts.Items.Add(btn);
+                }
+            }
 
-            var libBtn = new ToolStripButton
+            EnsureSubsystemPaletteButton();
+            EnsureSimulationMenu(ts);
+        }
+
+        private void EnsureSubsystemPaletteButton()
+        {
+            if (_subsystemLibraryPaletteButton != null) return;
+
+            int y = removePalletButton != null ? removePalletButton.Bottom + 6 : 636;
+            int x = addButton != null ? addButton.Left : 12;
+            int w = (removePalletButton != null && addButton != null)
+                ? (removePalletButton.Right - addButton.Left)
+                : 256;
+
+            _subsystemLibraryPaletteButton = new Button
             {
                 Name = "subsystemLibraryButton",
                 AccessibleName = "subsystemLibraryButton",
-                Text = T("Subsystem.LibraryButton", "サブシステム管理"),
-                DisplayStyle = ToolStripItemDisplayStyle.Text,
-                ToolTipText = T("Subsystem.LibraryTooltip",
-                    "登録済みサブシステム一覧・.psbsubsystem の配布と読込"),
+                Text = T("Subsystem.LibraryButton", "Subsystems & Packs (.psbsubsystem)..."),
+                Location = new Point(x, y),
+                Size = new Size(Math.Max(220, w), 28),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+                UseVisualStyleBackColor = true,
             };
-            libBtn.Click += (_, __) => ShowSubsystemLibraryDialog();
-            ts.Items.Add(libBtn);
-
-            EnsureSimulationMenu(ts);
+            var tip = new ToolTip();
+            tip.SetToolTip(
+                _subsystemLibraryPaletteButton,
+                T("Subsystem.LibraryTooltip", "Manage subsystems and import/export .psbsubsystem packs"));
+            _subsystemLibraryPaletteButton.Click += (_, __) => ShowSubsystemLibraryDialog();
+            this.Controls.Add(_subsystemLibraryPaletteButton);
+            this.Controls.SetChildIndex(_subsystemLibraryPaletteButton, 0);
+            _subsystemLibraryPaletteButton.BringToFront();
         }
 
         private void EnsureSimulationMenu(ToolStrip ts)
@@ -1023,6 +1151,11 @@ namespace PowerSimBuilder
             { Name = "menuSimExportZip" };
             itemExportZip.Click += (_, __) => ExportCurrentSimulationZip();
 
+            var itemImportLog = new ToolStripMenuItem(
+                I18n.T("MainForm.BtnImportPsblog"))
+            { Name = "menuSimImportPsblogDrop" };
+            itemImportLog.Click += importPsblogButton_Click;
+
             var itemOpenFolder = new ToolStripMenuItem(
                 T("SimArchive.MenuOpenFolder", "Open Project Simulation Folder"))
             { Name = "menuSimOpenFolder" };
@@ -1033,6 +1166,7 @@ namespace PowerSimBuilder
                 itemPlotSignals,
                 itemHistory,
                 itemRebuild,
+                itemImportLog,
                 new ToolStripSeparator(),
                 itemExportZip,
                 itemOpenFolder,
@@ -1299,22 +1433,42 @@ namespace PowerSimBuilder
         {
             if (string.IsNullOrWhiteSpace(subsystemName)) return;
             var cwd = Directory.GetCurrentDirectory();
-            var ucDir = Path.Combine(cwd, "user_components");
+            var desc = System.Linq.Enumerable.FirstOrDefault(
+                componentPalette1.AvailableComponents,
+                d => string.Equals(d.Name, subsystemName, StringComparison.Ordinal));
+            var ucDir = (!string.IsNullOrWhiteSpace(desc?.SubsystemDir) && Directory.Exists(desc.SubsystemDir))
+                ? (Path.GetDirectoryName(desc.SubsystemDir) ?? Path.Combine(cwd, "user_components"))
+                : Path.Combine(cwd, "user_components");
 
+            using var metaDlg = new SubsystemPackageExportForm(
+                subsystemName,
+                desc?.Version ?? "1.0.0",
+                desc?.Vendor ?? "",
+                desc?.License ?? "",
+                desc?.Homepage ?? "");
+            if (metaDlg.ShowDialog(this) != DialogResult.OK) return;
+
+            var ext = metaDlg.PreferredExtension;
             using var sfd = new SaveFileDialog
             {
                 Title = $"Export Subsystem Package ({subsystemName})",
-                Filter = "PowerSimBuilder Subsystem (*.psbsubsystem)|*.psbsubsystem",
-                DefaultExt = ".psbsubsystem",
-                FileName = subsystemName + ".psbsubsystem",
+                Filter = "PowerSimBuilder Subsystem (*.psbsubsystem;*.zip)|*.psbsubsystem;*.zip|Subsystem Package (*.psbsubsystem)|*.psbsubsystem|ZIP Archive (*.zip)|*.zip",
+                DefaultExt = ext,
+                FilterIndex = ext == ".zip" ? 3 : 2,
+                FileName = subsystemName + ext,
             };
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
             try
             {
-                var outPkg = SubsystemExporter.ExportPackage(subsystemName, sfd.FileName, ucDir);
+                var outPkg = SubsystemExporter.ExportPackage(
+                    subsystemName,
+                    sfd.FileName,
+                    ucDir,
+                    metaDlg.ResultOptions);
                 MessageBox.Show(this,
-                    $"Exported subsystem package:\n{outPkg}",
+                    $"Exported subsystem package:\n{outPkg}\n" +
+                    $"IP Mode: {(metaDlg.ResultOptions.IncludeSourceProject ? "Editable (.psbproj included)" : "Runtime-only (Black-box)")}",
                     I18n.T("Common.MsgTitleSuccess"),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -1325,41 +1479,60 @@ namespace PowerSimBuilder
             }
         }
 
-        private bool ImportSubsystemPackage(Form owner = null)
+        private void ImportDroppedSubsystemPackage(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+            if (!SubsystemExporter.LooksLikeSubsystemPackage(filePath))
+            {
+                MessageBox.Show(this,
+                    $"'{Path.GetFileName(filePath)}' does not contain subsystem.py and is not a valid PowerSimBuilder subsystem package.",
+                    I18n.T("Common.MsgTitleInfo"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            ImportSubsystemPackage(this, filePath);
+        }
+
+        private bool ImportSubsystemPackage(Form owner = null, string preselectedPackagePath = null)
         {
             var cwd = Directory.GetCurrentDirectory();
-            var ucDir = Path.Combine(cwd, "user_components");
+            var projectUcDir = Path.Combine(cwd, "user_components");
+            var sharedUcDir = AppSettings.SharedSubsystemsRoot;
 
-            using var ofd = new OpenFileDialog
+            string pkgPath = preselectedPackagePath;
+            if (string.IsNullOrWhiteSpace(pkgPath))
             {
-                Title = "Import Subsystem Package (.psbsubsystem)",
-                Filter = "PowerSimBuilder Subsystem (*.psbsubsystem)|*.psbsubsystem",
-            };
-            if (ofd.ShowDialog(owner ?? this) != DialogResult.OK) return false;
+                using var ofd = new OpenFileDialog
+                {
+                    Title = "Import Subsystem Package (.psbsubsystem / .zip)",
+                    Filter = "Subsystem Package (*.psbsubsystem;*.zip)|*.psbsubsystem;*.zip|All files (*.*)|*.*",
+                };
+                if (ofd.ShowDialog(owner ?? this) != DialogResult.OK) return false;
+                pkgPath = ofd.FileName;
+            }
 
             try
             {
-                try
-                {
-                    SubsystemExporter.ImportPackage(ofd.FileName, ucDir, overwrite: false);
-                }
-                catch (Exception ex) when (ex.Message.Contains("already exists"))
-                {
-                    var ans = MessageBox.Show(owner ?? this,
-                        $"A subsystem from '{Path.GetFileName(ofd.FileName)}' already exists. Overwrite?",
-                        I18n.T("Common.MsgTitleConfirm"),
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-                    if (ans != DialogResult.Yes) return false;
-                    SubsystemExporter.ImportPackage(ofd.FileName, ucDir, overwrite: true);
-                }
+                var inspection = SubsystemExporter.InspectPackage(pkgPath);
+                using var reviewDlg = new SubsystemPackageImportForm(inspection, projectUcDir, sharedUcDir);
+                if (reviewDlg.ShowDialog(owner ?? this) != DialogResult.OK) return false;
 
-                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                var destRoot = reviewDlg.InstallToSharedLibrary && !string.IsNullOrWhiteSpace(sharedUcDir)
+                    ? sharedUcDir
+                    : projectUcDir;
+                SubsystemExporter.ImportPackage(pkgPath, destRoot, reviewDlg.ResultOptions);
+
+                var installedName = string.IsNullOrWhiteSpace(reviewDlg.ResultOptions.Alias)
+                    ? (string.IsNullOrWhiteSpace(inspection.ClassName) ? inspection.Name : inspection.ClassName)
+                    : reviewDlg.ResultOptions.Alias.Trim();
+
+                var descs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(cwd, sharedUcDir);
                 foreach (var d in descs)
                 {
                     RefreshSubsystemInPalette(cwd, d.Name);
                 }
                 MessageBox.Show(owner ?? this,
-                    $"Imported '{Path.GetFileName(ofd.FileName)}' and refreshed palette.",
+                    $"Installed '{installedName}' from '{Path.GetFileName(pkgPath)}' into:\n{destRoot}",
                     I18n.T("Common.MsgTitleSuccess"),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return true;
@@ -1375,12 +1548,13 @@ namespace PowerSimBuilder
         private void ShowSubsystemLibraryDialog()
         {
             var cwd = Directory.GetCurrentDirectory();
+            var projectUcRoot = Path.GetFullPath(Path.Combine(cwd, "user_components"));
             using var dlg = new Form
             {
                 Text = T("Subsystem.LibraryTitle", "Subsystem Library"),
                 StartPosition = FormStartPosition.CenterParent,
-                Size = new Size(780, 420),
-                MinimumSize = new Size(640, 320),
+                Size = new Size(940, 440),
+                MinimumSize = new Size(760, 340),
                 FormBorderStyle = FormBorderStyle.Sizable,
             };
 
@@ -1394,24 +1568,30 @@ namespace PowerSimBuilder
             };
             list.Columns.Add("Name", 130);
             list.Columns.Add("Version", 65);
-            list.Columns.Add("Ports (In/Out)", 95);
-            list.Columns.Add("Params", 55);
-            list.Columns.Add("Dependencies", 140);
-            list.Columns.Add("Description", 260);
+            list.Columns.Add("Vendor", 110);
+            list.Columns.Add("License", 80);
+            list.Columns.Add("Source", 72);
+            list.Columns.Add("Ports (In/Out)", 90);
+            list.Columns.Add("Dependencies", 120);
+            list.Columns.Add("Description", 240);
 
             void Populate()
             {
                 list.Items.Clear();
-                var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+                var descs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(cwd, AppSettings.SharedSubsystemsRoot);
                 foreach (var d in descs)
                 {
                     var meta = !string.IsNullOrEmpty(d.SubsystemDir)
                         ? SubsystemExporter.LoadSavedMetadata(d.SubsystemDir)
                         : new SubsystemExporter.SavedSubsystemMetadata();
+                    bool isProjectLocal = !string.IsNullOrEmpty(d.SubsystemDir) &&
+                        Path.GetFullPath(d.SubsystemDir).StartsWith(projectUcRoot, StringComparison.OrdinalIgnoreCase);
                     var item = new ListViewItem(d.Name);
                     item.SubItems.Add("v" + (string.IsNullOrWhiteSpace(d.Version) ? "1.0.0" : d.Version));
+                    item.SubItems.Add(string.IsNullOrWhiteSpace(d.Vendor) ? "-" : d.Vendor);
+                    item.SubItems.Add(string.IsNullOrWhiteSpace(d.License) ? "-" : d.License);
+                    item.SubItems.Add(isProjectLocal ? "Project" : "Shared");
                     item.SubItems.Add($"{d.InputPorts?.Length ?? 0} / {d.OutputPorts?.Length ?? 0}");
-                    item.SubItems.Add($"{d.Parameters?.Count ?? 0}");
                     item.SubItems.Add(meta.Dependencies.Count > 0 ? string.Join(", ", meta.Dependencies) : "-");
                     item.SubItems.Add(d.Description ?? "");
                     item.Tag = d;
@@ -1429,8 +1609,8 @@ namespace PowerSimBuilder
             };
             var btnPlace = new Button { Text = "Place on Canvas", Width = 120, Height = 30, Enabled = false };
             var btnEdit = new Button { Text = "Open Internal...", Width = 120, Height = 30, Enabled = false };
-            var btnExport = new Button { Text = "Export .psbsubsystem...", Width = 145, Height = 30, Enabled = false };
-            var btnImport = new Button { Text = "Import .psbsubsystem...", Width = 145, Height = 30 };
+            var btnExport = new Button { Text = "Export ZIP / .psbsubsystem...", Width = 185, Height = 30, Enabled = false };
+            var btnImport = new Button { Text = "Import ZIP / .psbsubsystem...", Width = 185, Height = 30 };
             var btnClose = new Button { Text = "Close", Width = 80, Height = 30, DialogResult = DialogResult.Cancel };
 
             list.SelectedIndexChanged += (_, __) =>
@@ -1479,9 +1659,31 @@ namespace PowerSimBuilder
             dlg.ShowDialog(this);
         }
 
+        private void ShowMcuInterruptAssistantDialog(ComponentControl preferredController = null)
+        {
+            var manager = _activeTab?.Manager ?? _canvasManager;
+            if (manager == null) return;
+            string projectDir = !string.IsNullOrWhiteSpace(_currentProjectPath)
+                ? (Path.GetDirectoryName(_currentProjectPath) ?? Directory.GetCurrentDirectory())
+                : Directory.GetCurrentDirectory();
+
+            using var dlg = new PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm(
+                manager,
+                projectDir,
+                className =>
+                {
+                    if (!string.IsNullOrWhiteSpace(className))
+                        RefreshSubsystemInPalette(projectDir, className);
+                },
+                preferredController: preferredController);
+            dlg.ShowDialog(this);
+            UpdateSaveStatus();
+            UpdateUndoRedoButtons();
+        }
+
         private bool RefreshSubsystemInPalette(string cwd, string subsystemName)
         {
-            var descs = SubsystemComponentScanner.LoadSubsystemDescriptors(cwd);
+            var descs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(cwd, AppSettings.SharedSubsystemsRoot);
             var target = System.Linq.Enumerable.FirstOrDefault(descs, d => d.Name == subsystemName);
             if (target == null) return false;
             var existing = System.Linq.Enumerable.FirstOrDefault(
@@ -2720,8 +2922,17 @@ namespace PowerSimBuilder
                     ComponentPaletteStorage.SaveDescriptors(
                         componentPalette1.AvailableComponents);
 
+                    var mcuSummary = "";
+                    if (form.PendingMcuPreset != null)
+                    {
+                        var targetMgr = _activeTab?.Manager ?? _canvasManager;
+                        var mcuRes = ApplyPendingMcuPresetOnImport(targetMgr, descriptor, form.PendingMcuPreset);
+                        if (mcuRes != null)
+                            mcuSummary = "\n\n" + mcuRes.Summary;
+                    }
+
                     MessageBox.Show(this,
-                        I18n.T("MainForm.MsgPaletteAdded", project.Name, descriptor.InputPorts.Length, descriptor.OutputPorts.Length),
+                        I18n.T("MainForm.MsgPaletteAdded", project.Name, descriptor.InputPorts.Length, descriptor.OutputPorts.Length) + mcuSummary,
                         "ControllerBox", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
@@ -2731,6 +2942,23 @@ namespace PowerSimBuilder
                         I18n.T("Common.MsgTitleError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
+        }
+
+        internal static PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm.AssemblyPlacementResult ApplyPendingMcuPresetOnImport(
+            CanvasManager manager,
+            ComponentDescriptor controllerDescriptor,
+            PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm.McuPresetSpec mcuPreset)
+        {
+            if (manager == null || controllerDescriptor == null || mcuPreset == null)
+                return null;
+
+            var existing = manager.GetAllComponents();
+            int cbX = 580;
+            int cbY = existing.Count == 0 ? 100 : existing.Max(c => c.Bottom) + 60;
+            manager.AddComponent(controllerDescriptor, new Point(cbX, cbY));
+            var placedController = manager.GetAllComponents().Last();
+            return PowerSimBuilder.ComponentEdit.McuInterruptAssistantForm.BuildAndPlacePreset(
+                manager, mcuPreset, placedController);
         }
 
         /// <summary>
@@ -3042,6 +3270,7 @@ namespace PowerSimBuilder
         {
             saveButton.Enabled = _canvasManager.IsModified;
             if (saveAsButton != null) saveAsButton.Enabled = true;
+            if (_menuSave != null) _menuSave.Enabled = _canvasManager.IsModified;
         }
 
         /// <summary>
@@ -3051,6 +3280,8 @@ namespace PowerSimBuilder
         {
             undoButton.Enabled = _canvasManager.CanUndo;
             redoButton.Enabled = _canvasManager.CanRedo;
+            if (_menuUndo != null) _menuUndo.Enabled = _canvasManager.CanUndo;
+            if (_menuRedo != null) _menuRedo.Enabled = _canvasManager.CanRedo;
         }
 
         /// <summary>

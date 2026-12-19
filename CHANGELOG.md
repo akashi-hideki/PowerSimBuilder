@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Pluggable External MCU Vendor Pack Architecture (`SimPartsManege/McuVendorPackLoader.cs`, `Resources/mcu_vendors/arm_cortex_m_popular.json`, `AppSettings.McuVendorsRoot`)**:
+  - Removed built-in RX presets in favor of built-in mainstream ARM Cortex-M defaults (`STM32`, `GD32`, `AT32`, `APM32`) plus independent external vendor pack discovery (`Resources/mcu_vendors/`, `%APPDATA%\PowerSimBuilder\mcu_vendors`, `PSB_MCU_VENDORS_DIR`, `<project>\mcu_vendors\`).
+  - Supports importing external `.json` profiles and `.zip` bundles (carrying optional custom `user_components/<CompName>/`) directly from the UI and saving customizable vendor starter templates (`BuildTemplatePackJson`, e.g., Renesas RA/RZ GPT/MTU3).
+- **Systematic MainForm Navigation & Contextual MCU Tooling (`MainForm.cs`, `MainForm.Designer.cs`, `StaTableImportForm.cs`, `PythonEditorForm.cs`, `DesignCanvas.cs`)**:
+  - Added top-level `MenuStrip` (`menuStripMain`: `File`, `Edit`, `Controller`, `Subsystems`, `Simulation`, `Language`) paired with a compact 1-row quick-access toolbar (`toolStrip1`) and relocated `Subsystem Library` into the Left Palette 2-row footer (`subsystemLibraryButton`).
+  - Moved MCU/TIM setup out of the main top bar into contextual entry points: **StaTable Import (`btnMcuSetup`)**, `DesignCanvas` right-click menu on `ControllerBox`, and `PythonEditorForm` (`btnMcuAssistant`).
+- **5-Step Guided MCU / TIM & Interrupt Wizard & Hardware-Fidelity Peripherals (`ComponentEdit/McuInterruptAssistantForm.cs`, `src/python_runtime/components/mcu_peripherals.py`)**:
+  - Replaced flat tabs with a 5-step wizard (`MCU & SDK`, `Use Case 0..6`, `Timing & Pins`, `StaTable IRQ`, `Review & Apply` / `Custom Python & AI`) plus `StaTableImportForm.PendingMcuPreset` / `MainForm.ApplyPendingMcuPresetOnImport` automatic canvas block placement and wiring upon XML import.
+  - Added `McuSysTick`, `MtuTimeBase` Repetition Counter (`rcr`), Master `trgo` / `trgo_source` -> `McuAdc` (`trigger_mode`: `periodic`/`ext_trigger`/`both`, `trig_in`), and `MtuCompareMatch` Break Fault Latch (`break_enable`, `bkin`, `break_clear`, `break_latched`, `break_irq`, `trgo`), synced into `ComponentDescriptorDictionary` & `ComponentPaletteStorage.MergeDescriptorMembers`.
+- **Portable Subsystem Package Sharing UI (`ComponentEdit/SubsystemPackageDialogs.cs`, `tools/package_subsystem.py`)**:
+  - Added export/import metadata & IP protection dialogs (`.psbsubsystem` / `.zip` with vendor, license, tags, and transitive dependency bundling).
+- **Opt-In Slow-Motion GUI Walkthrough & External Vendor Spec (`tests/PowerSimBuilder.UITests/SlowMotionDemoTests.cs`, `tools/run_slow_demo.ps1`, `docs/SPEC_MCU_VENDOR_PACK.*.md`)**:
+  - Added live step-by-step FlaUI demo (`PSB_RUN_SLOW_DEMO=1`, `PSB_DEMO_STEP_DELAY_MS`) and external MCU Vendor Pack specification (`schema_version: 1` & v2 roadmap) across EN/JA/ZH docs.
+
 ## [1.19.0] - 2026-12-17
 
 ### Added

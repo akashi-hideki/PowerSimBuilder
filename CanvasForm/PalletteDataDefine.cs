@@ -22,6 +22,16 @@ namespace PowerSimBuilder
         public string Version { get; set; } = "1.0.0";
         [XmlIgnore]
         public string SubsystemDir { get; set; } = "";
+        [XmlIgnore]
+        public string Vendor { get; set; } = "";
+        [XmlIgnore]
+        public string License { get; set; } = "";
+        [XmlIgnore]
+        public string PackageId { get; set; } = "";
+        [XmlIgnore]
+        public string Homepage { get; set; } = "";
+        [XmlIgnore]
+        public string IpMode { get; set; } = "";
         public List<PortMetadata> PortMetadataList { get; set; } = new List<PortMetadata>();
         public List<ParameterDescriptor> Parameters { get; set; } = new List<ParameterDescriptor>();
         public string[] InputPorts { get; set; } = Array.Empty<string>();

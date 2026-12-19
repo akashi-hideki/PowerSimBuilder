@@ -51,6 +51,7 @@ namespace PowerSimBuilder
         public event EventHandler<ComponentEventArgs> ComponentAdded;
         public event EventHandler<string> OpenSubsystemRequested;
         public event EventHandler<ComponentControl> OpenSubsystemComponentRequested;
+        public event EventHandler<string> PackageFileDropped;
 
         public event EventHandler<ComponentEventArgs> ComponentRemoved;
 
@@ -72,6 +73,7 @@ namespace PowerSimBuilder
         }
 
         public event EventHandler<PlotSignalToggleEventArgs> PlotSignalToggleRequested;
+        public event EventHandler<ComponentControl> McuInterruptSetupRequested;
 
         private List<CanvasPlotBadgeInfo> _activePlotBadges = new List<CanvasPlotBadgeInfo>();
         private List<BoundaryPortBadgeInfo> _boundaryPortBadges = new List<BoundaryPortBadgeInfo>();
@@ -80,6 +82,7 @@ namespace PowerSimBuilder
         private string _focusedPlotSection = "outputs";
         private Color _focusedPlotColor = Color.Gold;
         private ToolStripMenuItem _plotSignalMenuItem;
+        private ToolStripMenuItem _mcuSetupMenuItem;
 
         internal IReadOnlyList<CanvasPlotBadgeInfo> ActivePlotBadges => _activePlotBadges;
         internal string FocusedPlotComponent => _focusedPlotComp;
@@ -1209,43 +1212,53 @@ namespace PowerSimBuilder
         /// </summary>
 
         private void HandleDragEnter(DragEventArgs e)
-
         {
-
-            e.Effect = e.Data.GetDataPresent("ComponentDescriptor") ? 
-
-                DragDropEffects.Copy : DragDropEffects.None;
-
+            if (e.Data != null && e.Data.GetDataPresent("ComponentDescriptor"))
+            {
+                e.Effect = DragDropEffects.Copy;
+                return;
+            }
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Any(f =>
+                    string.Equals(System.IO.Path.GetExtension(f), ".psbsubsystem", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(System.IO.Path.GetExtension(f), ".zip", StringComparison.OrdinalIgnoreCase)))
+                {
+                    e.Effect = DragDropEffects.Copy;
+                    return;
+                }
+            }
+            e.Effect = DragDropEffects.None;
         }
 
-
-
         /// <summary>
-
         /// ドロップ処理
-
         /// 機能: ドロップされた位置にコンポーネントを追加
-
         /// 注意点: 追加後は自動レイアウトを実行
-
         /// </summary>
-
         private void HandleDragDrop(DragEventArgs e)
-
         {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                var pkg = files?.FirstOrDefault(f =>
+                    string.Equals(System.IO.Path.GetExtension(f), ".psbsubsystem", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(System.IO.Path.GetExtension(f), ".zip", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrWhiteSpace(pkg))
+                {
+                    PackageFileDropped?.Invoke(this, pkg);
+                    return;
+                }
+            }
 
             Point dropLocation = this.PointToClient(new Point(e.X, e.Y));
 
-            if (e.Data.GetData("ComponentDescriptor") is ComponentDescriptor descriptor)
-
+            if (e.Data != null && e.Data.GetData("ComponentDescriptor") is ComponentDescriptor descriptor)
             {
-
                 AddComponent(descriptor, dropLocation);
-
                 ArrangeComponents();
-
             }
-
         }
 
 
@@ -3566,6 +3579,24 @@ private void ClearCanvas()
             };
             contextMenu.Items.Add(_plotSignalMenuItem);
 
+            var mcuMenuText = I18n.T("DesignCanvas.MenuMcuSetup");
+            if (mcuMenuText == "DesignCanvas.MenuMcuSetup")
+                mcuMenuText = "MCU / TIM & IRQ Setup...";
+            _mcuSetupMenuItem = new ToolStripMenuItem(mcuMenuText)
+            {
+                Name = "MenuMcuInterruptSetup",
+                Visible = false,
+            };
+            _mcuSetupMenuItem.Click += (_, __) =>
+            {
+                if (SelectedComponent?.Descriptor != null &&
+                    string.Equals(SelectedComponent.Descriptor.Type, "ControllerBox", StringComparison.Ordinal))
+                {
+                    McuInterruptSetupRequested?.Invoke(this, SelectedComponent);
+                }
+            };
+            contextMenu.Items.Add(_mcuSetupMenuItem);
+
             this.ContextMenuStrip = contextMenu;
 
         }
@@ -3739,6 +3770,14 @@ private void ClearCanvas()
                 if (_plotSignalMenuItem != null)
                 {
                     ConfigurePlotSignalContextMenuItem(_plotSignalMenuItem);
+                }
+
+                if (_mcuSetupMenuItem != null)
+                {
+                    _mcuSetupMenuItem.Visible =
+                        (SelectedComponent != null &&
+                         SelectedComponent.Descriptor != null &&
+                         SelectedComponent.Descriptor.Type == "ControllerBox");
                 }
             }
 

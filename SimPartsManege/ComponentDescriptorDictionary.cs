@@ -354,7 +354,8 @@ namespace PowerSimBuilder
                             new ParameterDescriptor { Name = "gate_layer", Type = "string", DefaultValue = "" },
                             new ParameterDescriptor { Name = "gate_states", Type = "string", DefaultValue = "" },
                             new ParameterDescriptor { Name = "gate_input_port", Type = "string", DefaultValue = "" },
-                            new ParameterDescriptor { Name = "gate_output_port", Type = "string", DefaultValue = "" }
+                            new ParameterDescriptor { Name = "gate_output_port", Type = "string", DefaultValue = "" },
+                            new ParameterDescriptor { Name = "irq_bindings", Type = "string", DefaultValue = "" }
                         },
                         InputPorts = new[]
                         {
@@ -556,6 +557,123 @@ namespace PowerSimBuilder
                         },
                         InputPorts = new string[] { },
                         OutputPorts = new[] { "value" }
+                    }
+                },
+                // ============================================================
+                // MCU / Interrupt (Fixed-period ADC, Timer Compare/Capture & EXTI helpers)
+                // ============================================================
+                {
+                    "MCU ADC", new ComponentDescriptor
+                    {
+                        Name = "MCU ADC",
+                        Type = "McuAdc",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "sample_period_ms", Type = "double", DefaultValue = 1.0 },
+                            new ParameterDescriptor { Name = "bits", Type = "int", DefaultValue = 12 },
+                            new ParameterDescriptor { Name = "v_min", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "v_max", Type = "double", DefaultValue = 5.0 },
+                            new ParameterDescriptor { Name = "conversion_delay_ms", Type = "double", DefaultValue = 0.0 },
+                            new ParameterDescriptor { Name = "trigger_mode", Type = "string", DefaultValue = "periodic" }
+                        },
+                        InputPorts = new[] { "vin", "enable", "trig_in" },
+                        OutputPorts = new[] { "adc_raw", "adc_volt", "eoc_irq" }
+                    }
+                },
+                {
+                    "MTU TimeBase", new ComponentDescriptor
+                    {
+                        Name = "MTU TimeBase",
+                        Type = "MtuTimeBase",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "pclk_hz", Type = "double", DefaultValue = 72000000.0 },
+                            new ParameterDescriptor { Name = "prescaler", Type = "int", DefaultValue = 72 },
+                            new ParameterDescriptor { Name = "count_mode", Type = "string", DefaultValue = "up" },
+                            new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 1000 },
+                            new ParameterDescriptor { Name = "auto_clear", Type = "bool", DefaultValue = true },
+                            new ParameterDescriptor { Name = "rcr", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "trgo_source", Type = "string", DefaultValue = "update" }
+                        },
+                        InputPorts = new[] { "enable", "clear" },
+                        OutputPorts = new[] { "tcnt", "tcnt_norm", "overflow_irq", "valley_irq", "uev_irq", "trgo", "tick_hz" }
+                    }
+                },
+                {
+                    "MTU CompareMatch", new ComponentDescriptor
+                    {
+                        Name = "MTU CompareMatch",
+                        Type = "MtuCompareMatch",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "tgr_ticks", Type = "int", DefaultValue = 500 },
+                            new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 1000 },
+                            new ParameterDescriptor { Name = "output_action", Type = "string", DefaultValue = "pwm_active_high" },
+                            new ParameterDescriptor { Name = "initial_level", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "dead_time_ticks", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "tick_hz", Type = "double", DefaultValue = 1000000.0 },
+                            new ParameterDescriptor { Name = "break_enable", Type = "bool", DefaultValue = false },
+                            new ParameterDescriptor { Name = "break_polarity", Type = "string", DefaultValue = "high" },
+                            new ParameterDescriptor { Name = "break_idle_state", Type = "int", DefaultValue = 0 },
+                            new ParameterDescriptor { Name = "break_comp_idle_state", Type = "int", DefaultValue = 0 }
+                        },
+                        InputPorts = new[] { "tcnt", "tgr_in", "enable", "bkin", "break_clear" },
+                        OutputPorts = new[] { "pin_out", "pin_comp_out", "pwm_avg", "match_irq", "match_count", "break_latched", "break_irq", "trgo" }
+                    }
+                },
+                {
+                    "MTU InputCapture", new ComponentDescriptor
+                    {
+                        Name = "MTU InputCapture",
+                        Type = "MtuInputCapture",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "edge", Type = "string", DefaultValue = "rising" },
+                            new ParameterDescriptor { Name = "threshold", Type = "double", DefaultValue = 0.5 },
+                            new ParameterDescriptor { Name = "tick_hz", Type = "double", DefaultValue = 937500.0 },
+                            new ParameterDescriptor { Name = "top_ticks", Type = "int", DefaultValue = 65536 },
+                            new ParameterDescriptor { Name = "noise_filter_steps", Type = "int", DefaultValue = 0 }
+                        },
+                        InputPorts = new[] { "tcnt", "pin_in" },
+                        OutputPorts = new[] { "captured_tcnt", "delta_ticks", "period_ms", "freq_hz", "ic_irq" }
+                    }
+                },
+                {
+                    "MCU ExtIRQ", new ComponentDescriptor
+                    {
+                        Name = "MCU ExtIRQ",
+                        Type = "McuExtIrq",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "edge", Type = "string", DefaultValue = "rising" },
+                            new ParameterDescriptor { Name = "threshold", Type = "double", DefaultValue = 0.5 },
+                            new ParameterDescriptor { Name = "hysteresis", Type = "double", DefaultValue = 0.05 },
+                            new ParameterDescriptor { Name = "blanking_ms", Type = "double", DefaultValue = 0.0 }
+                        },
+                        InputPorts = new[] { "pin", "irq_clear" },
+                        OutputPorts = new[] { "irq_pulse", "irq_flag", "level" }
+                    }
+                },
+                {
+                    "MCU SysTick", new ComponentDescriptor
+                    {
+                        Name = "MCU SysTick",
+                        Type = "McuSysTick",
+                        Category = "MCU / Interrupt",
+                        Parameters = new List<ParameterDescriptor>
+                        {
+                            new ParameterDescriptor { Name = "core_clk_hz", Type = "double", DefaultValue = 72000000.0 },
+                            new ParameterDescriptor { Name = "reload_ticks", Type = "int", DefaultValue = 72000 },
+                            new ParameterDescriptor { Name = "tickint_enable", Type = "bool", DefaultValue = true },
+                            new ParameterDescriptor { Name = "clksource", Type = "string", DefaultValue = "core" }
+                        },
+                        InputPorts = new[] { "enable", "clear" },
+                        OutputPorts = new[] { "val", "tick_irq", "elapsed_ms", "tick_count" }
                     }
                 }
             };

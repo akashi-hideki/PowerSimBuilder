@@ -584,6 +584,15 @@ namespace PowerSimBuilder
                 sb.Append(" v").Append(component.Version);
             }
             sb.Append(')');
+            if (string.Equals(component.Type, "Subsystem", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(component.Vendor))
+                    sb.AppendLine().Append("Vendor: ").Append(component.Vendor.Trim());
+                if (!string.IsNullOrWhiteSpace(component.License))
+                    sb.AppendLine().Append("License: ").Append(component.License.Trim());
+                if (string.Equals(component.IpMode, "runtime_only", StringComparison.OrdinalIgnoreCase))
+                    sb.AppendLine().Append("IP Mode: Runtime-only (Protected)");
+            }
             if (!string.IsNullOrWhiteSpace(component.Description))
             {
                 sb.AppendLine().Append(component.Description.Trim());

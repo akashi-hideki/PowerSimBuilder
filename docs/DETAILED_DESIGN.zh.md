@@ -1,7 +1,7 @@
 # PowerSimBuilder 详细设计说明书 (v1.17.0)
 
 > **适用版本**：PowerSimBuilder v1.17.0（`.NET 10 WinForms x64` + `Python 3.10+`）
-> **关联文档**：[用户手册 (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [架构概览](ARCHITECTURE.md)
+> **关联文档**：[用户手册 (EN)](MANUAL_STATABLE_MCU_EVALUATION.en.md) · [用户手册 (ZH)](MANUAL_STATABLE_MCU_EVALUATION.zh.md) · [架构概览](ARCHITECTURE.md) · [MCU 厂商扩展包规范 (ZH)](SPEC_MCU_VENDOR_PACK.zh.md)
 
 ---
 
@@ -23,8 +23,8 @@ PowerSimBuilder 是面向 [StaTable](https://github.com/akashi-hideki/StaTable) 
 
 | 层级 | 目录 / 程序集 | 核心类型 / 文件 | 主要职责 |
 |---|---|---|---|
-| **桌面 UI 层** | `CanvasForm/` | `MainForm`, `DesignCanvas`, `ComponentControl`, `ComponentPalette`, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | 可视化原理图编辑、组件面板管理、`.psbproj` 读写、修改状态（`IsModified`）保护 |
-| **编辑器与向导** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `PhysicsConnectionDialog`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 Python 编辑、FMU 物理连线、子系统注册向导、角色函数助手与临时转换审查窗口 |
+| **桌面 UI 层** | `CanvasForm/` | `MainForm`（`menuStripMain` + `toolStrip1`）, `DesignCanvas`, `ComponentControl`, `ComponentPalette`（`subsystemLibraryButton`）, `ParametersEditorForm`, `SubsystemLibraryForm`, `ProjectArchive`, `ProjectFileV2` | 体系化顶部菜单、单行快捷工具栏、面板底部子系统库入口、画布编辑与 `.psbproj` 读写 |
+| **编辑器与向导** | `ComponentEdit/` | `PythonEditorForm`, `PythonEditorForm.Physics`, `EditPanel`, `RegisterSubsystemDialog`, `SubsystemPackageDialogs`, `PhysicsConnectionDialog`, `McuInterruptAssistantForm`, `RoleFunctionAssistantForm`, `RoleTempPreviewForm`, `AiPromptAssistantForm` | Scintilla5 编辑、FMU 物理连线、子系统分发包打包、5步 MCU/TIM 与中断向导、角色函数与 AI 助手 |
 | **StaTable 集成** | `StaTableIntegration/` | `StaTableProjectReader`, `StaTableImportForm`, `StaTableCodeGenerator`, `NCalcToPythonConverter`, `ControllerBoxDescriptorBuilder`, `PortSelectorDialog` | XML 解析、NCalc 条件/动作转换、I/O 端口挑选、`*_powersim.py` 生成 |
 | **组件与打包** | `parts/` | `SubsystemExporter`, `SubsystemComponentScanner`, `PsblogImportForm` | 子系统导出/导入/扫描与 `.psblog` 导入的 C#–Python 桥接 |
 | **仿真与解析** | `SimulationGenerate/` | `PythonSimulationMainBuilder`, `PythonExecutor`, `PsblogParser`, `PsblogTraceDto` | 生成 `demo_main.py`、执行仿真（`MPLBACKEND=Agg`）、解析 UART 波形日志 |
@@ -129,4 +129,17 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
 - **自动化测试结构**：
   - `PowerSimBuilder.Tests/`：C# 单元测试（`parallelizeAssembly=false`）。
   - `tests/PowerSimBuilder.UITests/`：FlaUI UIA3 端到端测试及 `ManualScreenshotTests`（全 23 张手册截图自动抓取，模态按钮统一采用非阻塞 Win32 `BM_CLICK`）。
-  - `tests/test_subsystem_export_qa.py`、`tests/test_subsystem_quantitative_eval.py`、`tests/test_role_function_assistant.py`、`tests/python/`：执行子系统导出测试前显式清理 `sys.modules['user_components*']` 缓存以确保跨文件连跑隔离。
+  - `tests/test_subsystem_export_qa.py`、`tests/test_subsystem_quantitative_eval.py`、`tests/test_role_function_assistant.py`、`tests/test_mcu_peripherals.py`、`tests/test_subsystem_package_sharing.py`、`tests/python/`：执行子系统导出测试前显式清理 `sys.modules['user_components*']` 缓存以确保跨文件连跑隔离；`SlowMotionDemoTests.cs` 在 `PSB_RUN_SLOW_DEMO=1` 时提供慢速可视化演示。
+
+---
+
+## 7. 体系化界面、可插拔 MCU 厂商包与 5 步 TIM / 中断向导设计
+
+1. **体系化主窗口导航（`MainForm.cs`, `MainForm.Designer.cs`）**：
+   - 顶部新增 `MenuStrip`（`File` / `Edit` / `Controller` / `Subsystems` / `Simulation` / `Language`）与单行分组工具栏 `toolStrip1`；左侧组件面板底部配置双行脚标，将 `Subsystem Library`（`subsystemLibraryButton`）收归面板入口。
+   - MCU / 中断设置仅在相关上下文暴露：`StaTableImportForm`（`btnMcuSetup`）、画布 `ControllerBox` 右键菜单（`MenuMcuInterruptSetup`）以及 `PythonEditorForm`（`btnMcuAssistant`）。
+2. **可插拔芯片厂商包（`SimPartsManege/McuVendorPackLoader.cs`, `Resources/mcu_vendors/arm_cortex_m_popular.json`）**：
+   - 支持内置 ARM Cortex-M（STM32 / GD32 / AT32 / APM32）、全局目录（`%APPDATA%\PowerSimBuilder\mcu_vendors` / `PSB_MCU_VENDORS_DIR`）与工程本地 `.json` 加载，并可通过向导导入 `.json`/`.zip` 或导出模板（参见 [SPEC_MCU_VENDOR_PACK.zh.md](SPEC_MCU_VENDOR_PACK.zh.md)）。
+3. **5 步引导式 MCU / TIM 与中断向导及仿真外设（`McuInterruptAssistantForm.cs`, `src/python_runtime/components/mcu_peripherals.py`）**：
+   - 按 `MCU & SDK` → `Use Case 0..6` → `Timing & Pins` → `StaTable IRQ` → `Review & Apply` 分步配置，并通过 `StaTableImportForm.PendingMcuPreset` + `MainForm.ApplyPendingMcuPresetOnImport` 在导入 XML 后自动向画布放置并连接外设块。
+   - `mcu_peripherals.py` 提供 `McuSysTick`、`MtuTimeBase`（`rcr` 重复计数器、`trgo_source`、`uev_irq`、`trgo`）、`MtuCompareMatch`（`break_enable`、`bkin` 刹车锁存与 `break_irq`）、`MtuInputCapture`、`McuAdc`（`trigger_mode`=`periodic`/`ext_trigger`/`both`、`trig_in`）与 `McuExtIrq`。

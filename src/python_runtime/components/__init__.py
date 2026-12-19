@@ -25,6 +25,14 @@ from .heater_block import HeaterBlock
 from .induction_motor import InductionMotor
 from .integrator import Integrator
 from .low_pass_filter import LowPassFilter
+from .mcu_peripherals import (
+    McuAdc,
+    McuExtIrq,
+    McuSysTick,
+    MtuCompareMatch,
+    MtuInputCapture,
+    MtuTimeBase,
+)
 from .mechanical_inertia import MechanicalInertia
 from .oven_chamber import OvenChamber
 from .over_current_detector import OverCurrentDetector
@@ -58,6 +66,12 @@ __all__ = [
     "InductionMotor",
     "Integrator",
     "LowPassFilter",
+    "McuAdc",
+    "McuExtIrq",
+    "McuSysTick",
+    "MtuCompareMatch",
+    "MtuInputCapture",
+    "MtuTimeBase",
     "MechanicalInertia",
     "OverCurrentDetector",
     "OvenChamber",

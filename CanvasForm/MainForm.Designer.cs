@@ -81,8 +81,7 @@ namespace PowerSimBuilder
             this.undoButton,
             this.redoButton,
             this.createSimButton,
-            this.arrangeButton,
-            this.staTableImportButton});
+            this.arrangeButton});
             this.toolStrip1.Location = new System.Drawing.Point(0, 0);
             this.toolStrip1.Name = "toolStrip1";
             this.toolStrip1.Size = new System.Drawing.Size(1500, 31);
@@ -185,7 +184,7 @@ namespace PowerSimBuilder
             // addButton
             // 
             this.addButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-            this.addButton.Location = new System.Drawing.Point(12, 637);
+            this.addButton.Location = new System.Drawing.Point(12, 602);
             this.addButton.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
             this.addButton.Name = "addButton";
             this.addButton.Size = new System.Drawing.Size(80, 27);
@@ -196,7 +195,7 @@ namespace PowerSimBuilder
             // editButton
             // 
             this.editButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-            this.editButton.Location = new System.Drawing.Point(100, 637);
+            this.editButton.Location = new System.Drawing.Point(100, 602);
             this.editButton.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
             this.editButton.Name = "editButton";
             this.editButton.Size = new System.Drawing.Size(80, 27);
@@ -207,7 +206,7 @@ namespace PowerSimBuilder
             // removePalletButton
             // 
             this.removePalletButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-            this.removePalletButton.Location = new System.Drawing.Point(188, 637);
+            this.removePalletButton.Location = new System.Drawing.Point(188, 602);
             this.removePalletButton.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
             this.removePalletButton.Name = "removePalletButton";
             this.removePalletButton.Size = new System.Drawing.Size(80, 27);

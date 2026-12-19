@@ -276,6 +276,22 @@ def F_SetTopHeaterDuty(self):
 
 ---
 
+### Step 12：5步 MCU / TIM 与中断向导、厂商扩展包及慢速自动演示
+
+1. **体系化顶部菜单与左侧面板库入口**：
+   - 主窗口通过顶部菜单栏（`File` / `Edit` / `Controller` / `Subsystems` / `Simulation` / `Language`）+ 单行快捷工具栏统一导航；**Subsystem Library**（支持 `.psbsubsystem` / `.zip` 共享分发包）归位至左侧组件面板底部。
+2. **在控制器上下文启动 5 步引导式 MCU / TIM 向导**：
+   - 从 **StaTable Import → `MCU / TIM & IRQ...`**、画布 `ControllerBox` 右键菜单，或控制器的 `PythonEditorForm` 内按需启动向导：
+     1. **MCU & SDK**：选择内置 ARM Cortex-M（`STM32` / `GD32` / `AT32` / `APM32`），或通过 **`Import Vendor Pack (.json/.zip)...`** 导入外部芯片厂商包（规范见 [SPEC_MCU_VENDOR_PACK.zh.md](SPEC_MCU_VENDOR_PACK.zh.md)）。
+     2. **Use Case**：选择 `Compare / PWM`、`Input Capture`、`Fixed-Period ADC`、**`TIM TRGO -> ADC` 同步触发 + `RCR`**、`EXTI` 或 `SysTick`。
+     3. **Timing & Pins**：配置 `PCLK`、分频、重复计数器 `RCR`、`TRGO` 源、`BKIN` 刹车故障锁存等硬件参数。
+     4. **StaTable IRQ / Custom Python & AI**：将定时器/ADC/刹车中断信号连接至 StaTable 全局变量，或借助自定义 Python 与 AI 提示构建专用硬件外设。
+     5. **Review & Apply**：一键完成 `ControllerBox` 与 `MtuTimeBase` / `McuAdc`（`ext_trigger`） / `McuSysTick` 在画布上的自动放置与连线。
+3. **慢速可视化自动演示**：
+   - 运行 `.\tools\run_slow_demo.ps1`（可通过 `-StepDelayMs 2500` 调整停顿时间），可慢速观摩从 StaTable XML 加载、GD32F303 `TIM TRGO -> ADC` 配置、代码生成到画布自动连线的完整过程。
+
+---
+
 ## 第 4 部分：CLI 定量评估与常见问题排查
 
 ### 4.1 CLI 自动定量评估与截图重生成命令
@@ -296,6 +312,10 @@ python -m pytest tests\test_ai_prompt_assistant.py -v
 
 # 4. 通过 FlaUI E2E 自动重拍全部 23 张手册截图 (01..23)
 .\tools\capture_manual_screenshots.ps1
+
+# 5. 运行 MCU 外设测试与慢速 GUI 自动演示
+python -m pytest tests\test_mcu_peripherals.py -v
+.\tools\run_slow_demo.ps1 -StepDelayMs 1300
 ```
 
 ### 4.2 常见问题与排查

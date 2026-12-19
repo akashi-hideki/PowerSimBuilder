@@ -31,6 +31,18 @@ public static class SubsystemComponentScanner
         @"self\.outputs\[([""'])([^""']+)\1\]\s*=\s*0\.0",
         RegexOptions.Compiled);
 
+    private static readonly Regex InputDictLiteralRegex = new Regex(
+        @"self\.inputs\s*=\s*\{(?<body>[^}]*)\}",
+        RegexOptions.Compiled | RegexOptions.Singleline);
+
+    private static readonly Regex OutputDictLiteralRegex = new Regex(
+        @"self\.outputs\s*=\s*\{(?<body>[^}]*)\}",
+        RegexOptions.Compiled | RegexOptions.Singleline);
+
+    private static readonly Regex DictKeyRegex = new Regex(
+        @"([""'])([^""']+)\1\s*:",
+        RegexOptions.Compiled);
+
     public static void ScanUserSubsystems(string projectDir)
     {
         var userDir = Path.Combine(projectDir, "user_components");
@@ -92,6 +104,14 @@ public static class SubsystemComponentScanner
 
         var seenIn = new HashSet<string>(StringComparer.Ordinal);
         var inputs = new List<string>();
+        foreach (Match dm in InputDictLiteralRegex.Matches(src))
+        {
+            foreach (Match km in DictKeyRegex.Matches(dm.Groups["body"].Value))
+            {
+                var name = km.Groups[2].Value;
+                if (seenIn.Add(name)) inputs.Add(name);
+            }
+        }
         foreach (Match m in InputAssignRegex.Matches(src))
         {
             var name = m.Groups[2].Value;
@@ -100,6 +120,14 @@ public static class SubsystemComponentScanner
 
         var seenOut = new HashSet<string>(StringComparer.Ordinal);
         var outputs = new List<string>();
+        foreach (Match dm in OutputDictLiteralRegex.Matches(src))
+        {
+            foreach (Match km in DictKeyRegex.Matches(dm.Groups["body"].Value))
+            {
+                var name = km.Groups[2].Value;
+                if (seenOut.Add(name)) outputs.Add(name);
+            }
+        }
         foreach (Match m in OutputAssignRegex.Matches(src))
         {
             var name = m.Groups[2].Value;
@@ -121,6 +149,7 @@ public static class SubsystemComponentScanner
         SetProp(descriptorType, obj, "Description", description);
         SetProp(descriptorType, obj, "Version", string.IsNullOrWhiteSpace(version) ? "1.0.0" : version);
         SetProp(descriptorType, obj, "SubsystemDir", Path.GetDirectoryName(path) ?? "");
+        ApplyPackageManifestMetadata(Path.GetDirectoryName(path) ?? "", descriptorType, obj);
         SetProp(descriptorType, obj, "InputPorts", inputs.ToArray());
         SetProp(descriptorType, obj, "OutputPorts", outputs.ToArray());
         if (parameters.Count > 0)
@@ -378,9 +407,38 @@ public static class SubsystemComponentScanner
     /// </summary>
     public static System.Collections.Generic.List<ComponentDescriptor> LoadSubsystemDescriptors(string projectDir)
     {
+        return LoadSubsystemDescriptorsFromRoot(Path.Combine(projectDir, "user_components"));
+    }
+
+    public static System.Collections.Generic.List<ComponentDescriptor> LoadAllSubsystemDescriptors(
+        string projectDir,
+        string? sharedSubsystemsDir = null)
+    {
         var result = new System.Collections.Generic.List<ComponentDescriptor>();
-        var userDir = Path.Combine(projectDir, "user_components");
-        if (!Directory.Exists(userDir)) return result;
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AppendFrom(string root)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return;
+            foreach (var cd in LoadSubsystemDescriptorsFromRoot(root))
+            {
+                if (!string.IsNullOrWhiteSpace(cd.Name) && seenNames.Add(cd.Name))
+                    result.Add(cd);
+            }
+        }
+
+        AppendFrom(Path.Combine(projectDir, "user_components"));
+        var shared = string.IsNullOrWhiteSpace(sharedSubsystemsDir)
+            ? AppSettings.SharedSubsystemsRoot
+            : sharedSubsystemsDir;
+        AppendFrom(shared);
+        return result;
+    }
+
+    private static System.Collections.Generic.List<ComponentDescriptor> LoadSubsystemDescriptorsFromRoot(string userDir)
+    {
+        var result = new System.Collections.Generic.List<ComponentDescriptor>();
+        if (string.IsNullOrWhiteSpace(userDir) || !Directory.Exists(userDir)) return result;
 
         System.Collections.Generic.IEnumerable<string> files;
         try
@@ -403,6 +461,33 @@ public static class SubsystemComponentScanner
             }
         }
         return result;
+    }
+
+    private static void ApplyPackageManifestMetadata(string subDir, Type descriptorType, object obj)
+    {
+        if (string.IsNullOrWhiteSpace(subDir)) return;
+        var manPath = Path.Combine(subDir, "manifest.json");
+        if (!File.Exists(manPath)) return;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manPath));
+            var root = doc.RootElement;
+            string GetStr(string k) =>
+                root.TryGetProperty(k, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? (el.GetString() ?? "")
+                    : "";
+            var vendor = GetStr("vendor");
+            var lic = GetStr("license");
+            var pkgId = GetStr("package_id");
+            var homepage = GetStr("homepage");
+            var ipMode = GetStr("ip_mode");
+            if (!string.IsNullOrEmpty(vendor)) SetProp(descriptorType, obj, "Vendor", vendor);
+            if (!string.IsNullOrEmpty(lic)) SetProp(descriptorType, obj, "License", lic);
+            if (!string.IsNullOrEmpty(pkgId)) SetProp(descriptorType, obj, "PackageId", pkgId);
+            if (!string.IsNullOrEmpty(homepage)) SetProp(descriptorType, obj, "Homepage", homepage);
+            if (!string.IsNullOrEmpty(ipMode)) SetProp(descriptorType, obj, "IpMode", ipMode);
+        }
+        catch { }
     }
 
     private static List<string> EnumerateActiveSubsystemFiles(string userDir)

@@ -127,6 +127,12 @@ namespace PowerSimBuilder
                     Type = "string",
                     DefaultValue = "",
                 },
+                new ParameterDescriptor
+                {
+                    Name = "irq_bindings",
+                    Type = "string",
+                    DefaultValue = "",
+                },
             };
 
         // P4.2: persist port selection into Parameters so that .psbproj

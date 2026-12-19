@@ -1,0 +1,447 @@
+// PowerSimBuilder.Tests/McuInterruptAssistantTests.cs
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using PowerSimBuilder.ComponentEdit;
+using Xunit;
+
+namespace PowerSimBuilder.Tests
+{
+    public class McuInterruptAssistantTests
+    {
+        private static string FindRepoRoot()
+        {
+            var dir = AppDomain.CurrentDomain.BaseDirectory;
+            while (!string.IsNullOrEmpty(dir))
+            {
+                if (File.Exists(Path.Combine(dir, "PowerSimBuilder.sln")))
+                    return dir;
+                dir = Path.GetDirectoryName(dir) ?? "";
+            }
+            return Directory.GetCurrentDirectory();
+        }
+
+        [Fact]
+        public void BuiltInMcuDescriptors_ExistInDictionary_AndMergeIntoLegacyPaletteXml()
+        {
+            string[] expectedNames =
+            {
+                "MCU ADC",
+                "MTU TimeBase",
+                "MTU CompareMatch",
+                "MTU InputCapture",
+                "MCU ExtIRQ",
+                "MCU SysTick",
+            };
+
+            foreach (var name in expectedNames)
+            {
+                Assert.True(ComponentDescriptorDictionary.Descriptors.ContainsKey(name), $"Missing descriptor '{name}'");
+                var desc = ComponentDescriptorDictionary.Descriptors[name];
+                Assert.Equal("MCU / Interrupt", desc.Category);
+            }
+
+            Assert.Contains(
+                ComponentDescriptorDictionary.Descriptors["Controller Box"].Parameters,
+                p => p.Name == "irq_bindings");
+
+            // Simulate an older cached XML list missing the new MCU blocks and irq_bindings
+            var legacyList = new System.Collections.Generic.List<ComponentDescriptor>
+            {
+                new ComponentDescriptor
+                {
+                    Name = "Controller Box",
+                    Type = "ControllerBox",
+                    Category = "Control",
+                    Parameters = new System.Collections.Generic.List<ParameterDescriptor>
+                    {
+                        new ParameterDescriptor { Name = "generated_path", Type = "string", DefaultValue = "" },
+                    },
+                    InputPorts = new[] { "door_open" },
+                    OutputPorts = new[] { "error_code" },
+                }
+            };
+
+            bool changed = ComponentPaletteStorage.MergeMissingBuiltInDescriptors(legacyList);
+            Assert.True(changed);
+            foreach (var name in expectedNames)
+                Assert.Contains(legacyList, d => d.Name == name);
+            Assert.Contains(
+                legacyList.First(d => d.Type == "ControllerBox").Parameters,
+                p => p.Name == "irq_bindings");
+        }
+
+        [Fact]
+        public void GuiAssembler_PlacesAndWiresMtuBlocks_BindsControllerIrq_AndGeneratesRunnablePython()
+        {
+            var repoRoot = FindRepoRoot();
+            var pyOut = Path.Combine(Path.GetTempPath(), "psb_mcu_sim_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".py");
+
+            try
+            {
+                string generatedCode = "";
+                StaTestRunner.Run(() =>
+                {
+                    using var dc = new DesignCanvas();
+                    using var dp = new ComponentPalette();
+                    var mgr = new CanvasManager(dc, dp);
+
+                    var cbDesc = ComponentDescriptorDictionary.Descriptors["Controller Box"];
+                    mgr.AddComponent(cbDesc, new Point(560, 80));
+                    var cb = mgr.GetAllComponents()[0];
+
+                var spec = new McuInterruptAssistantForm.McuPresetSpec
+                {
+                    PresetKey = "mtu_compare_match",
+                    PclkHz = 72_000_000.0,
+                    Prescaler = 72,
+                    CountMode = "up",
+                    TopTicks = 1000,
+                    TgrTicks = 250,
+                    OutputAction = "pwm_active_high",
+                    BindToControllerBox = true,
+                    IrqPortName = "irq_mtu_match",
+                    IrqLayer = "MwOven",
+                    IrqEvent = "EV_MTU_MATCH",
+                    IrqMode = "queue",
+                };
+
+                var (gdClk, gdPre) = McuInterruptAssistantForm.GetArmClockPreset(2);
+                Assert.Equal(120_000_000.0, gdClk);
+                Assert.Equal(120, gdPre);
+                var (atClk, atPre) = McuInterruptAssistantForm.GetArmClockPreset(4);
+                Assert.Equal(240_000_000.0, atClk);
+                Assert.Equal(240, atPre);
+
+                var builtInPacks = McuVendorPackLoader.LoadAllPacks(repoRoot);
+                var builtInProfiles = McuVendorPackLoader.GetAllProfiles(builtInPacks);
+                Assert.DoesNotContain(builtInProfiles, p => p.DisplayName.Contains("RX MTU", StringComparison.OrdinalIgnoreCase));
+
+                    var res = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, spec, cb);
+                    Assert.Equal(2, res.PlacedComponents.Count);
+                    Assert.True(res.BoundControllerIrq);
+                    Assert.Equal(2, res.ConnectionsAdded);
+                    Assert.Contains("irq_mtu_match", cb.Descriptor.InputPorts);
+                    Assert.Equal("irq_mtu_match->MwOven:EV_MTU_MATCH:queue", cb.Parameters["irq_bindings"]?.ToString());
+
+                    var builder = new PythonSimulationMainBuilder
+                    {
+                        FilePath = pyOut,
+                        TEnd = 0.02,
+                        Components = mgr.UsedComponentDescriptors,
+                        ComponentInstances = mgr.GetAllComponents(),
+                        Connections = mgr.Connections,
+                    };
+                    builder.BuildPythonSimulationFile();
+                });
+
+                Assert.True(File.Exists(pyOut));
+                generatedCode = File.ReadAllText(pyOut);
+
+                Assert.Contains("from python_runtime.components import ControllerBox, MtuCompareMatch, MtuTimeBase", generatedCode);
+                Assert.Contains("irq_bindings", generatedCode);
+                Assert.Contains("irq_mtu_match->MwOven:EV_MTU_MATCH:queue", generatedCode);
+
+                File.WriteAllText(pyOut, generatedCode);
+                var psi = new ProcessStartInfo("python", $"-m py_compile \"{pyOut}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                using var proc = Process.Start(psi);
+                string err = proc!.StandardError.ReadToEnd();
+                proc.WaitForExit(15000);
+                Assert.True(proc.ExitCode == 0, $"py_compile failed: {err}");
+            }
+            finally
+            {
+                try { if (File.Exists(pyOut)) File.Delete(pyOut); } catch { }
+            }
+        }
+
+        [Fact]
+        public void CustomPythonScaffold_And_AiPromptMcuMode_WorkTogether()
+        {
+            var tmpProj = Path.Combine(Path.GetTempPath(), "psb_custom_mcu_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmpProj);
+            try
+            {
+                string pyPath = McuInterruptAssistantForm.ScaffoldCustomMcuSubsystem(
+                    tmpProj,
+                    "CustomPhaseShiftPwm",
+                    templateIdx: 1,
+                    inputsCsv: "vin, enable, reset",
+                    outputsCsv: "pwm_a, irq_cycle",
+                    paramsCsv: "top_ticks=800, tgr_ticks=400");
+
+                Assert.True(File.Exists(pyPath));
+                string src = File.ReadAllText(pyPath);
+                Assert.Contains("class CustomPhaseShiftPwm(Component):", src);
+
+                var descs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(tmpProj, "");
+                var desc = descs.FirstOrDefault(d => d.Name == "CustomPhaseShiftPwm");
+                Assert.NotNull(desc);
+                Assert.Contains("vin", desc!.InputPorts);
+                Assert.Contains("pwm_a", desc.OutputPorts);
+                Assert.Contains(desc.Parameters, p => p.Name == "top_ticks");
+
+                var prompt = AiPromptAssistantForm.BuildPromptOffline(
+                    src,
+                    mode: "mcu_interrupt",
+                    goal: "Add dead-time phase shift output",
+                    slim: false);
+                Assert.Equal("mcu_interrupt", prompt.ModeUsed);
+                Assert.Contains("CustomPhaseShiftPwm", prompt.PromptText);
+                Assert.Contains("MtuTimeBase", prompt.PromptText);
+
+                StaTestRunner.Run(() =>
+                {
+                    using var aiDlg = new AiPromptAssistantForm(
+                        () => src,
+                        () => 1,
+                        pyPath,
+                        5.0,
+                        "",
+                        "",
+                        "",
+                        initialMode: "mcu_interrupt",
+                        initialGoal: "Add dead-time phase shift");
+                    Assert.Equal("Add dead-time phase shift", aiDlg.CurrentGoalText);
+                });
+            }
+            finally
+            {
+                try { Directory.Delete(tmpProj, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void VendorPackSystem_SupportsExternalRaRzPackZipImport_AndReloadInForm()
+        {
+            var tmpRoot = Path.Combine(Path.GetTempPath(), "psb_vendor_pack_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var projDir = Path.Combine(tmpRoot, "project");
+            var vendorsDir = Path.Combine(tmpRoot, "shared_vendors");
+            var ucDir = Path.Combine(projDir, "user_components");
+            var zipPath = Path.Combine(tmpRoot, "renesas_ra_rz_vendor_pack.zip");
+            Directory.CreateDirectory(projDir);
+            Directory.CreateDirectory(vendorsDir);
+
+            var prevEnv = Environment.GetEnvironmentVariable("PSB_MCU_VENDORS_DIR");
+            try
+            {
+                Environment.SetEnvironmentVariable("PSB_MCU_VENDORS_DIR", vendorsDir);
+
+                // Template produces valid RA/RZ vendor pack JSON
+                string templateJson = McuVendorPackLoader.BuildTemplatePackJson("renesas_ra_rz", "Renesas RA / RZ");
+                var parsedTemplate = McuVendorPackLoader.TryParsePackJson(templateJson);
+                Assert.NotNull(parsedTemplate);
+                Assert.Contains(parsedTemplate!.Profiles, p => p.Id == "ra6m5_gpt_100mhz");
+                Assert.Contains(parsedTemplate.Profiles, p => p.Id == "rzt2m_mtu3_gpt_200mhz");
+
+                // Manufacturer distributes a .zip containing pack JSON + custom peripheral Python block
+                string stagedPyPath = McuInterruptAssistantForm.ScaffoldCustomMcuSubsystem(
+                    Path.Combine(tmpRoot, "stage"),
+                    "RenesasGptPwm",
+                    0,
+                    "enable",
+                    "gtioca, ovf_irq",
+                    "top_ticks=1000");
+                string stagedPy = File.ReadAllText(stagedPyPath);
+
+                using (var fs = File.Create(zipPath))
+                using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                {
+                    var jsonEntry = archive.CreateEntry("renesas_ra_rz.json");
+                    using (var sw = new StreamWriter(jsonEntry.Open(), new UTF8Encoding(false)))
+                        sw.Write(templateJson);
+
+                    var pyEntry = archive.CreateEntry("user_components/RenesasGptPwm/subsystem.py");
+                    using (var sw = new StreamWriter(pyEntry.Open(), new UTF8Encoding(false)))
+                        sw.Write(stagedPy);
+                }
+
+                var importRes = McuVendorPackLoader.ImportVendorPack(zipPath, vendorsDir, ucDir, overwrite: true);
+                Assert.True(importRes.Ok, importRes.ErrorMessage);
+                Assert.Equal(1, importRes.PacksInstalled);
+                Assert.Equal(1, importRes.CustomComponentsInstalled);
+                Assert.Contains("renesas_ra_rz", importRes.InstalledPackIds);
+                Assert.Contains("RenesasGptPwm", importRes.InstalledComponentNames);
+
+                var customDescs = SubsystemComponentScanner.LoadAllSubsystemDescriptors(projDir, "");
+                Assert.Contains(customDescs, d => d.Name == "RenesasGptPwm");
+
+                StaTestRunner.Run(() =>
+                {
+                    using var dc = new DesignCanvas();
+                    using var dp = new ComponentPalette();
+                    var mgr = new CanvasManager(dc, dp);
+                    using var form = new McuInterruptAssistantForm(mgr, projDir);
+                    form.ReloadVendorProfiles("rzt2m_mtu3_gpt_200mhz");
+                    var selected = form.GetSelectedVendorProfile();
+                    Assert.NotNull(selected);
+                    Assert.Equal("rzt2m_mtu3_gpt_200mhz", selected!.Id);
+                    Assert.Equal(200_000_000.0, selected.ClockHz);
+                });
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PSB_MCU_VENDORS_DIR", prevEnv);
+                try { Directory.Delete(tmpRoot, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void MainForm_TwoRowToolbars_PaletteSubsystemButton_And_StaTableMcuPlacement()
+        {
+            StaTestRunner.Run(() =>
+            {
+                using var main = new MainForm();
+                main.Show();
+                main.Hide();
+                main.PerformLayout();
+
+                // Systematic MenuStrip bar at topmost (File / Edit / Controller / Subsystems / Simulation / Language)
+                Assert.NotNull(main.MainMenuStrip);
+                var menuStrip = main.MainMenuStrip!;
+                Assert.Equal("menuStripMain", menuStrip.Name);
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuFile");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuEdit");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuController");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuSubsystems");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuSimulation");
+                Assert.Contains(menuStrip.Items.Cast<System.Windows.Forms.ToolStripItem>(), m => m.Name == "menuLanguage");
+
+                // Single streamlined Quick Toolbar directly below MenuStrip
+                var quickBar = main.Controls.OfType<System.Windows.Forms.ToolStrip>().FirstOrDefault(s => !(s is System.Windows.Forms.MenuStrip));
+                Assert.NotNull(quickBar);
+                Assert.Equal("toolStrip1", quickBar!.Name);
+                Assert.True(menuStrip.Top <= quickBar.Top, $"Expected MenuStrip above Quick Toolbar, got {menuStrip.Top} vs {quickBar.Top}");
+
+                // MCU button must NOT be on MainForm toolbar
+                Assert.DoesNotContain(quickBar.Items.Cast<System.Windows.Forms.ToolStripItem>(), i => i.Name == "mcuInterruptButton");
+
+                // Subsystem Library button moved from top toolbar into Left Palette pane
+                Assert.DoesNotContain(quickBar.Items.Cast<System.Windows.Forms.ToolStripItem>(), i => i.Name == "subsystemLibraryButton");
+                var paletteLibBtn = main.Controls.Find("subsystemLibraryButton", searchAllChildren: false).FirstOrDefault();
+                Assert.NotNull(paletteLibBtn);
+
+                // Wizard navigation in McuInterruptAssistantForm
+                using var wiz = new McuInterruptAssistantForm(null, Directory.GetCurrentDirectory());
+                Assert.Equal(1, wiz.CurrentStep);
+                wiz.GoToStep(2);
+                Assert.Equal(3, wiz.CurrentStep);
+                wiz.GoToStep(4);
+                Assert.Equal(5, wiz.CurrentStep);
+
+                // StaTableImportForm exposes MCU / TIM setup button
+                using var staImport = new StaTableImportForm();
+                var staMcuBtn = staImport.Controls.Find("btnMcuSetup", searchAllChildren: true).FirstOrDefault();
+                Assert.NotNull(staMcuBtn);
+
+                // PythonEditorForm exposes MCU / TIM button only for ControllerBox / StaTable role scripts
+                using var plainEditor = new PythonEditorForm(null, false, "def f():\n    return 1\n");
+                plainEditor.Test_UpdateRegisterSnippetAvailability();
+                Assert.False(plainEditor.Test_BtnMcuAssistantVisible);
+
+                using var cbEditor = new PythonEditorForm(null, false, "# STABLE_USER_CODE_START:MwOven.F_Test\nreturn 0\n# STABLE_USER_CODE_END:MwOven.F_Test\n");
+                cbEditor.ComponentType = "ControllerBox";
+                cbEditor.Test_UpdateRegisterSnippetAvailability();
+                Assert.True(cbEditor.Test_BtnMcuAssistantVisible);
+            });
+        }
+
+        [Fact]
+        public void Phase2_TimTrgoAdc_And_SysTick_And_StaTableImportAutoPlacement()
+        {
+            var repoRoot = FindRepoRoot();
+            var pyOut = Path.Combine(Path.GetTempPath(), "psb_mcu_p2_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".py");
+            try
+            {
+                string generated = "";
+                StaTestRunner.Run(() =>
+                {
+                    using var dc = new DesignCanvas();
+                    using var dp = new ComponentPalette();
+                    var mgr = new CanvasManager(dc, dp);
+
+                    var cbDesc = ComponentDescriptorDictionary.Descriptors["Controller Box"];
+                    var spec = new McuInterruptAssistantForm.McuPresetSpec
+                    {
+                        PresetKey = "tim_trgo_adc",
+                        PclkHz = 120_000_000.0,
+                        Prescaler = 120,
+                        CountMode = "up",
+                        TopTicks = 1000,
+                        Rcr = 1,
+                        TrgoSource = "update",
+                        AdcTriggerMode = "ext_trigger",
+                        BindToControllerBox = true,
+                        IrqPortName = "irq_adc_eoc",
+                        IrqLayer = "MwOven",
+                        IrqEvent = "EV_ADC_SYNC_EOC",
+                        IrqMode = "queue",
+                    };
+
+                    var res = MainForm.ApplyPendingMcuPresetOnImport(mgr, cbDesc, spec);
+                    Assert.NotNull(res);
+                    Assert.Equal(2, res!.PlacedComponents.Count); // TimeBase + ADC
+                    Assert.True(res.BoundControllerIrq);
+                    Assert.Contains(mgr.Connections, c => c.StartPort == "trgo" && c.EndPort == "trig_in");
+                    Assert.Contains(mgr.Connections, c => c.StartPort == "eoc_irq" && c.EndPort == "irq_adc_eoc");
+
+                    // Also test SysTick placement
+                    var stSpec = new McuInterruptAssistantForm.McuPresetSpec
+                    {
+                        PresetKey = "systick_timer",
+                        PclkHz = 72_000_000.0,
+                        SysTickPeriodMs = 1.0,
+                        BindToControllerBox = false,
+                    };
+                    var stRes = McuInterruptAssistantForm.BuildAndPlacePreset(mgr, stSpec);
+                    Assert.Single(stRes.PlacedComponents);
+                    Assert.Equal("McuSysTick", stRes.PlacedComponents[0].Descriptor.Type);
+
+                    var builder = new PythonSimulationMainBuilder
+                    {
+                        FilePath = pyOut,
+                        TEnd = 0.01,
+                        Components = mgr.UsedComponentDescriptors,
+                        ComponentInstances = mgr.GetAllComponents(),
+                        Connections = mgr.Connections,
+                    };
+                    builder.BuildPythonSimulationFile();
+                });
+
+                Assert.True(File.Exists(pyOut));
+                generated = File.ReadAllText(pyOut);
+                Assert.Contains("McuSysTick", generated);
+                Assert.Contains("MtuTimeBase", generated);
+                Assert.Contains("McuAdc", generated);
+                Assert.Contains("\"rcr\"] = 1", generated);
+                Assert.Contains("\"trigger_mode\"] = \"ext_trigger\"", generated);
+
+                var psi = new ProcessStartInfo("python", $"-m py_compile \"{pyOut}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                using var proc = Process.Start(psi);
+                string err = proc!.StandardError.ReadToEnd();
+                proc.WaitForExit(15000);
+                Assert.True(proc.ExitCode == 0, $"py_compile failed: {err}");
+            }
+            finally
+            {
+                try { if (File.Exists(pyOut)) File.Delete(pyOut); } catch { }
+            }
+        }
+    }
+}

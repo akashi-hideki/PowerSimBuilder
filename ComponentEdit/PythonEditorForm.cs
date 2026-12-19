@@ -35,11 +35,14 @@ namespace PowerSimBuilder
         private ToolStripMenuItem menuItemAiPrompt;
         private Button btnRoleAssistant;
         private Button btnAiPrompt;
+        private Button btnMcuAssistant;
         private Button btnExportZip;
         private Button btnPlotSignals;
         private bool _aiPromptAvailable;
+        private bool _mcuAssistantVisible;
         private bool _exportZipVisible;
         private bool _plotSignalsVisible;
+        internal bool Test_BtnMcuAssistantVisible => btnMcuAssistant != null && _mcuAssistantVisible;
         internal bool Test_BtnExportZipVisible => _exportZipVisible;
         internal bool Test_BtnPlotSignalsVisible => _plotSignalsVisible;
         private string _lastStderr = "";
@@ -163,6 +166,7 @@ namespace PowerSimBuilder
             btnRegisterSnippet.Visible = false; // set by UpdateRegisterSnippetAvailability
             EnsureRoleAssistantButton();
             EnsureAiPromptButton();
+            EnsureMcuAssistantButton();
             EnsureExportZipButton(enableRunButtons);
             EnsurePlotSignalsButton(enableRunButtons);
             
@@ -802,6 +806,35 @@ public void RefreshEditPanel()
             panelTop.Controls.Add(btnAiPrompt);
         }
 
+        private void EnsureMcuAssistantButton()
+        {
+            if (panelTop == null || btnMcuAssistant != null) return;
+            btnMcuAssistant = new Button
+            {
+                Name = "btnMcuAssistant",
+                AccessibleName = "btnMcuAssistant",
+                Text = TOrFallback("PythonEditor.BtnMcuAssistant", "MCU / TIM..."),
+                Size = new System.Drawing.Size(110, 24),
+                Location = new System.Drawing.Point(Math.Max(420, panelTop.ClientSize.Width - 368), 8),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                UseVisualStyleBackColor = true,
+                Visible = false,
+            };
+            btnMcuAssistant.Click += (s, e) => ShowMcuAssistantDialog();
+            panelTop.Controls.Add(btnMcuAssistant);
+        }
+
+        private void ShowMcuAssistantDialog()
+        {
+            string projDir = !string.IsNullOrWhiteSpace(ProjectDir)
+                ? ProjectDir
+                : (!string.IsNullOrWhiteSpace(_filePath)
+                    ? (Path.GetDirectoryName(_filePath) ?? Directory.GetCurrentDirectory())
+                    : Directory.GetCurrentDirectory());
+            using var dlg = new McuInterruptAssistantForm(CanvasManager, projDir);
+            dlg.ShowDialog(this);
+        }
+
         private void EnsureExportZipButton(bool enableRunButtons)
         {
             _exportZipVisible = enableRunButtons;
@@ -1130,8 +1163,24 @@ public void RefreshEditPanel()
                 _aiPromptAvailable = true;
                 btnAiPrompt.Visible = true;
                 btnAiPrompt.BringToFront();
+                bool showMcu = hasMarkers || string.Equals(ComponentType, "ControllerBox", StringComparison.Ordinal);
+                _mcuAssistantVisible = showMcu;
+                if (btnMcuAssistant != null)
+                {
+                    btnMcuAssistant.Visible = showMcu;
+                    if (showMcu)
+                    {
+                        btnMcuAssistant.Left = Math.Max(420, btnAiPrompt.Left - btnMcuAssistant.Width - 8);
+                        btnMcuAssistant.BringToFront();
+                    }
+                }
                 if (lblStatus != null)
-                    lblStatus.Width = Math.Max(60, btnAiPrompt.Left - lblStatus.Left - 8);
+                {
+                    int leftLimit = (btnMcuAssistant != null && btnMcuAssistant.Visible)
+                        ? btnMcuAssistant.Left
+                        : btnAiPrompt.Left;
+                    lblStatus.Width = Math.Max(60, leftLimit - lblStatus.Left - 8);
+                }
             }
         }
         

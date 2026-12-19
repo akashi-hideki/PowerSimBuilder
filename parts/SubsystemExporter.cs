@@ -3,8 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PowerSimBuilder
 {
@@ -236,6 +238,22 @@ namespace PowerSimBuilder
             bool includeDependencies = true,
             int timeoutMs = 60_000)
         {
+            return ExportPackage(
+                subsystemName,
+                outputPathOrDir,
+                userComponentsDir,
+                new SubsystemPackageExportOptions { IncludeDependencies = includeDependencies },
+                timeoutMs);
+        }
+
+        public static string ExportPackage(
+            string subsystemName,
+            string outputPathOrDir,
+            string userComponentsDir,
+            SubsystemPackageExportOptions options,
+            int timeoutMs = 60_000)
+        {
+            options ??= new SubsystemPackageExportOptions();
             var py = ResolvePackagerPath();
             var psi = new ProcessStartInfo
             {
@@ -251,8 +269,30 @@ namespace PowerSimBuilder
             psi.ArgumentList.Add(userComponentsDir);
             psi.ArgumentList.Add("--output");
             psi.ArgumentList.Add(outputPathOrDir);
-            if (!includeDependencies)
+            if (!options.IncludeDependencies)
                 psi.ArgumentList.Add("--no-deps");
+            if (!options.IncludeSourceProject)
+                psi.ArgumentList.Add("--runtime-only");
+            if (!string.IsNullOrWhiteSpace(options.Vendor))
+            {
+                psi.ArgumentList.Add("--vendor");
+                psi.ArgumentList.Add(options.Vendor.Trim());
+            }
+            if (!string.IsNullOrWhiteSpace(options.License))
+            {
+                psi.ArgumentList.Add("--license");
+                psi.ArgumentList.Add(options.License.Trim());
+            }
+            if (!string.IsNullOrWhiteSpace(options.Homepage))
+            {
+                psi.ArgumentList.Add("--homepage");
+                psi.ArgumentList.Add(options.Homepage.Trim());
+            }
+            if (!string.IsNullOrWhiteSpace(options.Tags))
+            {
+                psi.ArgumentList.Add("--tags");
+                psi.ArgumentList.Add(options.Tags.Trim());
+            }
 
             using var proc = Process.Start(psi)
                 ?? throw new InvalidOperationException("Failed to start python");
@@ -266,9 +306,77 @@ namespace PowerSimBuilder
             if (proc.ExitCode != 0)
                 throw new Exception($"package_subsystem.py export failed (exit {proc.ExitCode}): {stderr}\n{stdout}");
 
-            return outputPathOrDir.EndsWith(".psbsubsystem", StringComparison.OrdinalIgnoreCase)
+            bool isExplicitArchive =
+                outputPathOrDir.EndsWith(".psbsubsystem", StringComparison.OrdinalIgnoreCase) ||
+                outputPathOrDir.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            return isExplicitArchive
                 ? outputPathOrDir
                 : Path.Combine(outputPathOrDir, subsystemName + ".psbsubsystem");
+        }
+
+        public static SubsystemPackageInspection InspectPackage(
+            string packagePath,
+            int timeoutMs = 60_000)
+        {
+            if (!File.Exists(packagePath))
+                throw new FileNotFoundException("Package not found", packagePath);
+
+            var py = ResolvePackagerPath();
+            var psi = new ProcessStartInfo
+            {
+                FileName = "python",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                StandardErrorEncoding = System.Text.Encoding.UTF8,
+                CreateNoWindow = true,
+            };
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+            psi.ArgumentList.Add(py);
+            psi.ArgumentList.Add(packagePath);
+            psi.ArgumentList.Add("--inspect");
+            psi.ArgumentList.Add("--json");
+
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start python");
+            var stdout = proc.StandardOutput.ReadToEnd();
+            var stderr = proc.StandardError.ReadToEnd();
+            if (!proc.WaitForExit(timeoutMs))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                throw new TimeoutException($"package_subsystem.py inspect timed out after {timeoutMs} ms");
+            }
+            if (proc.ExitCode != 0)
+                throw new Exception($"package_subsystem.py inspect failed (exit {proc.ExitCode}): {stderr}\n{stdout}");
+
+            var inspected = JsonSerializer.Deserialize<SubsystemPackageInspection>(stdout, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+            });
+            return inspected ?? throw new InvalidOperationException("Failed to deserialize package inspection report.");
+        }
+
+        public static bool LooksLikeSubsystemPackage(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                return false;
+            var ext = Path.GetExtension(filePath);
+            if (!string.Equals(ext, ".psbsubsystem", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ext, ".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            try
+            {
+                using var archive = ZipFile.OpenRead(filePath);
+                return archive.Entries.Any(e =>
+                    string.Equals(e.FullName, "subsystem.py", StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static string ImportPackage(
@@ -277,9 +385,23 @@ namespace PowerSimBuilder
             bool overwrite = false,
             int timeoutMs = 60_000)
         {
+            return ImportPackage(
+                packagePath,
+                userComponentsDir,
+                new SubsystemPackageImportOptions { Overwrite = overwrite },
+                timeoutMs);
+        }
+
+        public static string ImportPackage(
+            string packagePath,
+            string userComponentsDir,
+            SubsystemPackageImportOptions options,
+            int timeoutMs = 60_000)
+        {
             if (!File.Exists(packagePath))
                 throw new FileNotFoundException("Package not found", packagePath);
 
+            options ??= new SubsystemPackageImportOptions();
             var py = ResolvePackagerPath();
             var psi = new ProcessStartInfo
             {
@@ -294,8 +416,15 @@ namespace PowerSimBuilder
             psi.ArgumentList.Add("--import");
             psi.ArgumentList.Add("--user-components-dir");
             psi.ArgumentList.Add(userComponentsDir);
-            if (overwrite)
+            if (options.Overwrite)
                 psi.ArgumentList.Add("--overwrite");
+            if (!string.IsNullOrWhiteSpace(options.Alias))
+            {
+                psi.ArgumentList.Add("--alias");
+                psi.ArgumentList.Add(options.Alias.Trim());
+            }
+            if (options.AllowUnverified)
+                psi.ArgumentList.Add("--allow-unverified");
 
             using var proc = Process.Start(psi)
                 ?? throw new InvalidOperationException("Failed to start python");
@@ -481,6 +610,83 @@ namespace PowerSimBuilder
             public string Stdout { get; }
             public ExportResult(string py, string yaml, string dir, string stdout)
             { PyPath = py; YamlPath = yaml; OutputDir = dir; Stdout = stdout; }
+        }
+
+        public sealed class SubsystemPackageExportOptions
+        {
+            public bool IncludeDependencies { get; set; } = true;
+            public bool IncludeSourceProject { get; set; } = true;
+            public string Vendor { get; set; } = "";
+            public string License { get; set; } = "";
+            public string Homepage { get; set; } = "";
+            public string Tags { get; set; } = "";
+        }
+
+        public sealed class SubsystemPackageImportOptions
+        {
+            public bool Overwrite { get; set; }
+            public string Alias { get; set; } = "";
+            public bool AllowUnverified { get; set; }
+        }
+
+        public sealed class SubsystemPackageSafetyWarning
+        {
+            [JsonPropertyName("file")]
+            public string File { get; set; } = "";
+            [JsonPropertyName("line")]
+            public int Line { get; set; }
+            [JsonPropertyName("symbol")]
+            public string Symbol { get; set; } = "";
+            [JsonPropertyName("reason")]
+            public string Reason { get; set; } = "";
+        }
+
+        public sealed class SubsystemPackageInspection
+        {
+            [JsonPropertyName("package_path")]
+            public string PackagePath { get; set; } = "";
+            [JsonPropertyName("package_id")]
+            public string PackageId { get; set; } = "";
+            [JsonPropertyName("name")]
+            public string Name { get; set; } = "";
+            [JsonPropertyName("class_name")]
+            public string ClassName { get; set; } = "";
+            [JsonPropertyName("version")]
+            public string Version { get; set; } = "1.0.0";
+            [JsonPropertyName("description")]
+            public string Description { get; set; } = "";
+            [JsonPropertyName("vendor")]
+            public string Vendor { get; set; } = "";
+            [JsonPropertyName("license")]
+            public string License { get; set; } = "";
+            [JsonPropertyName("homepage")]
+            public string Homepage { get; set; } = "";
+            [JsonPropertyName("tags")]
+            public List<string> Tags { get; set; } = new List<string>();
+            [JsonPropertyName("ip_mode")]
+            public string IpMode { get; set; } = "open";
+            [JsonPropertyName("has_source_project")]
+            public bool HasSourceProject { get; set; }
+            [JsonPropertyName("checksum_status")]
+            public string ChecksumStatus { get; set; } = "legacy_no_manifest";
+            [JsonPropertyName("mismatched_files")]
+            public List<string> MismatchedFiles { get; set; } = new List<string>();
+            [JsonPropertyName("safety_level")]
+            public string SafetyLevel { get; set; } = "clean";
+            [JsonPropertyName("safety_warnings")]
+            public List<SubsystemPackageSafetyWarning> SafetyWarnings { get; set; } = new List<SubsystemPackageSafetyWarning>();
+            [JsonPropertyName("inputs")]
+            public List<string> Inputs { get; set; } = new List<string>();
+            [JsonPropertyName("outputs")]
+            public List<string> Outputs { get; set; } = new List<string>();
+            [JsonPropertyName("dependencies")]
+            public List<string> Dependencies { get; set; } = new List<string>();
+            [JsonPropertyName("bundled_controllers")]
+            public List<string> BundledControllers { get; set; } = new List<string>();
+            [JsonPropertyName("readme")]
+            public string Readme { get; set; } = "";
+            [JsonPropertyName("file_count")]
+            public int FileCount { get; set; }
         }
     }
 }

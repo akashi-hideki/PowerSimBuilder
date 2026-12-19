@@ -49,6 +49,26 @@ namespace PowerSimBuilder
         /// </summary>
         public static string UserPhysicsModelsRoot { get; set; } = "";
 
+        /// <summary>
+        /// Cross-project shared / 3rd-party subsystem library directory.
+        /// Defaults to %APPDATA%\PowerSimBuilder\subsystems.
+        /// </summary>
+        public static string SharedSubsystemsRoot { get; set; } = DefaultSharedSubsystemsRoot;
+
+        public static string DefaultSharedSubsystemsRoot => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "PowerSimBuilder", "subsystems");
+
+        /// <summary>
+        /// Directory containing vendor-contributed / 3rd-party MCU clock & peripheral packs (.json).
+        /// Defaults to %APPDATA%\PowerSimBuilder\mcu_vendors.
+        /// </summary>
+        public static string McuVendorsRoot { get; set; } = DefaultMcuVendorsRoot;
+
+        public static string DefaultMcuVendorsRoot => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "PowerSimBuilder", "mcu_vendors");
+
         // FMU Catalog Browser (v1.11.0)
         public static string GitHubApiKey { get; set; } = "";
 
@@ -124,6 +144,12 @@ namespace PowerSimBuilder
                 {
                     GitHubApiKey = gkProp.GetString() ?? "";
                 }
+                if (root.TryGetProperty("sharedSubsystemsRoot", out var ssProp)
+                    && ssProp.ValueKind == JsonValueKind.String)
+                {
+                    var ss = ssProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(ss)) SharedSubsystemsRoot = ss;
+                }
             }
             catch { /* best-effort */ }
         }
@@ -145,6 +171,7 @@ namespace PowerSimBuilder
                     workspaceRoot = WorkspaceRoot ?? "",
                     fmuBundleMaxSizeKB = FmuBundleMaxSizeKB,
                     userPhysicsModelsRoot = UserPhysicsModelsRoot ?? "",
+                    sharedSubsystemsRoot = SharedSubsystemsRoot ?? "",
                     githubApiKey = GitHubApiKey ?? ""
                 });
                 File.WriteAllText(_settingsPath, json);
