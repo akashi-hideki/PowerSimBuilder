@@ -659,7 +659,8 @@ public void RefreshEditPanel()
             }
             catch { }
             _lastExecutedTempScript = false;
-            try { if (!_monitorDismissedThisRun && _liveMonitorForm != null && !_liveMonitorForm.IsDisposed) _liveMonitorForm.MarkCompleted(success, exitCode); } catch { }
+            var errorInfo = !success ? PythonTracebackParser.Parse(_lastStderr, exitCode) : null;
+            try { if (!_monitorDismissedThisRun && _liveMonitorForm != null && !_liveMonitorForm.IsDisposed) _liveMonitorForm.MarkCompleted(success, exitCode, errorInfo?.Summary); } catch { }
             if (lblStatus == null || lblStatus.IsDisposed) return;
             Action update = () =>
             {
@@ -667,7 +668,41 @@ public void RefreshEditPanel()
                 {
                     lblStatus.Text = success
                         ? I18n.T("PythonExecutor.MsgCompleted")
-                        : I18n.T("PythonExecutor.MsgExitedWithCode", exitCode);
+                        : (errorInfo != null && !string.IsNullOrWhiteSpace(errorInfo.Summary)
+                            ? $"Exit {exitCode}: {errorInfo.Summary}"
+                            : I18n.T("PythonExecutor.MsgExitedWithCode", exitCode));
+
+                    if (!success && errorInfo != null)
+                    {
+                        // Highlight error line in Scintilla editor if the failing frame is in the currently opened script
+                        if (textEditor != null && !textEditor.IsDisposed && errorInfo.LineNumber > 0)
+                        {
+                            int targetLine = 0;
+                            for (int fi = errorInfo.Frames.Count - 1; fi >= 0; fi--)
+                            {
+                                var fr = errorInfo.Frames[fi];
+                                if (!string.IsNullOrEmpty(_filePath) &&
+                                    string.Equals(Path.GetFileName(fr.FilePath), Path.GetFileName(_filePath), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    targetLine = fr.LineNumber;
+                                    break;
+                                }
+                            }
+                            if (targetLine > 0 && targetLine <= textEditor.Lines.Count)
+                            {
+                                var line = textEditor.Lines[targetLine - 1];
+                                line.Goto();
+                                textEditor.SetSelection(line.Position, line.EndPosition);
+                                textEditor.ScrollCaret();
+                            }
+                        }
+
+                        if (!SuppressDialogs && !IsDisposed)
+                        {
+                            using var errDlg = new SimulationErrorDialog(errorInfo);
+                            errDlg.ShowDialog(this);
+                        }
+                    }
                 }
                 catch { }
             };

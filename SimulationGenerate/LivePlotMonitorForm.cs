@@ -613,7 +613,7 @@ namespace PowerSimBuilder
             }
         }
 
-        public void MarkCompleted(bool success, int exitCode)
+        public void MarkCompleted(bool success, int exitCode, string errorSummary = null)
         {
             if (_isClosing || IsDisposed) return;
             Action act = () =>
@@ -640,6 +640,11 @@ namespace PowerSimBuilder
                 {
                     _lblTimeProgress.ForeColor = Color.Firebrick;
                     _lblTimeProgress.Text = $"Exited (code={exitCode}) at t={_lastTime:F2} s";
+                    if (!string.IsNullOrWhiteSpace(errorSummary))
+                    {
+                        _lblFooterValues.ForeColor = Color.Firebrick;
+                        _lblFooterValues.Text = $"ERROR: {errorSummary}";
+                    }
                 }
                 _plotPanel.Invalidate();
             };
