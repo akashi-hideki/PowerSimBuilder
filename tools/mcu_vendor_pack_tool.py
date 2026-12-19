@@ -142,7 +142,7 @@ def build_default_pack(
 
 
 def render_custom_peripheral_py(comp_name: str, timer_label: str = "VendorTimer") -> str:
-    """Render a minimal standalone PowerSimBuilder custom peripheral component."""
+    """Render a minimal standalone PowerSimBuilder custom peripheral component (clockless interval model)."""
     return f'''"""Custom MCU peripheral '{comp_name}' for PowerSimBuilder."""
 
 from __future__ import annotations
@@ -153,38 +153,38 @@ from python_runtime.component_base import Component
 
 
 class {comp_name}(Component):
-    """Custom vendor timer/peripheral component ({timer_label})."""
+    """Custom vendor timer/peripheral component ({timer_label}, clockless interval model)."""
 
     def __init__(self, comp_id: str, comp_type: str = "{comp_name}") -> None:
         super().__init__(comp_id, comp_type)
         self.parameters = {{
-            "pclk_hz": 120_000_000.0,
-            "prescaler": 120,
-            "period_ticks": 1000,
+            "period_ms": 10.0,
+            "trigger_mode": "periodic",
         }}
         self.inputs = {{"enable": 1, "trig_in": 0}}
-        self.outputs = {{"tick_hz": 1_000_000.0, "irq_out": False, "counter": 0}}
-        self._ticks = 0.0
+        self.outputs = {{"irq_pulse": False, "tick_count": 0, "active": False}}
+        self._elapsed_s = 0.0
+        self._tick_count = 0
 
     def reset(self) -> None:
         self.inputs = {{"enable": 1, "trig_in": 0}}
-        self.outputs = {{"tick_hz": 1_000_000.0, "irq_out": False, "counter": 0}}
-        self._ticks = 0.0
+        self.outputs = {{"irq_pulse": False, "tick_count": 0, "active": False}}
+        self._elapsed_s = 0.0
+        self._tick_count = 0
 
     def update(self, t: float, dt: float, sim_data: Any) -> None:
-        self.outputs["irq_out"] = False
-        pclk = max(1.0, float(self.parameters.get("pclk_hz", 120_000_000.0)))
-        psc = max(1.0, float(self.parameters.get("prescaler", 120)))
-        period = max(1, int(self.parameters.get("period_ticks", 1000)))
-        tick_hz = pclk / psc
-        self.outputs["tick_hz"] = tick_hz
-        if float(self.inputs.get("enable", 1)) < 0.5:
+        self.outputs["irq_pulse"] = False
+        enabled = float(self.inputs.get("enable", 1)) >= 0.5
+        self.outputs["active"] = enabled
+        if not enabled:
             return
-        self._ticks += max(0.0, float(dt)) * tick_hz
-        if self._ticks >= period:
-            self._ticks %= period
-            self.outputs["irq_out"] = True
-        self.outputs["counter"] = int(self._ticks)
+        period_s = max(1e-6, float(self.parameters.get("period_ms", 10.0)) * 1e-3)
+        self._elapsed_s += max(0.0, float(dt))
+        if self._elapsed_s >= period_s:
+            self._elapsed_s %= period_s
+            self._tick_count += 1
+            self.outputs["irq_pulse"] = True
+        self.outputs["tick_count"] = self._tick_count
 '''
 
 
@@ -195,14 +195,14 @@ def render_custom_peripheral_yaml(comp_name: str, vendor: str) -> str:
         "version: 1.0.0\n"
         f"vendor: {json.dumps(vendor, ensure_ascii=False)}\n"
         f"description: Custom vendor peripheral component ({comp_name})\n"
-        "category: MCU / Vendor\n"
+        "category: MCU Peripherals\n"
         "inputs:\n"
         "  - enable\n"
         "  - trig_in\n"
         "outputs:\n"
-        "  - tick_hz\n"
-        "  - irq_out\n"
-        "  - counter\n"
+        "  - irq_pulse\n"
+        "  - tick_count\n"
+        "  - active\n"
     )
 
 

@@ -54,6 +54,7 @@ DOCS = [
     "TUTORIAL_AI_PROMPT_FREEPLAN.zh.md",
     "SPEC_MCU_VENDOR_PACK.en.md",
     "SPEC_MCU_VENDOR_PACK.zh.md",
+    "TUTORIAL_MCU_SUBSYSTEM_IRQ.en.md",
 ]
 RUNTIME_TOOLS = [
     "export_subsystem.py",
