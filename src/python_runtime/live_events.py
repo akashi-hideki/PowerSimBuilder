@@ -47,12 +47,19 @@ class LiveEventDispatcher:
             return []
         cmds: list[dict[str, Any]] = []
         try:
-            with open(self._queue_file, encoding="utf-8") as f:
+            with open(self._queue_file, "rb") as f:
                 f.seek(self._file_offset)
-                chunk = f.read()
-                self._file_offset = f.tell()
+                raw = f.read()
+            if not raw:
+                return []
+            last_nl = raw.rfind(b"\n")
+            if last_nl < 0:
+                return []
+            complete = raw[: last_nl + 1]
+            self._file_offset += len(complete)
+            chunk = complete.decode("utf-8-sig", errors="replace")
             for line in chunk.splitlines():
-                line = line.strip()
+                line = line.strip().lstrip("\ufeff")
                 if not line:
                     continue
                 try:

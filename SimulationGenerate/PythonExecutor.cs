@@ -352,7 +352,7 @@ namespace PowerSimBuilder
                     layer = layer ?? "",
                     @event = eventName,
                 });
-                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+                File.AppendAllText(ef, json + "\n", new UTF8Encoding(false));
             }
             catch { }
         }
@@ -370,7 +370,7 @@ namespace PowerSimBuilder
                     port = portName,
                     value,
                 });
-                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+                File.AppendAllText(ef, json + "\n", new UTF8Encoding(false));
             }
             catch { }
         }
@@ -387,7 +387,7 @@ namespace PowerSimBuilder
                     port = varName,
                     value,
                 });
-                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+                File.AppendAllText(ef, json + "\n", new UTF8Encoding(false));
             }
             catch { }
         }

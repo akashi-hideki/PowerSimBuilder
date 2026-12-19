@@ -564,5 +564,68 @@ finally:
                 dlg.Close();
             }
         }
+
+        [Fact]
+        public void LiveEventDispatcher_PollQueueFile_HandlesUtf8BomAndPartialLinesWithoutDrops()
+        {
+            string repoRoot = FindRepoRoot();
+            string script = @"
+import json, os, tempfile
+from python_runtime.live_events import LiveEventDispatcher
+
+with tempfile.NamedTemporaryFile('wb', suffix='.events', delete=False) as tf:
+    qpath = tf.name
+
+try:
+    disp = LiveEventDispatcher(schedule=[], queue_file=qpath)
+    # 1. Write first line WITH UTF-8 BOM (as C# Encoding.UTF8 used to do)
+    with open(qpath, 'wb') as f:
+        f.write(b'\xef\xbb\xbf' + json.dumps({'kind': 'input', 'target': 'Door Open Switch', 'port': 'value', 'value': 0.0}).encode('utf-8') + b'\n')
+    c1 = disp._poll_queue_file()
+    assert len(c1) == 1 and c1[0]['value'] == 0.0, f'BOM line dropped: {c1}'
+
+    # 2. Write a partial line without newline -> must NOT advance past it
+    part = json.dumps({'kind': 'input', 'target': 'Door Open Switch', 'port': 'value', 'value': 1.0}).encode('utf-8')
+    with open(qpath, 'ab') as f:
+        f.write(part[:20])
+    assert disp._poll_queue_file() == []
+
+    # 3. Finish the partial line + append 4 rapid lines -> all 5 received with 0 drops
+    with open(qpath, 'ab') as f:
+        f.write(part[20:] + b'\n')
+        for v in (0.0, 1.0, 0.0, 1.0):
+            f.write(json.dumps({'kind': 'input', 'target': 'Door Open Switch', 'port': 'value', 'value': v}).encode('utf-8') + b'\n')
+    c2 = disp._poll_queue_file()
+    assert [x['value'] for x in c2] == [1.0, 0.0, 1.0, 0.0, 1.0], f'Rapid lines dropped: {c2}'
+    print('OK')
+finally:
+    os.unlink(qpath)
+";
+            string tmpPy = Path.Combine(Path.GetTempPath(), $"psb_bom_test_{Guid.NewGuid():N}.py");
+            File.WriteAllText(tmpPy, script, new UTF8Encoding(false));
+            try
+            {
+                var psi = new ProcessStartInfo("python", $"\"{tmpPy}\"")
+                {
+                    WorkingDirectory = repoRoot,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                psi.Environment["PYTHONPATH"] = Path.Combine(repoRoot, "src");
+                using var proc = Process.Start(psi);
+                Assert.NotNull(proc);
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                Assert.True(proc.WaitForExit(15000));
+                Assert.True(proc.ExitCode == 0, $"stderr:\n{stderr}");
+                Assert.Equal("OK", stdout.Trim());
+            }
+            finally
+            {
+                if (File.Exists(tmpPy)) File.Delete(tmpPy);
+            }
+        }
     }
 }

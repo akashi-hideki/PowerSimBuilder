@@ -403,6 +403,7 @@ namespace PowerSimBuilder
             }
             _cmbCustomLiveEvent.Items.AddRange(new object[]
             {
+                "Door Open Switch.value",
                 "OvenMcuUnit.door_pin",
                 "[VAR] stage_mode",
                 "[SW] DriverInput:DOOR_OPEN",
