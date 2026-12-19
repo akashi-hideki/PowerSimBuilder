@@ -66,7 +66,11 @@ namespace PowerSimBuilder
             "heater_top_duty",
             "heater_middle_duty",
             "heater_bottom_duty",
+            "heater_top_on",
+            "heater_middle_on",
+            "heater_bottom_on",
             "fan_duty",
+            "fan_on",
             "pump_on",
             "mag_on",
             "mw_power",
@@ -118,12 +122,29 @@ namespace PowerSimBuilder
             if (includeDirectIrqPorts)
             {
                 var (irqPorts, bindings) = ExtractDirectIrqPortsAndBindings(py);
-                foreach (var p in irqPorts)
+                if (selectedInputs == null)
                 {
-                    if (!inputs.Contains(p, StringComparer.Ordinal))
-                        inputs.Add(p);
+                    foreach (var p in irqPorts)
+                    {
+                        if (!inputs.Contains(p, StringComparer.Ordinal))
+                            inputs.Add(p);
+                    }
+                    defaultIrqBindings = bindings;
                 }
-                defaultIrqBindings = bindings;
+                else
+                {
+                    // Respect user's PortSelectorDialog selection: only bind irq_* ports that were actually selected
+                    var selectedSet = new HashSet<string>(inputs, StringComparer.Ordinal);
+                    var filtered = bindings
+                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(s => s.Trim())
+                        .Where(s =>
+                        {
+                            int arrow = s.IndexOf("->", StringComparison.Ordinal);
+                            return arrow > 0 && selectedSet.Contains(s.Substring(0, arrow).Trim());
+                        });
+                    defaultIrqBindings = string.Join(", ", filtered);
+                }
             }
 
             var parameters = new List<ParameterDescriptor>
@@ -248,6 +269,8 @@ namespace PowerSimBuilder
             try { var (i3, o3) = ExtractFromGlobalVariables(pySource);
                   if (i3 != null) foreach (var s in i3) set.Add(s);
                   if (o3 != null) foreach (var s in o3) set.Add(s); } catch { }
+            try { var (irqPorts, _) = ExtractDirectIrqPortsAndBindings(pySource);
+                  if (irqPorts != null) foreach (var s in irqPorts) set.Add(s); } catch { }
             return new List<string>(set);
         }
 

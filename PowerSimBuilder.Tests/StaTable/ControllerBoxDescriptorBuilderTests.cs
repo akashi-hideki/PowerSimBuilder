@@ -54,7 +54,7 @@ namespace PowerSimBuilder.Tests.StaTable
                 // Read+write vars appear in BOTH input and output (by design of Stage 1).
                 var expectedInputs = new[]
                 {
-                    "door_open", "fan_on", "heater_bottom_on", "heater_middle_on", "heater_top_on",
+                    "door_open",
                     "humidity", "ir_value", "mw_anode_current", "mw_target_power",
                     "oven_current_temp", "oven_target_temp", "pump_pulse_count", "rx_buf",
                     "seq_total", "stage_duration", "stage_elapsed", "steam_sensor",

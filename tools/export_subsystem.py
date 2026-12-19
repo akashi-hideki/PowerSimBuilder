@@ -730,6 +730,17 @@ def generate_subsystem_py(
 
     L += [
         "",
+        "    def drain_recent_events(self) -> list[dict[str, Any]]:",
+        '        """Forward IRQ and StaTable state-transition events from internal components."""',
+        "        events: list[dict[str, Any]] = []",
+        "        for _sub in self.__dict__.values():",
+        '            _drain = getattr(_sub, "drain_recent_events", None)',
+        "            if callable(_drain):",
+        "                _evs = _drain()",
+        "                if _evs:",
+        "                    events.extend(_evs)",
+        "        return events",
+        "",
         "    def update(self, t: float, dt: float, sim_data: SimulationData) -> None:",
         '        """Run internal simulation step."""',
     ]

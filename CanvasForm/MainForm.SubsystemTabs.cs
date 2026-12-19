@@ -616,9 +616,9 @@ namespace PowerSimBuilder
             {
                 Name = "btnSyncSubsystemParams",
                 AccessibleName = "btnSyncSubsystemParams",
-                Text = T("SubsystemTab.BtnSyncParams", "Sync Params"),
+                Text = T("SubsystemTab.BtnSyncParams", "Sync"),
                 Dock = DockStyle.Right,
-                Width = 96,
+                Width = 76,
                 UseVisualStyleBackColor = true,
                 Enabled = sourceComponent != null,
             };
@@ -628,12 +628,25 @@ namespace PowerSimBuilder
                 AccessibleName = "btnBoundaryTestInputs",
                 Text = T("SubsystemTab.BtnTestInputs", "Test Inputs..."),
                 Dock = DockStyle.Right,
-                Width = 108,
+                Width = 94,
                 UseVisualStyleBackColor = true,
             };
 
+            var btnSubImportStaTable = new Button
+            {
+                Name = "btnSubImportStaTable",
+                AccessibleName = "btnSubImportStaTable",
+                Text = "StaTable...",
+                Dock = DockStyle.Right,
+                Width = 86,
+                Font = new Font(this.Font.FontFamily, this.Font.Size, FontStyle.Bold),
+                UseVisualStyleBackColor = true,
+            };
+            btnSubImportStaTable.Click += staTableImportButton_Click;
+
             banner.Controls.Add(lblInfo);
             banner.Controls.Add(breadcrumbPanel);
+            banner.Controls.Add(btnSubImportStaTable);
             banner.Controls.Add(btnTestInputs);
             banner.Controls.Add(btnSyncParent);
             banner.Controls.Add(btnApply);

@@ -1291,8 +1291,10 @@ namespace PowerSimBuilder
             // 3. Controller / StaTable
             // 3. MCU Subsystem (unified MCU + StaTable + Peripherals + IRQ workflow)
             var mCtrl = new ToolStripMenuItem(T("Menu.McuSubsystem", "MCU Subsystem")) { Name = "menuMcuSubsystem" };
-            var mNewMcuSub = new ToolStripMenuItem(T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem (Import StaTable)...")) { Name = "menuMcuNewSubsystem" };
+            var mNewMcuSub = new ToolStripMenuItem(T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem Tab...")) { Name = "menuMcuNewSubsystem" };
             mNewMcuSub.Click += (_, __) => CreateNewMcuSubsystemTab();
+            var mImportStaSub = new ToolStripMenuItem(I18n.T("MainForm.BtnStaTableImport")) { Name = "menuMcuImportStaTable" };
+            mImportStaSub.Click += staTableImportButton_Click;
             var mMcuWiz = new ToolStripMenuItem(T("Palette.BtnMcuWizard", "Peripheral / TIM / MTU Wizard...")) { Name = "menuCtrlMcuWizard" };
             mMcuWiz.Click += (_, __) =>
             {
@@ -1310,7 +1312,7 @@ namespace PowerSimBuilder
             };
             var mRegMcuSub = new ToolStripMenuItem(T("Subsystem.ToolbarButton", "Register Subsystem")) { Name = "menuMcuRegisterSubsystem" };
             mRegMcuSub.Click += registerSubsystemMenuItem_Click;
-            mCtrl.DropDownItems.AddRange(new ToolStripItem[] { mNewMcuSub, new ToolStripSeparator(), mMcuWiz, mConnectIrq, new ToolStripSeparator(), mRegMcuSub });
+            mCtrl.DropDownItems.AddRange(new ToolStripItem[] { mNewMcuSub, mImportStaSub, new ToolStripSeparator(), mMcuWiz, mConnectIrq, new ToolStripSeparator(), mRegMcuSub });
 
             // 4. Subsystems
             var mSub = new ToolStripMenuItem(T("Menu.Subsystems", "Subsystems")) { Name = "menuSubsystems" };

@@ -3691,8 +3691,15 @@ private void ClearCanvas()
                 return;
             }
 
-            var currentInputs  = ParseCsvParamOrNull(SelectedComponent, "selected_input_ports");
-            var currentOutputs = ParseCsvParamOrNull(SelectedComponent, "selected_output_ports");
+            var currentInputs  = ParseCsvParamOrNull(SelectedComponent, "selected_input_ports")
+                ?? (SelectedComponent.Descriptor.InputPorts ?? Array.Empty<string>()).ToList();
+            var currentOutputs = ParseCsvParamOrNull(SelectedComponent, "selected_output_ports")
+                ?? (SelectedComponent.Descriptor.OutputPorts ?? Array.Empty<string>()).ToList();
+
+            var mergedGlobals = new System.Collections.Generic.SortedSet<string>(globals, StringComparer.OrdinalIgnoreCase);
+            foreach (var p in currentInputs) mergedGlobals.Add(p);
+            foreach (var p in currentOutputs) mergedGlobals.Add(p);
+            globals = new System.Collections.Generic.List<string>(mergedGlobals);
 
             if (!PortSelectorDialog.TrySelect(this, globals, currentInputs, currentOutputs,
                     out var selIn, out var selOut))
