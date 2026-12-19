@@ -1,0 +1,150 @@
+"""Scheduled & Live Interactive Event Dispatcher for PowerSimBuilder simulations.
+
+Supports:
+  1. Time-based event schedules (e.g. t=50.0s -> DriverInput:DOOR_OPEN or component input override)
+  2. Live interactive events pushed from LivePlotMonitorForm via PSB_EVENT_QUEUE_FILE (JSONL)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+
+class LiveEventDispatcher:
+    """Dispatches scheduled and live interactive events/inputs into simulation components."""
+
+    def __init__(
+        self,
+        schedule: list[dict[str, Any]] | None = None,
+        queue_file: str | None = None,
+    ) -> None:
+        self._schedule: list[dict[str, Any]] = sorted(
+            [dict(e) for e in (schedule or []) if e.get("enabled", True)],
+            key=lambda x: float(x.get("time", 0.0)),
+        )
+        self._fired_indices: set[int] = set()
+        self._queue_file: str = (
+            queue_file if queue_file is not None else os.environ.get("PSB_EVENT_QUEUE_FILE", "")
+        )
+        self._file_offset: int = 0
+        self._recent_events: list[dict[str, Any]] = []
+        self._latched_inputs: dict[tuple[str, str], float] = {}
+
+    def _poll_queue_file(self) -> list[dict[str, Any]]:
+        if not self._queue_file or not os.path.isfile(self._queue_file):
+            return []
+        cmds: list[dict[str, Any]] = []
+        try:
+            with open(self._queue_file, encoding="utf-8") as f:
+                f.seek(self._file_offset)
+                chunk = f.read()
+                self._file_offset = f.tell()
+            for line in chunk.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        cmds.append(obj)
+                except json.JSONDecodeError:
+                    continue
+        except OSError:
+            pass
+        return cmds
+
+    def _inject_controller_event(
+        self,
+        components: dict[str, Any],
+        target: str,
+        layer: str,
+        event: str,
+        t: float,
+        source_tag: str,
+    ) -> bool:
+        injected = False
+        for cid, comp in components.items():
+            if target and cid.lower() != target.lower():
+                continue
+            ctrl = comp
+            if not hasattr(ctrl, "_runtime") and hasattr(comp, "_comp"):
+                ctrl = comp._comp
+            if hasattr(ctrl, "_ensure_runtime"):
+                try:
+                    ctrl._ensure_runtime()
+                except Exception:
+                    pass
+            rt = getattr(ctrl, "_runtime", None)
+            if rt is not None and hasattr(rt, "dispatch_event"):
+                try:
+                    rt.dispatch_event(layer, event)
+                    injected = True
+                except Exception:
+                    pass
+            elif hasattr(ctrl, "inject_event"):
+                try:
+                    ctrl.inject_event(layer, event)
+                    injected = True
+                except Exception:
+                    pass
+        if injected or not target:
+            self._recent_events.append(
+                {
+                    "t": float(t),
+                    "kind": "irq",
+                    "label": f"[{source_tag}] {layer}:{event}"
+                    if layer
+                    else f"[{source_tag}] {event}",
+                }
+            )
+        return injected
+
+    def _apply_command(
+        self, cmd: dict[str, Any], components: dict[str, Any], t: float, source_tag: str
+    ) -> None:
+        kind = str(cmd.get("kind", "event")).lower()
+        target = str(cmd.get("target", "") or "").strip()
+        if kind == "input":
+            port = str(cmd.get("port", "") or "").strip()
+            val = float(cmd.get("value", 0.0))
+            if target and port:
+                self._latched_inputs[(target, port)] = val
+                self._recent_events.append(
+                    {
+                        "t": float(t),
+                        "kind": "irq",
+                        "label": f"[{source_tag}] {target}.{port}={val:g}",
+                    }
+                )
+        else:
+            layer = str(cmd.get("layer", "") or "").strip()
+            event = str(cmd.get("event", "") or "").strip()
+            if event:
+                self._inject_controller_event(components, target, layer, event, t, source_tag)
+
+    def step(self, t: float, components: dict[str, Any]) -> None:
+        """Apply due scheduled events, poll live queue, and maintain latched inputs."""
+        for idx, entry in enumerate(self._schedule):
+            if idx in self._fired_indices:
+                continue
+            if float(t) >= float(entry.get("time", 0.0)):
+                self._fired_indices.add(idx)
+                self._apply_command(entry, components, t, "SCHED")
+
+        for cmd in self._poll_queue_file():
+            self._apply_command(cmd, components, t, "LIVE")
+
+        # Apply latched input overrides
+        for (target, port), val in self._latched_inputs.items():
+            for cid, comp in components.items():
+                if cid.lower() == target.lower() and hasattr(comp, "inputs"):
+                    comp.inputs[port] = val
+
+    def drain_recent_events(self) -> list[dict[str, Any]]:
+        if not self._recent_events:
+            return []
+        out = list(self._recent_events)
+        self._recent_events.clear()
+        return out

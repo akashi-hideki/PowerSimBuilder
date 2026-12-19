@@ -106,6 +106,7 @@ namespace PowerSimBuilder
         public event Action PauseRequested;
         public event Action ResumeRequested;
         public event Action RestartRequested;
+        public event Action<string, string> LiveEventRequested;
 
         public int SeriesCount { get { lock (_dataLock) return _signalOrder.Count; } }
         public int PointCount { get { lock (_dataLock) return _times.Count; } }
@@ -359,6 +360,72 @@ namespace PowerSimBuilder
             topBar.Controls.Add(_progressBar, 1, 0);
             topBar.Controls.Add(rightControls, 2, 0);
 
+            var liveEventBar = new FlowLayoutPanel
+            {
+                Name = "pnlLiveEventControls",
+                Dock = DockStyle.Bottom,
+                Height = 36,
+                Padding = new Padding(8, 4, 8, 4),
+                BackColor = Color.FromArgb(245, 248, 252),
+                WrapContents = false,
+            };
+            liveEventBar.Controls.Add(new Label
+            {
+                Text = "Live Event:",
+                AutoSize = true,
+                Margin = new Padding(2, 6, 6, 0),
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            });
+            void AddQuickEventButton(string label, string layer, string evName)
+            {
+                var btn = new Button
+                {
+                    Text = label,
+                    AutoSize = true,
+                    Height = 25,
+                    Margin = new Padding(2, 1, 4, 1),
+                    FlatStyle = FlatStyle.System,
+                };
+                btn.Click += (_, __) =>
+                {
+                    LiveEventRequested?.Invoke(layer, evName);
+                    _lblFooterValues.Text = $"Sent live event: {layer}:{evName} at t={_lastTime:F2} s";
+                };
+                liveEventBar.Controls.Add(btn);
+            }
+            AddQuickEventButton("DOOR_OPEN", "DriverInput", "DOOR_OPEN");
+            AddQuickEventButton("DOOR_CLOSE", "DriverInput", "DOOR_CLOSE");
+            AddQuickEventButton("OV_STOP", "MwOven", "OV_STOP");
+
+            var txtCustomEvent = new TextBox
+            {
+                Name = "txtCustomLiveEvent",
+                Width = 170,
+                PlaceholderText = "Layer:EVENT_NAME",
+                Margin = new Padding(10, 2, 4, 1),
+            };
+            var btnSendCustom = new Button
+            {
+                Text = "Trigger",
+                Width = 68,
+                Height = 25,
+                Margin = new Padding(0, 1, 4, 1),
+                FlatStyle = FlatStyle.System,
+            };
+            btnSendCustom.Click += (_, __) =>
+            {
+                string raw = (txtCustomEvent.Text ?? "").Trim();
+                if (string.IsNullOrEmpty(raw)) return;
+                int colon = raw.IndexOf(':');
+                string layer = colon > 0 ? raw.Substring(0, colon).Trim() : "";
+                string evName = colon > 0 ? raw.Substring(colon + 1).Trim() : raw;
+                if (string.IsNullOrEmpty(evName)) return;
+                LiveEventRequested?.Invoke(layer, evName);
+                _lblFooterValues.Text = $"Sent live event: {raw} at t={_lastTime:F2} s";
+            };
+            liveEventBar.Controls.Add(txtCustomEvent);
+            liveEventBar.Controls.Add(btnSendCustom);
+
             var footerBar = new Panel
             {
                 Dock = DockStyle.Bottom,
@@ -406,6 +473,7 @@ namespace PowerSimBuilder
             Controls.Add(_plotPanel);
             Controls.Add(_lstEventLog);
             Controls.Add(topBar);
+            Controls.Add(liveEventBar);
             Controls.Add(footerBar);
         }
 

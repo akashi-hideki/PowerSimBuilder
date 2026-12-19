@@ -617,6 +617,7 @@ public void RefreshEditPanel()
                     _liveMonitorForm.ResumeRequested += () => _executor?.ResumeCurrentProcess();
                     _liveMonitorForm.StopRequested += () => _executor?.StopCurrentProcess();
                     _liveMonitorForm.RestartRequested += RestartFromMonitor;
+                    _liveMonitorForm.LiveEventRequested += (layer, ev) => _executor?.SendLiveEvent(layer, ev);
                     _liveMonitorForm.FormClosing += (_, __) =>
                     {
                         _monitorDismissedThisRun = true;

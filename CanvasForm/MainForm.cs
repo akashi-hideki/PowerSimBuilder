@@ -21,6 +21,7 @@ namespace PowerSimBuilder
         private DesignCanvas designCanvas1;
         private ComponentPalette componentPalette1;
         private string _currentProjectPath = "";
+        private List<EventScheduleEntry> _eventSchedule = new List<EventScheduleEntry>();
         private StatusStrip _projectStatusStrip;
         private ToolStripStatusLabel _lblProjectNameStatus;
         private ToolStripButton _btnCopyProjectPath;
@@ -1419,6 +1420,8 @@ namespace PowerSimBuilder
             mCreateSim.Click += createSimButton_Click;
             var mPlotSig = new ToolStripMenuItem(T("PlotSignals.ToolbarButton", "Plot Signals...")) { Name = "menuSimPlotSignals" };
             mPlotSig.Click += (_, __) => ShowPlotSignalsDialog();
+            var mEventSched = new ToolStripMenuItem("Event Schedule...") { Name = "menuSimEventSchedule" };
+            mEventSched.Click += (_, __) => ShowEventScheduleDialog();
             var mRebuild = new ToolStripMenuItem(T("SimArchive.MenuRebuild", "Rebuild Simulation Script from Canvas")) { Name = "menuSimRebuildTop" };
             mRebuild.Click += (_, __) => RebuildSimulationFromCanvas();
             var mHistory = new ToolStripMenuItem(T("SimArchive.MenuHistory", "Run History & Reproduce...")) { Name = "menuSimHistoryTop" };
@@ -1433,6 +1436,7 @@ namespace PowerSimBuilder
             {
                 mCreateSim,
                 mPlotSig,
+                mEventSched,
                 new ToolStripSeparator(),
                 mRebuild,
                 mHistory,
@@ -1632,6 +1636,17 @@ namespace PowerSimBuilder
             SyncPlotConfigToEditorsAndDisk(
                 _canvasManager.PlotSignals,
                 _canvasManager.PlotSettings ?? new PlotSettingsConfig());
+        }
+
+        private void ShowEventScheduleDialog()
+        {
+            var names = _canvasManager?.GetAllComponents()?.Select(c => c?.Descriptor?.Name ?? "").Where(n => !string.IsNullOrEmpty(n)).ToList()
+                ?? new List<string>();
+            using var dlg = new EventScheduleForm(_eventSchedule, names);
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+            {
+                _eventSchedule = dlg.ResultEntries ?? new List<EventScheduleEntry>();
+            }
         }
 
         private void ShowPlotSignalsDialog()
@@ -3782,6 +3797,7 @@ namespace PowerSimBuilder
                 builder.TEnd = _currentTEnd;
                 builder.PlotSignals = manager.PlotSignals;
                 builder.PlotSettings = manager.PlotSettings;
+            builder.EventSchedule = _eventSchedule;
                 builder.BoundaryInputs = (_activeTab != null && !_activeTab.IsRoot && ReferenceEquals(_activeTab.Manager, manager))
                     ? _activeTab.BoundaryTestInputs
                     : null;
@@ -3836,6 +3852,7 @@ namespace PowerSimBuilder
                     builder.TEnd = _currentTEnd;
                     builder.PlotSignals = manager.PlotSignals;
                 builder.PlotSettings = manager.PlotSettings;
+            builder.EventSchedule = _eventSchedule;
                     pyfile = builder.FilePath;
 
                     // コンポーネントと接続を引数から設定

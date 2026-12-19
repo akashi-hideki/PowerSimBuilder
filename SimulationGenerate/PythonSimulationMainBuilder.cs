@@ -48,6 +48,9 @@ namespace PowerSimBuilder
             "            components[dst_id].inputs[dst_port] = components[src_id].outputs[src_port]"
         };
 
+        /// <summary>シミュレーション前イベントスケジュール（時刻指定イベント/入力）</summary>
+        public List<EventScheduleEntry> EventSchedule { get; set; }
+
         /// <summary>コンポーネント更新ループコードの固定テーブル</summary>
         private static readonly List<string> ComponentUpdateCodeTable = new List<string>
         {
@@ -890,12 +893,18 @@ namespace PowerSimBuilder
             }
 
             AddLineToSection("function_def", "    _live = LivePlotSession(plot_config, t_end)");
+            AddLineToSection("function_def", "    from python_runtime.live_events import LiveEventDispatcher");
+            string schedJson = (EventSchedule != null && EventSchedule.Count > 0)
+                ? System.Text.Json.JsonSerializer.Serialize(EventSchedule)
+                : "[]";
+            AddLineToSection("function_def", $"    import json as _psb_json; _live_events = LiveEventDispatcher(schedule=_psb_json.loads({System.Text.Json.JsonSerializer.Serialize(schedJson)}))");
             // シミュレーションループ開始
             foreach (var line in SimulationLoopStartCodeTable)
             {
                 AddLineToSection("function_def", line);
             }
 
+            AddLineToSection("function_def", "        _live_events.step(t, components)");
             AddBoundaryInputInjectionLines();
 
             // コンポーネント更新ループ

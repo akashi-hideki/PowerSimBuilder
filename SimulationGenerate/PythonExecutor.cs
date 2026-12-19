@@ -166,6 +166,9 @@ namespace PowerSimBuilder
                     _controlFilePath = Path.Combine(Path.GetTempPath(), $"psb_ctrl_{Guid.NewGuid():N}.txt");
                     File.WriteAllText(_controlFilePath, "run");
                     process.StartInfo.EnvironmentVariables["PSB_CONTROL_FILE"] = _controlFilePath;
+                    _eventQueueFilePath = _controlFilePath + ".events";
+                    File.WriteAllText(_eventQueueFilePath, "");
+                    process.StartInfo.EnvironmentVariables["PSB_EVENT_QUEUE_FILE"] = _eventQueueFilePath;
                 }
                 catch { }
                 IsPaused = false;
@@ -320,11 +323,49 @@ namespace PowerSimBuilder
             }
         }
 
+        private string _eventQueueFilePath = "";
+
         private void WriteControlCommand(string cmd)
         {
             var cf = _controlFilePath;
             if (string.IsNullOrEmpty(cf)) return;
             try { File.WriteAllText(cf, cmd); } catch { }
+        }
+
+        public void SendLiveEvent(string layer, string eventName, string targetComponent = "")
+        {
+            var ef = _eventQueueFilePath;
+            if (string.IsNullOrEmpty(ef) || string.IsNullOrWhiteSpace(eventName)) return;
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    kind = "event",
+                    target = targetComponent ?? "",
+                    layer = layer ?? "",
+                    @event = eventName,
+                });
+                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        public void SendLiveInput(string targetComponent, string portName, double value)
+        {
+            var ef = _eventQueueFilePath;
+            if (string.IsNullOrEmpty(ef) || string.IsNullOrWhiteSpace(targetComponent) || string.IsNullOrWhiteSpace(portName)) return;
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    kind = "input",
+                    target = targetComponent,
+                    port = portName,
+                    value,
+                });
+                File.AppendAllText(ef, json + "\n", Encoding.UTF8);
+            }
+            catch { }
         }
 
         public void PauseCurrentProcess()
