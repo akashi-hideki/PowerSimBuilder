@@ -3655,6 +3655,20 @@ namespace PowerSimBuilder
         /// </summary>
         public string BuildPythonSimulationAutoSave(CanvasManager manager)
         {
+            if (!Test_IsTestMode() && manager != null)
+            {
+                var preWarnings = PreSimulationValidator.Validate(
+                    manager.GetAllComponents(),
+                    manager.Connections,
+                    manager.PlotSignals);
+                if (preWarnings.Count > 0)
+                {
+                    using var warnDlg = new PreSimulationWarningDialog(preWarnings);
+                    if (warnDlg.ShowDialog(this) != DialogResult.OK)
+                        return string.Empty;
+                }
+            }
+
             var ws = ActiveWorkspace;
             ws.EnsureDirectories();
             ws.LocalizeProjectDependencies(manager);
