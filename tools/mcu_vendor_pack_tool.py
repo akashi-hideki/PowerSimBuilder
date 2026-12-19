@@ -1288,26 +1288,183 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         )
     right_f.columnconfigure(1, weight=1)
 
-    # --- Optional Custom Peripheral ---
-    comp_lf = ttk.LabelFrame(root, text="Optional Custom Python Peripheral (ZIP Bundle)", padding=6)
-    comp_lf.pack(fill="x", padx=10, pady=4)
-    var_use_comp = tk.BooleanVar(value=False)
-    var_comp_name = tk.StringVar(value="VendorCustomTimer")
-    var_model_kind = tk.StringVar(value="periodic_timer")
-    ttk.Checkbutton(
-        comp_lf,
-        text="Bundle custom user_components/<Name>/subsystem.py template when packaging .zip:",
-        variable=var_use_comp,
-    ).pack(side="left", padx=4)
-    ttk.Entry(comp_lf, textvariable=var_comp_name, width=24).pack(side="left", padx=4)
-    ttk.Label(comp_lf, text="Model:").pack(side="left", padx=(8, 2))
+    # --- Bundled Peripheral Devices & Python Code Editor ---
+    guide_lbl = ttk.Label(
+        root,
+        text="Step 1: Set Pack Info & MCU Profiles above   ->   Step 2: Add & Edit Bundled Peripheral Devices (Python) below   ->   Step 3: Validate / Export .zip / Install",
+        font=("Segoe UI", 9, "bold"),
+        foreground="#1a4e8a",
+    )
+    guide_lbl.pack(fill="x", padx=12, pady=(2, 2))
+
+    comp_lf = ttk.LabelFrame(
+        root, text="Step 2: Bundled MCU Peripheral Devices & Python Code Editor (subsystem.py)", padding=6
+    )
+    comp_lf.pack(fill="both", expand=True, padx=10, pady=4)
+
+    bundled_devices: list[dict[str, str]] = [
+        {
+            "name": "VendorAdc",
+            "kind": "adc",
+            "code": render_custom_peripheral_py("VendorAdc", model_kind="adc"),
+        },
+        {
+            "name": "VendorExtIrq",
+            "kind": "ext_irq",
+            "code": render_custom_peripheral_py("VendorExtIrq", model_kind="ext_irq"),
+        },
+    ]
+    selected_dev_idx: dict[str, int] = {"idx": 0}
+
+    dev_pane = ttk.PanedWindow(comp_lf, orient="horizontal")
+    dev_pane.pack(fill="both", expand=True)
+
+    dev_left = ttk.Frame(dev_pane, width=300)
+    dev_right = ttk.Frame(dev_pane)
+    dev_pane.add(dev_left, weight=1)
+    dev_pane.add(dev_right, weight=3)
+
+    lb_devices = tk.Listbox(dev_left, height=7, exportselection=False)
+    lb_devices.pack(fill="both", expand=True, pady=(0, 4))
+
+    add_row = ttk.Frame(dev_left)
+    add_row.pack(fill="x", pady=2)
+    var_comp_name = tk.StringVar(value="VendorPwmTimer")
+    var_model_kind = tk.StringVar(value="pwm_timer")
+    ttk.Entry(add_row, textvariable=var_comp_name, width=16).pack(side="left", padx=(0, 4))
     ttk.Combobox(
-        comp_lf,
+        add_row,
         textvariable=var_model_kind,
         values=list(PERIPHERAL_MODEL_KINDS),
         state="readonly",
-        width=16,
-    ).pack(side="left", padx=4)
+        width=13,
+    ).pack(side="left")
+
+    dev_btns = ttk.Frame(dev_left)
+    dev_btns.pack(fill="x", pady=2)
+
+    code_toolbar = ttk.Frame(dev_right)
+    code_toolbar.pack(fill="x", pady=(0, 2))
+    lbl_editing_dev = ttk.Label(code_toolbar, text="Editing: VendorAdc (adc)", font=("Segoe UI", 9, "bold"))
+    lbl_editing_dev.pack(side="left", padx=4)
+
+    code_editor = scrolledtext.ScrolledText(dev_right, height=11, font=("Consolas", 9), wrap="none")
+    code_editor.pack(fill="both", expand=True)
+
+    def _save_editor_to_selected() -> None:
+        idx = selected_dev_idx["idx"]
+        if 0 <= idx < len(bundled_devices):
+            bundled_devices[idx]["code"] = code_editor.get("1.0", "end-1c") + "\n"
+
+    def _refresh_device_list(select_idx: int = 0) -> None:
+        lb_devices.delete(0, "end")
+        for d in bundled_devices:
+            lb_devices.insert("end", f"{d['name']}  [{d['kind']}]")
+        if bundled_devices:
+            idx = max(0, min(len(bundled_devices) - 1, select_idx))
+            selected_dev_idx["idx"] = idx
+            lb_devices.selection_set(idx)
+            d = bundled_devices[idx]
+            lbl_editing_dev.configure(text=f"Editing: {d['name']} ({d['kind']})")
+            code_editor.delete("1.0", "end")
+            code_editor.insert("1.0", d["code"])
+        else:
+            selected_dev_idx["idx"] = -1
+            lbl_editing_dev.configure(text="(No devices bundled)")
+            code_editor.delete("1.0", "end")
+
+    def on_select_device(_event: Any = None) -> None:
+        sel = lb_devices.curselection()
+        if not sel:
+            return
+        _save_editor_to_selected()
+        idx = int(sel[0])
+        selected_dev_idx["idx"] = idx
+        d = bundled_devices[idx]
+        lbl_editing_dev.configure(text=f"Editing: {d['name']} ({d['kind']})")
+        code_editor.delete("1.0", "end")
+        code_editor.insert("1.0", d["code"])
+
+    lb_devices.bind("<<ListboxSelect>>", on_select_device)
+
+    def on_add_device() -> None:
+        _save_editor_to_selected()
+        cname = var_comp_name.get().strip()
+        kind = var_model_kind.get().strip() or "periodic_timer"
+        if not cname or not cname.isidentifier():
+            messagebox.showerror("Invalid Name", "Device class name must be a valid Python identifier (e.g. VendorAdc).")
+            return
+        if any(d["name"] == cname for d in bundled_devices):
+            messagebox.showwarning("Duplicate", f"Device '{cname}' is already in the bundle.")
+            return
+        bundled_devices.append(
+            {"name": cname, "kind": kind, "code": render_custom_peripheral_py(cname, model_kind=kind)}
+        )
+        _refresh_device_list(len(bundled_devices) - 1)
+        log_msg(f"[INFO] Added peripheral device '{cname}' ({kind}).")
+
+    def on_del_device() -> None:
+        idx = selected_dev_idx["idx"]
+        if 0 <= idx < len(bundled_devices):
+            removed = bundled_devices.pop(idx)
+            _refresh_device_list(max(0, idx - 1))
+            log_msg(f"[INFO] Removed peripheral device '{removed['name']}'.")
+
+    def on_add_typical_mcu_set() -> None:
+        _save_editor_to_selected()
+        typical = [
+            ("VendorAdc", "adc"),
+            ("VendorExtIrq", "ext_irq"),
+            ("VendorPwmTimer", "pwm_timer"),
+            ("VendorSysTick", "periodic_timer"),
+        ]
+        added = 0
+        for cname, kind in typical:
+            if not any(d["name"] == cname for d in bundled_devices):
+                bundled_devices.append(
+                    {"name": cname, "kind": kind, "code": render_custom_peripheral_py(cname, model_kind=kind)}
+                )
+                added += 1
+        _refresh_device_list(len(bundled_devices) - 1)
+        log_msg(f"[INFO] Added {added} typical MCU peripheral device(s) (total: {len(bundled_devices)}).")
+
+    def on_apply_code() -> None:
+        _save_editor_to_selected()
+        idx = selected_dev_idx["idx"]
+        if 0 <= idx < len(bundled_devices):
+            log_msg(f"[OK] Saved Python code for '{bundled_devices[idx]['name']}'.")
+
+    def on_reset_code() -> None:
+        idx = selected_dev_idx["idx"]
+        if 0 <= idx < len(bundled_devices):
+            d = bundled_devices[idx]
+            d["code"] = render_custom_peripheral_py(d["name"], model_kind=d["kind"])
+            code_editor.delete("1.0", "end")
+            code_editor.insert("1.0", d["code"])
+            log_msg(f"[INFO] Reset '{d['name']}' to default '{d['kind']}' template.")
+
+    def on_syntax_check() -> None:
+        _save_editor_to_selected()
+        idx = selected_dev_idx["idx"]
+        if not (0 <= idx < len(bundled_devices)):
+            return
+        d = bundled_devices[idx]
+        try:
+            compile(d["code"], f"{d['name']}.py", "exec")
+            log_msg(f"[PASS] Syntax OK: {d['name']}/subsystem.py")
+        except SyntaxError as exc:
+            log_msg(f"[ERROR] SyntaxError in {d['name']}.py line {exc.lineno}: {exc.msg}")
+            messagebox.showerror("Python Syntax Error", f"Line {exc.lineno}: {exc.msg}")
+
+    ttk.Button(dev_btns, text="+ Add", command=on_add_device).pack(side="left", padx=2)
+    ttk.Button(dev_btns, text="- Remove", command=on_del_device).pack(side="left", padx=2)
+    ttk.Button(dev_btns, text="+ Typical MCU Set (4)", command=on_add_typical_mcu_set).pack(side="left", padx=2)
+
+    ttk.Button(code_toolbar, text="Reset Template", command=on_reset_code).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Syntax Check", command=on_syntax_check).pack(side="right", padx=2)
+    ttk.Button(code_toolbar, text="Apply Code", command=on_apply_code).pack(side="right", padx=2)
+
+    _refresh_device_list(0)
 
     # --- Log / Validation Output ---
     log_box = scrolledtext.ScrolledText(root, height=7, state="disabled")
@@ -1429,15 +1586,20 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
     ttk.Button(prof_btn_row, text="- Remove", command=on_del_profile).pack(side="left", padx=2)
 
     def validate_current() -> bool:
+        _save_editor_to_selected()
         pack = sync_meta_to_pack()
         rep = validate_pack_dict(pack, state["current_file"] or "<studio>")
-        if var_use_comp.get():
-            cname = var_comp_name.get().strip()
-            comp_issues = validate_custom_component_source(
-                cname, render_custom_peripheral_py(cname, model_kind=var_model_kind.get())
-            )
+        for d in bundled_devices:
+            cname = d["name"].strip()
+            comp_issues = validate_custom_component_source(cname, d["code"])
             rep.errors.extend(comp_issues)
-            rep.ok = len(rep.errors) == 0
+            try:
+                compile(d["code"], f"{cname}.py", "exec")
+            except SyntaxError as exc:
+                rep.errors.append(
+                    ValidationIssue("error", f"user_components/{cname}/subsystem.py", f"SyntaxError line {exc.lineno}: {exc.msg}")
+                )
+        rep.ok = len(rep.errors) == 0
         for e in rep.errors:
             log_msg(f"[ERROR] {e.field}: {e.message}")
         for w in rep.warnings:
@@ -1487,21 +1649,19 @@ def launch_gui_studio(initial_json: Path | None = None) -> int:
         log_msg(f"[OK] Saved JSON -> {path}")
 
     def _build_temp_workspace(tmp_root: Path) -> Path:
+        _save_editor_to_selected()
         pack = sync_meta_to_pack()
         pid = pack["pack_id"]
         jf = tmp_root / "mcu_vendors" / f"{pid}.json"
         jf.parent.mkdir(parents=True, exist_ok=True)
         jf.write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        if var_use_comp.get():
-            cname = var_comp_name.get().strip()
+        for d in bundled_devices:
+            cname = d["name"].strip()
             cdir = tmp_root / "user_components" / cname
             cdir.mkdir(parents=True, exist_ok=True)
-            mkind = var_model_kind.get()
-            (cdir / "subsystem.py").write_text(
-                render_custom_peripheral_py(cname, model_kind=mkind), encoding="utf-8"
-            )
+            (cdir / "subsystem.py").write_text(d["code"], encoding="utf-8")
             (cdir / "subsystem.yaml").write_text(
-                render_custom_peripheral_yaml(cname, pack["vendor"], model_kind=mkind),
+                render_custom_peripheral_yaml(cname, pack["vendor"], model_kind=d["kind"]),
                 encoding="utf-8",
             )
         return tmp_root
