@@ -1429,6 +1429,7 @@ namespace PowerSimBuilder
                     !ReferenceEquals(_currentConnection.StartComponent, component) &&
                     component?.Descriptor != null &&
                     string.Equals(component.Descriptor.Type, "ControllerBox", StringComparison.Ordinal) &&
+                    !component.TryFindPortAt(e.Location, out _, out _) &&
                     IsLikelyIrqOutputPort(_currentConnection.StartComponent, _currentConnection.StartPort))
                 {
                     var srcComp = _currentConnection.StartComponent;
@@ -3660,12 +3661,7 @@ private void ClearCanvas()
             if (SelectedComponent?.Descriptor == null) return;
             if (SelectedComponent.Descriptor.Type != "ControllerBox") return;
 
-            string generatedPath = null;
-            if (SelectedComponent.Parameters != null &&
-                SelectedComponent.Parameters.TryGetValue("generated_path", out var raw))
-            {
-                generatedPath = AsStringOrNull(raw);
-            }
+            string generatedPath = PowerSimBuilder.ComponentEdit.StaTableIrqCatalog.ResolveGeneratedPythonPath(SelectedComponent);
             if (string.IsNullOrEmpty(generatedPath) || !System.IO.File.Exists(generatedPath))
             {
                 MessageBox.Show(this,
@@ -3738,10 +3734,43 @@ private void ClearCanvas()
 
                 SelectedComponent.ApplyUpdatedDescriptor(rebuilt);
 
+                // Remove any connections referencing ports that were removed
+                var validIn = new System.Collections.Generic.HashSet<string>(rebuilt.InputPorts ?? Array.Empty<string>(), StringComparer.Ordinal);
+                var validOut = new System.Collections.Generic.HashSet<string>(rebuilt.OutputPorts ?? Array.Empty<string>(), StringComparer.Ordinal);
+                var staleConns = ConnectionGraph.GetConnections(SelectedComponent)
+                    .Where(c =>
+                        (ReferenceEquals(c.EndComponent, SelectedComponent) && !validIn.Contains(c.EndPort)) ||
+                        (ReferenceEquals(c.StartComponent, SelectedComponent) && !validOut.Contains(c.StartPort)))
+                    .ToList();
+                foreach (var sc in staleConns)
+                    RemoveConnection(sc);
+
                 if (SelectedComponent.Parameters != null)
                 {
                     SelectedComponent.Parameters["selected_input_ports"]  = string.Join(",", selIn);
                     SelectedComponent.Parameters["selected_output_ports"] = string.Join(",", selOut);
+                    // Synchronize irq_bindings so no stale port entries remain and newly selected irq_* ports are bound
+                    var rebuiltIrqParam = rebuilt.Parameters?.FirstOrDefault(p => p.Name == "irq_bindings")?.DefaultValue?.ToString() ?? "";
+                    var existingIrqRaw = SelectedComponent.Parameters.TryGetValue("irq_bindings", out var curIrq) ? (curIrq?.ToString() ?? "") : "";
+                    var kept = existingIrqRaw
+                        .Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(s => s.Trim())
+                        .Where(s =>
+                        {
+                            int arrow = s.IndexOf("->", StringComparison.Ordinal);
+                            return arrow > 0 && validIn.Contains(s.Substring(0, arrow).Trim());
+                        })
+                        .ToList();
+                    var keptPorts = new System.Collections.Generic.HashSet<string>(
+                        kept.Select(s => s.Substring(0, s.IndexOf("->", StringComparison.Ordinal)).Trim()),
+                        StringComparer.Ordinal);
+                    foreach (var entry in rebuiltIrqParam.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()))
+                    {
+                        int arrow = entry.IndexOf("->", StringComparison.Ordinal);
+                        if (arrow > 0 && keptPorts.Add(entry.Substring(0, arrow).Trim()))
+                            kept.Add(entry);
+                    }
+                    SelectedComponent.Parameters["irq_bindings"] = string.Join(", ", kept);
                 }
 
                 UpdateComponentConnections(SelectedComponent);

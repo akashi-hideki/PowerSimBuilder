@@ -3262,8 +3262,17 @@ namespace PowerSimBuilder
                         .FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
                     if (existingOnCanvas != null)
                     {
+                        // Clear all existing connections to ControllerBox on StaTable re-import to prevent stale/ghost wires
+                        var oldConns = targetMgr.Connections
+                            .Where(c => ReferenceEquals(c.StartComponent, existingOnCanvas) || ReferenceEquals(c.EndComponent, existingOnCanvas))
+                            .ToList();
+                        foreach (var oc in oldConns)
+                            targetMgr.RemoveConnection(oc);
+
                         existingOnCanvas.ApplyUpdatedDescriptor(descriptor);
                         existingOnCanvas.Parameters["generated_path"] = genPath;
+                        var newIrqBindings = descriptor.Parameters?.FirstOrDefault(p => p.Name == "irq_bindings")?.DefaultValue?.ToString() ?? "";
+                        existingOnCanvas.Parameters["irq_bindings"] = newIrqBindings;
                         if (_activeTab != null && !_activeTab.IsRoot)
                             RefreshSubsystemBoundaryBadges(_activeTab);
                     }

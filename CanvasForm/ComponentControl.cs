@@ -19,7 +19,7 @@ namespace PowerSimBuilder
         // コンポーネントの基本サイズ（推奨サイズ）
         public const int BaseWidth = 180;
         public const int BaseHeight = 40; // 基本高さ（ポート以外の部分）
-        public const int PortSpacing = 20; // ポート間の間隔
+        public const int PortSpacing = 26; // ポート間の間隔 (>= 2 * HitTestRadius = 24px to avoid overlap)
 
         // マウス位置追跡用フィールド追加
         private string _hoveredPort = null;
@@ -234,7 +234,7 @@ namespace PowerSimBuilder
         /// <summary>
         /// マウスダウンイベント処理
         /// </summary>
-        private bool TryFindPortAt(Point location, out string portName, out bool isInput)
+        internal bool TryFindPortAt(Point location, out string portName, out bool isInput)
         {
             if (Descriptor?.InputPorts != null)
             {

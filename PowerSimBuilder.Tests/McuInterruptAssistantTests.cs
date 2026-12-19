@@ -840,5 +840,36 @@ class MwOvenController(StaTableControllerBase):
                 if (File.Exists(tmpPy)) File.Delete(tmpPy);
             }
         }
+
+        [Fact]
+        public void ControllerBox_PortPitch_EveryPortUniquelyHitTestable_WithoutOverlap()
+        {
+            StaTestRunner.Run(() =>
+            {
+                var manyInputs = Enumerable.Range(1, 14).Select(i => i <= 10 ? $"in_{i}" : $"irq_EV_{i}").ToArray();
+                var desc = new ComponentDescriptor
+                {
+                    Name = "ManyPortCtrl",
+                    Type = "ControllerBox",
+                    Category = "Control",
+                    InputPorts = manyInputs,
+                    OutputPorts = new[] { "out_1", "out_2", "out_3" },
+                    Parameters = new System.Collections.Generic.List<ParameterDescriptor>(),
+                };
+                using var cc = new ComponentControl(desc);
+                // Every single input port center must uniquely hit-test to itself
+                for (int i = 0; i < manyInputs.Length; i++)
+                {
+                    float ratio = (i + 1f) / (manyInputs.Length + 1);
+                    int yPos = (int)(cc.Height * ratio);
+                    var center = new System.Drawing.Point(ComponentControl.PortRadius, yPos);
+                    Assert.True(cc.TryFindPortAt(center, out var hitName, out var isInput), $"Port {manyInputs[i]} not hit at y={yPos}");
+                    Assert.True(isInput);
+                    Assert.Equal(manyInputs[i], hitName);
+                }
+                // Center of component body must NOT hit any port
+                Assert.False(cc.TryFindPortAt(new System.Drawing.Point(cc.Width / 2, cc.Height / 2), out _, out _));
+            });
+        }
     }
 }
