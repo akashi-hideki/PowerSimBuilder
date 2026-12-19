@@ -36,8 +36,7 @@ namespace PowerSimBuilder
                     (RawStderr.Contains("outputs[src_port]", StringComparison.Ordinal) ||
                      RawStderr.Contains("inputs[dst_port]", StringComparison.Ordinal)))
                 {
-                    return $"ヒント: ポート {ExceptionMessage} がコンポーネント/サブシステム側に見つかりません。" +
-                           "サブシステムを再保存・再エクスポートした後にポート名が変わった可能性があります。メインキャンバスの接続線またはサブシステムのポート定義を確認してください。";
+                    return I18n.T("SimError.KeyErrorPortHint", ExceptionMessage);
                 }
                 return "";
             }
@@ -138,7 +137,7 @@ namespace PowerSimBuilder
     {
         public SimulationErrorDialog(PythonErrorInfo info)
         {
-            Text = $"Simulation Failed (Exit Code {info.ExitCode})";
+            Text = I18n.T("SimError.Title", info.ExitCode);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(800, 520);
             MinimumSize = new Size(620, 380);
@@ -172,10 +171,10 @@ namespace PowerSimBuilder
                 FullRowSelect = true,
                 GridLines = true,
             };
-            lvFrames.Columns.Add("File", 260);
-            lvFrames.Columns.Add("Line", 65);
-            lvFrames.Columns.Add("Function", 160);
-            lvFrames.Columns.Add("Full Path", 280);
+            lvFrames.Columns.Add(I18n.T("SimError.ColFile"), 260);
+            lvFrames.Columns.Add(I18n.T("SimError.ColLine"), 65);
+            lvFrames.Columns.Add(I18n.T("SimError.ColFunction"), 160);
+            lvFrames.Columns.Add(I18n.T("SimError.ColFullPath"), 280);
 
             foreach (var f in info.Frames)
             {
@@ -195,7 +194,7 @@ namespace PowerSimBuilder
                 WordWrap = false,
                 Font = new Font("Consolas", 9.5f),
                 Text = string.IsNullOrWhiteSpace(info.RawStderr)
-                    ? $"(No stderr output — process exited with code {info.ExitCode})"
+                    ? I18n.T("SimError.NoStderr", info.ExitCode)
                     : info.RawStderr,
             };
 
@@ -212,14 +211,14 @@ namespace PowerSimBuilder
 
             var btnClose = new Button
             {
-                Text = "Close",
+                Text = I18n.T("SimError.BtnClose"),
                 DialogResult = DialogResult.OK,
                 Width = 100,
                 Height = 28,
             };
             var btnCopy = new Button
             {
-                Text = "Copy Error",
+                Text = I18n.T("SimError.BtnCopy"),
                 Width = 110,
                 Height = 28,
             };

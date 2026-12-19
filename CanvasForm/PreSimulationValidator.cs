@@ -86,7 +86,7 @@ namespace PowerSimBuilder
                         Code = PreSimWarningCode.PlotMissingComponent,
                         Category = "Plot",
                         Target = $"{compName}.{portName}",
-                        Message = $"プロット対象ブロック '{compName}' がキャンバス上に存在しません。",
+                        Message = I18n.T("PreSim.PlotMissingComponent", compName),
                     });
                     continue;
                 }
@@ -108,7 +108,7 @@ namespace PowerSimBuilder
                         Code = PreSimWarningCode.PlotMissingPort,
                         Category = "Plot",
                         Target = $"{compName}.{portName}",
-                        Message = $"プロット対象ポート '{portName}' が '{compName}' に存在しません（ポート再配置後に残った可能性があります）。",
+                        Message = I18n.T("PreSim.PlotMissingPort", portName, compName),
                     });
                     continue;
                 }
@@ -122,7 +122,7 @@ namespace PowerSimBuilder
                             Code = PreSimWarningCode.PlotUnconnected,
                             Category = "Plot",
                             Target = $"{compName}.{portName}",
-                            Message = $"プロット対象の入力ポート '{compName}.{portName}' がどこにも接続されていません（常に 0 になります）。",
+                            Message = I18n.T("PreSim.PlotUnconnectedInput", compName, portName),
                         });
                     }
                 }
@@ -135,7 +135,7 @@ namespace PowerSimBuilder
                             Code = PreSimWarningCode.PlotUnconnected,
                             Category = "Plot",
                             Target = $"{compName}.{portName}",
-                            Message = $"プロット対象の出力 '{compName}.{portName}' がどこにも接続されていません（孤立ブロック）。",
+                            Message = I18n.T("PreSim.PlotUnconnectedOutput", compName, portName),
                         });
                     }
                     else if (inPorts.Length > 0 && !compsWithAnyInput.Contains(comp))
@@ -145,7 +145,7 @@ namespace PowerSimBuilder
                             Code = PreSimWarningCode.PlotUnconnected,
                             Category = "Plot",
                             Target = $"{compName}.{portName}",
-                            Message = $"プロット対象ブロック '{compName}' の入力ポートがすべて未接続です。",
+                            Message = I18n.T("PreSim.PlotAllInputsUnconnected", compName),
                         });
                     }
                 }
@@ -167,7 +167,7 @@ namespace PowerSimBuilder
                                 Code = PreSimWarningCode.UnconnectedIrqInput,
                                 Category = "IRQ",
                                 Target = $"{comp.Descriptor.Name}.{p}",
-                                Message = $"IRQ入力ポート '{comp.Descriptor.Name}.{p}' が未接続です（この割り込みは発生しません）。",
+                                Message = I18n.T("PreSim.UnconnectedIrqInput", comp.Descriptor.Name, p),
                             });
                         }
                     }
@@ -180,7 +180,7 @@ namespace PowerSimBuilder
                             Code = PreSimWarningCode.MissingStaTablePath,
                             Category = "StaTable",
                             Target = comp.Descriptor.Name,
-                            Message = $"'{comp.Descriptor.Name}' の StaTable 生成Pythonファイルが未設定または見つかりません。",
+                            Message = I18n.T("PreSim.MissingStaTablePath", comp.Descriptor.Name),
                         });
                     }
                 }
@@ -193,7 +193,7 @@ namespace PowerSimBuilder
                         Code = PreSimWarningCode.IsolatedComponent,
                         Category = "Wiring",
                         Target = comp.Descriptor.Name,
-                        Message = $"ブロック '{comp.Descriptor.Name}' は他のブロックにもプロットにも接続されていません。",
+                        Message = I18n.T("PreSim.IsolatedComponent", comp.Descriptor.Name),
                     });
                 }
             }
@@ -210,7 +210,7 @@ namespace PowerSimBuilder
     {
         public PreSimulationWarningDialog(IReadOnlyList<PreSimulationWarning> warnings)
         {
-            Text = "Pre-Simulation Check — Warnings Found";
+            Text = I18n.T("PreSim.Title");
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(760, 420);
             MinimumSize = new Size(600, 320);
@@ -222,7 +222,7 @@ namespace PowerSimBuilder
                 Dock = DockStyle.Top,
                 Height = 44,
                 Padding = new Padding(12, 10, 12, 4),
-                Text = $"シミュレーション実行前チェックで {warnings.Count} 件のワーニングが見つかりました。このまま続行しますか？",
+                Text = I18n.T("PreSim.Header", warnings.Count),
                 Font = new Font(Font.FontFamily, 9.5f, FontStyle.Bold),
             };
 
@@ -233,9 +233,9 @@ namespace PowerSimBuilder
                 FullRowSelect = true,
                 GridLines = true,
             };
-            listView.Columns.Add("Category", 90);
-            listView.Columns.Add("Target", 180);
-            listView.Columns.Add("Details", 450);
+            listView.Columns.Add(I18n.T("PreSim.ColCategory"), 90);
+            listView.Columns.Add(I18n.T("PreSim.ColTarget"), 180);
+            listView.Columns.Add(I18n.T("PreSim.ColDetails"), 450);
 
             foreach (var w in warnings)
             {
@@ -255,14 +255,14 @@ namespace PowerSimBuilder
 
             var btnCancel = new Button
             {
-                Text = "Cancel & Fix",
+                Text = I18n.T("PreSim.BtnCancel"),
                 DialogResult = DialogResult.Cancel,
                 Width = 120,
                 Height = 28,
             };
             var btnContinue = new Button
             {
-                Text = "Continue Anyway",
+                Text = I18n.T("PreSim.BtnContinue"),
                 DialogResult = DialogResult.OK,
                 Width = 140,
                 Height = 28,
