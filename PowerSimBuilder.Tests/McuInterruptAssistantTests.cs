@@ -798,5 +798,47 @@ class MwOvenController(StaTableControllerBase):
                     Assert.Contains(b.Port, cb.Descriptor.OutputPorts);
             });
         }
+
+        [Fact]
+        public void PortSelector_And_Builder_EnforceIrqIsInputOnly()
+        {
+            StaTestRunner.Run(() =>
+            {
+                var candidates = new[] { "oven_current_temp", "heater_top_duty", "irq_ADC_DONE", "irq_OV_STOP", "irq_ext" };
+                using var ctrl = new PortSelectorControl();
+                ctrl.SetCandidates(candidates);
+                ctrl.SetSelection(
+                    new[] { "oven_current_temp", "irq_ADC_DONE" },
+                    new[] { "heater_top_duty", "irq_ADC_DONE", "irq_OV_STOP" });
+
+                // Quantitative invariant: irq_* must NEVER appear in Output candidates or SelectedOutputs
+                var outSelected = ctrl.GetSelectedOutputs();
+                Assert.Contains("heater_top_duty", outSelected);
+                Assert.DoesNotContain(outSelected, s => s.StartsWith("irq_", StringComparison.OrdinalIgnoreCase));
+
+                var inSelected = ctrl.GetSelectedInputs();
+                Assert.Contains("irq_ADC_DONE", inSelected);
+            });
+
+            // Also verify ControllerBoxDescriptorBuilder strips any irq_* passed into selectedOutputs
+            string tmpPy = Path.Combine(Path.GetTempPath(), $"psb_irq_out_test_{Guid.NewGuid():N}.py");
+            try
+            {
+                File.WriteAllText(tmpPy, "GLOBAL_VARIABLES = {'oven_current_temp': 0, 'heater_top_duty': 0}\n");
+                var desc = ControllerBoxDescriptorBuilder.Build(
+                    "IrqGuardTest",
+                    tmpPy,
+                    selectedInputs: new[] { "oven_current_temp", "irq_OV_STOP" },
+                    selectedOutputs: new[] { "heater_top_duty", "irq_OV_STOP", "irq_ADC_DONE" },
+                    includeDirectIrqPorts: true);
+                Assert.Contains("irq_OV_STOP", desc.InputPorts);
+                Assert.Contains("heater_top_duty", desc.OutputPorts);
+                Assert.DoesNotContain(desc.OutputPorts, p => p.StartsWith("irq_", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                if (File.Exists(tmpPy)) File.Delete(tmpPy);
+            }
+        }
     }
 }

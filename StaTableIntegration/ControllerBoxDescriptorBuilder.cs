@@ -117,6 +117,10 @@ namespace PowerSimBuilder
             // 非 null = ユーザー選択で上書き（空リスト = 明示的にポート無し）
             if (selectedInputs != null)  inputs  = new List<string>(selectedInputs);
             if (selectedOutputs != null) outputs = new List<string>(selectedOutputs);
+            // Invariant: irq_* ports are strictly MCU interrupt INPUTS, never outputs
+            outputs = outputs
+                .Where(o => !string.IsNullOrWhiteSpace(o) && !o.StartsWith("irq_", StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
             string defaultIrqBindings = "";
             if (includeDirectIrqPorts)

@@ -179,8 +179,15 @@ namespace PowerSimBuilder
             foreach (var name in _allGlobals)
             {
                 _lstInputs.Items.Add(name, false);
-                _lstOutputs.Items.Add(name, false);
+                if (!IsIrqInputOnlyPort(name))
+                    _lstOutputs.Items.Add(name, false);
             }
+        }
+
+        internal static bool IsIrqInputOnlyPort(string name)
+        {
+            return !string.IsNullOrEmpty(name) &&
+                   name.StartsWith("irq_", StringComparison.OrdinalIgnoreCase);
         }
 
         private void ApplyAutoSuggestToInputs()

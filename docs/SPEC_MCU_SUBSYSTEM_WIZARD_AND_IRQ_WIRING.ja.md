@@ -33,4 +33,6 @@
 ## 4. シミュレーション実行（`update` ロジック）
 - 毎ステップで周辺ブロック `update(t, dt, sim_data)` → 配線反映 → `ControllerBox.update(t, dt, sim_data)` が実行される。
 - `ControllerBox._dispatch_irq_bindings(t)` が `irq_bindings` の立ち上がりエッジ（`0 → 1`）を検知し、`direct`（即時 `fire_event`）または `queue`（`queue_event`）で StaTable ISR を起動する。
-- 発火イベントと状態遷移は `LivePlotSession` 経由で波形モニタのマーカー＆イベントログへリアルタイム表示される。
+## 5. ポート選択（`Select Ports`）の不変条件
+- `irq_*` ポートは **ControllerBox の入力専用（Input only）** とし、`PortSelectorDialog` の Output 候補および `ControllerBox.OutputPorts` には一切表示・出力しない。
+- `PortSelectorDialog` でポートを増減した際は、`ApplyUpdatedDescriptor`・接続線再計算・サブシステム境界 `IN`/`OUT` バッジ再計算を必ず連動させ、孤立バッジを残さない。
