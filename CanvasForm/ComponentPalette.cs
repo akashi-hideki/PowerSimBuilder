@@ -62,6 +62,20 @@ namespace PowerSimBuilder
         }
 
         private string _searchQuery = "";
+        private HashSet<string> _mcuAllowedTypes = null;
+
+        public void SetMcuProfileFilter(IEnumerable<string> allowedTypes)
+        {
+            var next = allowedTypes == null
+                ? null
+                : new HashSet<string>(allowedTypes.Where(s => !string.IsNullOrWhiteSpace(s)), StringComparer.OrdinalIgnoreCase);
+            bool same = (_mcuAllowedTypes == null && next == null) ||
+                        (_mcuAllowedTypes != null && next != null && _mcuAllowedTypes.SetEquals(next));
+            if (same) return;
+            _mcuAllowedTypes = next;
+            if (!IsDesignMode && _mcuOnlyMode)
+                ValidateAndInitializeComponents();
+        }
 
         public void SetSearchQuery(string query)
         {
@@ -78,7 +92,16 @@ namespace PowerSimBuilder
             if (component == null) return false;
             string cat = (component.Category ?? "").Trim();
             bool isMcu = string.Equals(cat, McuCategoryName, StringComparison.OrdinalIgnoreCase);
-            if (_mcuOnlyMode) return isMcu;
+            if (_mcuOnlyMode)
+            {
+                if (!isMcu) return false;
+                if (_mcuAllowedTypes != null && _mcuAllowedTypes.Count > 0)
+                {
+                    string compType = (component.Type ?? "").Trim();
+                    return _mcuAllowedTypes.Contains(compType);
+                }
+                return true;
+            }
             if (_excludeMcuMode && isMcu) return false;
             if (!string.IsNullOrEmpty(_categoryFilter) &&
                 !string.Equals(cat, _categoryFilter, StringComparison.OrdinalIgnoreCase))

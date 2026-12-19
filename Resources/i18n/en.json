@@ -766,6 +766,8 @@
   "Palette.CategoryAll": "All Standard / Plant",
   "Palette.TabComponents": "Standard / Plant",
   "Palette.TabMcuPeripherals": "MCU Peripherals",
+  "Palette.McuProfile": "MCU:",
+  "Palette.McuProfileAll": "All MCU Peripherals",
   "Menu.McuSubsystem": "MCU Subsystem",
   "Palette.BtnCreateMcuSubsystem": "New MCU Subsystem Tab...",
   "Palette.BtnMcuWizard": "Peripheral / TIM / MTU Wizard...",

@@ -1025,7 +1025,7 @@ namespace PowerSimBuilder
             {
                 Name = "pnlMcuWizardBanner",
                 Dock = DockStyle.Top,
-                Height = 72,
+                Height = 104,
                 Padding = new Padding(6, 5, 6, 5),
                 BackColor = Color.FromArgb(236, 243, 252),
                 Visible = false,
@@ -1034,19 +1034,56 @@ namespace PowerSimBuilder
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 2,
+                RowCount = 3,
                 Margin = new Padding(0),
             };
+            mcuBannerGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
             mcuBannerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             mcuBannerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            var mcuProfileRow = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 3) };
+            var mcuProfileLbl = new Label
+            {
+                Text = T("Palette.McuProfile", "MCU:"),
+                AutoSize = false,
+                Width = 42,
+                Dock = DockStyle.Left,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Bold),
+            };
+            var cmbMcuProfile = new ComboBox
+            {
+                Name = "cmbPaletteMcuProfile",
+                AccessibleName = "cmbPaletteMcuProfile",
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill,
+            };
+            var mcuProfiles = new (string Label, string[] Types)[]
+            {
+                (T("Palette.McuProfileAll", "All MCU Peripherals"), null),
+                ("ARM Cortex-M (STM32 / GD32 / AT32)", new[] { "AdvancedTimer4Ch", "ComplementaryPwm3Ch", "McuAdc", "McuExtIrq", "McuSysTick" }),
+                ("Renesas RX (MTU)", new[] { "MtuTimeBase", "MtuCompareMatch", "MtuInputCapture", "McuAdc", "McuExtIrq" }),
+                ("Simple Timer / ADC / INT", new[] { "McuSysTick", "McuAdc", "McuExtIrq" }),
+            };
+            foreach (var mp in mcuProfiles)
+                cmbMcuProfile.Items.Add(mp.Label);
+            cmbMcuProfile.SelectedIndex = 0;
+            cmbMcuProfile.SelectedIndexChanged += (_, __) =>
+            {
+                int idx = cmbMcuProfile.SelectedIndex;
+                if (idx >= 0 && idx < mcuProfiles.Length)
+                    componentPalette1?.SetMcuProfileFilter(mcuProfiles[idx].Types);
+            };
+            mcuProfileRow.Controls.Add(cmbMcuProfile);
+            mcuProfileRow.Controls.Add(mcuProfileLbl);
 
             var btnNewMcuSub = new Button
             {
                 Name = "btnPaletteCreateMcuSubsystem",
                 AccessibleName = "btnPaletteCreateMcuSubsystem",
-                Text = T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem (Import StaTable)..."),
+                Text = T("Palette.BtnCreateMcuSubsystem", "New MCU Subsystem Tab..."),
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0, 0, 0, 3),
+                Margin = new Padding(0, 2, 0, 2),
                 Font = new Font("Yu Gothic UI", 8.5F, FontStyle.Bold),
                 BackColor = Color.FromArgb(230, 245, 235),
                 UseVisualStyleBackColor = true,
@@ -1070,8 +1107,9 @@ namespace PowerSimBuilder
                     ?.FirstOrDefault(c => c?.Descriptor != null && string.Equals(c.Descriptor.Type, "ControllerBox", StringComparison.Ordinal));
                 ShowMcuInterruptAssistantDialog(cb);
             };
-            mcuBannerGrid.Controls.Add(btnNewMcuSub, 0, 0);
-            mcuBannerGrid.Controls.Add(btnWiz, 0, 1);
+            mcuBannerGrid.Controls.Add(mcuProfileRow, 0, 0);
+            mcuBannerGrid.Controls.Add(btnNewMcuSub, 0, 1);
+            mcuBannerGrid.Controls.Add(btnWiz, 0, 2);
             _mcuWizardBanner.Controls.Add(mcuBannerGrid);
 
             _paletteTabStrip.SelectedIndexChanged += (_, __) => ApplyActivePaletteTabView();

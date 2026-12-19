@@ -706,6 +706,17 @@ class MwOvenController(StaTableControllerBase):
                 var visibleButtons = palette.Controls.OfType<System.Windows.Forms.Button>().Select(b => b.Text).ToList();
                 Assert.Contains(visibleButtons, t => t.IndexOf("Step", StringComparison.OrdinalIgnoreCase) >= 0);
                 Assert.DoesNotContain(visibleButtons, t => t.IndexOf("OvenChamber", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                // Verify per-MCU palette selector switches visible peripherals
+                var paletteTab = Assert.IsType<System.Windows.Forms.TabControl>(form.Controls.Find("tabPaletteMode", true).First());
+                paletteTab.SelectedIndex = 1;
+                var cmbMcu = Assert.IsType<System.Windows.Forms.ComboBox>(form.Controls.Find("cmbPaletteMcuProfile", true).First());
+                Assert.True(cmbMcu.Items.Count >= 4);
+                // Select "Simple Timer / ADC / INT" (index 3) -> excludes Advanced Timer 4Ch
+                cmbMcu.SelectedIndex = 3;
+                var simpleBtns = palette.Controls.OfType<System.Windows.Forms.Button>().Select(b => b.Text).ToList();
+                Assert.Contains(simpleBtns, t => t.IndexOf("MCU ADC", StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.DoesNotContain(simpleBtns, t => t.IndexOf("Advanced Timer 4Ch", StringComparison.OrdinalIgnoreCase) >= 0);
             });
         }
     }
