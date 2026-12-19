@@ -328,3 +328,15 @@ python -m pytest tests\test_mcu_peripherals.py -v
 | `AttributeError: has no build_runtime()` | Stale `generated_path` after moving folders | Reload `.psbproj` (auto-repaired) or set a valid `*_powersim.py` in `Edit Parameters` |
 | Nested subsystem raises `ImportError` | `user_components/` outside `PYTHONPATH` | Run from the project root directory (Phase 4 generated code resolves paths automatically) |
 | Plot window hangs headless test runs | Interactive matplotlib backend waiting | `PythonExecutor` forces `MPLBACKEND=Agg` and saves `simulation_signals.png` non-interactively |
+
+## 5. v1.20 Additions (MCU Subsystem, Pre-Flight Check & Error Diagnostics)
+
+1. **MCU Subsystem Tab & 3-Column Port Selector (`PortSelectorDialog`)**
+   - Open an MCU tab via `MCU Subsystem` -> `New MCU Subsystem Tab...` and import StaTable XML directly via the `StaTable...` banner button.
+   - Ports are organized into **`Data Inputs | IRQ Inputs | Outputs`** with keyword search (`irq_*` is strictly Input-only). Right-click any placed `ControllerBox` -> `Select Ports...` to reconfigure ports at any time with automatic stale-wire cleanup.
+2. **Pre-Simulation Warning Check (`PreSimulationValidator`)**
+   - Before generating/running a simulation, unconnected plot targets, unconnected `irq_*` inputs, isolated blocks, and missing StaTable paths are reported in `PreSimulationWarningDialog` (silent when 0 warnings).
+3. **Simulation Error Diagnostics (`SimulationErrorDialog`)**
+   - On non-zero Python exit (e.g. `exit 1`), UTF-8 stderr tracebacks are parsed into file, line, function, exception summary, and call stack, with automatic editor line highlighting and port-mismatch hints.
+4. **Menu-Bar Project Name & Copy Full Path**
+   - The right side of the top menu bar displays the active project name and a one-click **`Copy Full Path`** button (localized in English and Simplified Chinese).

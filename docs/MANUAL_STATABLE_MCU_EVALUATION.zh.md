@@ -327,3 +327,15 @@ python -m pytest tests\test_mcu_peripherals.py -v
 | 报错 `AttributeError: has no build_runtime()` | 工程迁移后 `generated_path` 失效 | 重新加载 `.psbproj`（支持自动修复）或在 `Edit Parameters` 中重新指定 `*_powersim.py` |
 | 嵌套子系统出现 `ImportError` | `user_components/` 不在 `PYTHONPATH` 中 | 在工程根目录运行（Phase 4 生成脚本会自动补充路径解析） |
 | 测试期间波形窗口卡死阻塞 | 等待交互式 matplotlib 后端关闭 | `PythonExecutor` 默认强制 `MPLBACKEND=Agg`，无阻塞输出 `simulation_signals.png` |
+
+## 5. v1.20 新增功能（MCU 子系统、仿真前检查与错误诊断）
+
+1. **MCU 子系统标签页与三列端口选择 (`PortSelectorDialog`)**
+   - 通过 `MCU Subsystem` -> `New MCU Subsystem Tab...` 打开专用标签页，并点击顶部 `StaTable...` 按钮直接导入 XML。
+   - 端口选择采用 **`Data Inputs | IRQ Inputs | Outputs`** 三列布局并支持关键字搜索（`irq_*` 严格限定为输入端口）。右键已放置的 `ControllerBox` -> `Select Ports...` 可随时重新配置端口，并自动清理失效连线。
+2. **仿真前警告检查 (`PreSimulationValidator`)**
+   - 在执行 `Create Simulation` 前自动检测未连接的绘图信号、未连接的 `irq_*` 输入、孤立模块及缺失的 StaTable 路径，并在发现问题时弹出警告列表对话框（0 条警告时不弹窗）。
+3. **仿真失败定位 (`SimulationErrorDialog`)**
+   - 当 Python 进程以非零退出码结束时，自动以 UTF-8 解析 traceback，展示文件名、行号、函数名、异常摘要与调用栈，并在编辑器中高亮出错行。
+4. **菜单栏项目名与一键复制完整路径**
+   - 顶部菜单栏右侧常驻显示当前项目名称及 **`复制完整路径`** 按钮，点击即可将 `.psbproj` 完整路径复制到剪贴板。

@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-C%23%20827%20Unit%20%2B%2086%2B537%20Py%20%2B%2053%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-C%23%20867%20Unit%20%2B%2086%2B537%20Py%20%2B%2053%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -25,11 +25,18 @@
 </p>
 <!-- SCREENSHOT GALLERY END -->
 
-## Unreleased (Local Branch Additions)
+## What's New in v1.20.0 (2026-12-19)
 
-- **Systematic UI & Contextual 5-Step MCU / TIM & Interrupt Wizard (`McuInterruptAssistantForm`)**:
-  - Top `MenuStrip` (`File`, `Edit`, `Controller`, `Subsystems`, `Simulation`, `Language`), single-row quick toolbar, and Left Palette `Subsystem Library` footer (with `.psbsubsystem` / `.zip` package dialogs).
-  - Pluggable external MCU Vendor Packs (`arm_cortex_m_popular.json` for STM32 / GD32 / AT32 / APM32, plus external `.json`/`.zip` vendor drop-ins — see [MCU Vendor Pack Spec (EN)](docs/SPEC_MCU_VENDOR_PACK.en.md) · [(ZH)](docs/SPEC_MCU_VENDOR_PACK.zh.md)), `McuSysTick`, `MtuTimeBase` (`RCR` / `TRGO`), `McuAdc` (`ext_trigger`), and `MtuCompareMatch` (`BKIN`), plus opt-in slow-motion GUI walkthrough (`.\tools\run_slow_demo.ps1`).
+- **MCU Subsystem Tab, 3-Column Port Selector & IRQ Wiring**:
+  - 2-tab Left Palette (`Standard / Plant` vs `MCU Peripherals` with China / Europe / USA MCU profiles + external Vendor Pack JSON, no built-in Renesas), auto-centered `ControllerBox`, and auto-generated `irq_*` ISR ports from StaTable `direct` events.
+  - Upgraded `PortSelectorDialog` to a 3-column layout (`Data Inputs | IRQ Inputs | Outputs`) with keyword search and right-click `Select Ports...` reconfiguration (automatic stale-wire cleanup and `26px` overlap-free port spacing).
+- **Pre-Simulation Warning Check & Error Diagnostics**:
+  - Added `PreSimulationValidator` + `PreSimulationWarningDialog` (localized EN/ZH) to catch unconnected plot signals, unconnected `irq_*` inputs, isolated blocks, and missing StaTable files before running simulation.
+  - Added `PythonTracebackParser` + `SimulationErrorDialog` with UTF-8 subprocess I/O (`PYTHONUTF8=1`), call stack view, `KeyError` port-mismatch hints, Scintilla error-line auto-highlighting, and Live Plot Monitor red error footer.
+- **Menu-Bar Project Name & Copy Full Path**:
+  - Always-visible `Project: <name>` + one-click `Copy Full Path` on the right side of the top menu bar (localized in English & Simplified Chinese).
+- **Quantitative Verification**:
+  - Added end-to-end quantitative wiring and simulation tests (`867` C# unit tests passing, `0` failed), including `OvenMcuUnit` + `OvenChamber` + `StepPulseSource` door-open IRQ verification.
 
 ## What's New in v1.19.0
 

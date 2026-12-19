@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.0] - 2026-12-19
+
+### Added
+- **Pre-Simulation Warning Check (`CanvasForm/PreSimulationValidator.cs`)**: Detects unconnected plot signals, missing plot ports/components, unconnected `irq_*` inputs, isolated blocks, and missing StaTable paths before simulation, showing a localized `PreSimulationWarningDialog` (`en` / `zh`).
+- **Simulation Error Diagnostics (`SimulationGenerate/PythonTracebackParser.cs`)**: Parses Python tracebacks on non-zero exit into file, line, function, exception summary, and call stack; displays `SimulationErrorDialog` with `KeyError` port-mismatch hints, highlights the failing line in Scintilla, and displays the error summary in `LivePlotMonitorForm`.
+- **Menu-Bar Project Path & Copy Full Path (`CanvasForm/MainForm.cs`)**: Right-aligned `Project: <name>` and one-click `Copy Full Path` button on `MainMenuStrip` (localized in English and Simplified Chinese).
+- **3-Column `PortSelectorControl` (`Data Inputs | IRQ Inputs | Outputs`)**: Added keyword search, `Selected only` toggle, strict input-only enforcement for `irq_*`, and working context-menu `Select Ports...` reconfiguration with stale-wire cleanup.
+- **Quantitative Wiring & Simulation Tests**: Added `ConnectionAndSimulationQuantitativeTests`, `PreSimulationValidatorTests`, and `PythonTracebackParserTests` (**867 passed / 0 failed**).
+
+### Fixed
+- **UTF-8 Subprocess Output (`SimulationGenerate/PythonExecutor.cs`)**: Set `StandardOutputEncoding` / `StandardErrorEncoding = Encoding.UTF8` and `PYTHONUTF8=1` to eliminate Japanese/Chinese path mojibake in tracebacks.
+- **`McuAdc.outputs["sample_count"]` (`src/python_runtime/components/mcu_peripherals.py`)**: Initialized and incremented `sample_count` on every conversion to fix runtime `KeyError: 'sample_count'` in exported MCU subsystems.
+- **Port Hit-Test Overlap & StaTable Re-Import Wiring**: Increased `ComponentControl.PortSpacing` to `26px`, prevented `QuickIrqConnectRequested` from hijacking direct clicks on `irq_*` ports, and cleared stale wires on StaTable re-import.
+
 ## [2026-12-19] - 2-Tab Component Palette & 4-Step MCU Wizard
 
 ### Changed

@@ -143,3 +143,19 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
 3. **5 步引导式 MCU / TIM 与中断向导及仿真外设（`McuInterruptAssistantForm.cs`, `src/python_runtime/components/mcu_peripherals.py`）**：
    - 按 `MCU & SDK` → `Use Case 0..6` → `Timing & Pins` → `StaTable IRQ` → `Review & Apply` 分步配置，并通过 `StaTableImportForm.PendingMcuPreset` + `MainForm.ApplyPendingMcuPresetOnImport` 在导入 XML 后自动向画布放置并连接外设块。
    - `mcu_peripherals.py` 在保持基础周期/边沿外设（`McuSysTick`、`McuAdc`、`McuExtIrq`、`MtuTimeBase` 等）简洁易用的同时，新增同时兼容 **ARM TIM 与 Renesas RX MTU** 复杂硬件联动的两个复合模块：`AdvancedTimer4Ch`（4通道 `CCR1-4`/`TGRA-D`、`CCLR`/`SMCR` 同步复位/级联/单脉冲及 `BFA`/`BFB` 缓冲传输）与 `ComplementaryPwm3Ch`（三相六路互补死区 PWM、波峰/波谷缓冲切换、抽样与偏置 ADC 触发及 `BKIN`/`POE` 急停）。
+
+---
+
+## 8. v1.20 架构更新（MCU 子系统、仿真前检查与错误诊断）
+
+1. **MCU 子系统标签页与三列端口选择 (`CanvasForm/MainForm.cs`, `ComponentEdit/PortSelectorControl.cs`, `CanvasForm/ComponentControl.cs`)**：
+   - 左侧面板采用 `Standard / Plant` 与 `MCU Peripherals`（中国/欧洲/美国主流 MCU 预设 + 外部 Vendor Pack JSON，无内置 Renesas）双标签页；MCU 标签页自动居中放置 `ControllerBox`。
+   - `PortSelectorControl` 升级为 `Data Inputs | IRQ Inputs | Outputs` 三列布局并支持关键字搜索，严格限定 `irq_*` 仅作为输入端口；`ComponentControl.PortSpacing` 提升至 `26px` 消除相邻端口点击重叠。
+   - 重新导入 StaTable 时自动清除旧连线；右键 `Select Ports...` 时自动清理已移除端口的连线并同步 `irq_bindings`。
+2. **仿真前检查 (`CanvasForm/PreSimulationValidator.cs`)**：
+   - 在 `MainForm.BuildPythonSimulationAutoSave` 入口检测未连接的绘图信号、未连接的 `irq_*` 输入、孤立模块及缺失的 StaTable 文件，通过多语言 `PreSimulationWarningDialog` 提示。
+3. **Python 错误定位与 UTF-8 子进程 (`SimulationGenerate/PythonTracebackParser.cs`, `SimulationGenerate/PythonExecutor.cs`)**：
+   - `PythonExecutor` 统一使用 UTF-8 编码（`PYTHONUTF8=1`），消除非 ASCII 路径乱码。
+   - 非零退出时解析 traceback，在 Scintilla 编辑器中高亮出错行、弹出 `SimulationErrorDialog`（含 `KeyError` 端口不匹配提示），并在 `LivePlotMonitorForm` 底部红色显示摘要。
+4. **菜单栏项目路径与一键复制 (`CanvasForm/MainForm.cs`, `Resources/i18n/{en,zh}.json`)**：
+   - 在 `MainMenuStrip` 右侧常驻显示 `项目: <name>` 与 `复制完整路径`，不占用画布垂直空间。

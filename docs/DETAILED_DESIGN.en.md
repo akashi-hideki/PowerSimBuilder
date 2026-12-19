@@ -152,3 +152,19 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
    - `mcu_peripherals.py` implements firmware-evaluation peripheral blocks exposed in the palette (`ComponentDescriptorDictionary` & `ComponentPaletteStorage.MergeDescriptorMembers`): simple interval/edge blocks (`McuSysTick`, `MtuTimeBase`, `MtuCompareMatch`, `MtuInputCapture`, `McuAdc`, `McuExtIrq`) plus unified complex timer blocks covering both ARM Advanced/Sync `TIM` and Renesas `RX MTU` hardware semantics (`AdvancedTimer4Ch` for 4-ch `CCR`/`TGR`, `CCLR`/`SMCR` sync reset/cascade/one-pulse & `BFA`/`BFB` buffering; `ComplementaryPwm3Ch` for 6-output dead-time PWM, peak/valley buffer transfer timing, decimated/offset `TRGO2`/`TADCOR` ADC triggering & `BKIN`/`POE` shutoff).
 4. **Opt-In Live Slow-Motion GUI Walkthrough (`SlowMotionDemoTests.cs`, `tools/run_slow_demo.ps1`)**:
    - End-to-end FlaUI desktop demo (`PSB_RUN_SLOW_DEMO=1`, configurable `PSB_DEMO_STEP_DELAY_MS`) visually exercising StaTable import, GD32F303 TIM `TRGO->ADC` + `RCR=1` wizard configuration, code generation, and live Canvas block wiring while remaining a fast no-op in regular CI runs.
+
+---
+
+## 8. v1.20 Architecture Updates (MCU Subsystem, Pre-Flight Validation & Error Diagnostics)
+
+1. **MCU Subsystem Tab & 3-Column Port Selector (`CanvasForm/MainForm.cs`, `ComponentEdit/PortSelectorControl.cs`, `CanvasForm/ComponentControl.cs`)**:
+   - 2-tab Left Palette (`Standard / Plant` vs `MCU Peripherals` with China / Europe / USA MCU profiles + external Vendor Pack JSON, no built-in Renesas), centering `ControllerBox` in MCU Subsystem tabs.
+   - 3-column `PortSelectorControl` (`Data Inputs | IRQ Inputs | Outputs`) with search filter and strict input-only enforcement for `irq_*`. `ComponentControl.PortSpacing` increased to `26px` (`>= 2 * HitTestRadius = 24px`) for overlap-free port hit-testing.
+   - StaTable re-import clears stale wires; context-menu `Select Ports...` cleans up removed-port wires and syncs `irq_bindings`.
+2. **Pre-Simulation Validator (`CanvasForm/PreSimulationValidator.cs`)**:
+   - Executed at the start of `MainForm.BuildPythonSimulationAutoSave` to detect unconnected plot signals, unconnected `irq_*` inputs, isolated blocks, and missing StaTable files, presenting a localized `PreSimulationWarningDialog`.
+3. **Python Traceback Diagnostics & UTF-8 Subprocess (`SimulationGenerate/PythonTracebackParser.cs`, `SimulationGenerate/PythonExecutor.cs`)**:
+   - `PythonExecutor` enforces UTF-8 stdout/stderr (`PYTHONUTF8=1`) to prevent non-ASCII path mojibake.
+   - Non-zero exits parse tracebacks via `PythonTracebackParser`, highlight the failing line in Scintilla, display `SimulationErrorDialog` (with `KeyError` port-mismatch hints), and show the error summary in `LivePlotMonitorForm`.
+4. **Menu-Bar Project Path & Copy Full Path (`CanvasForm/MainForm.cs`, `Resources/i18n/{en,zh}.json`)**:
+   - Right-aligned `Project: <name>` and `Copy Full Path` items on `MainMenuStrip` (localized in English & Simplified Chinese).
