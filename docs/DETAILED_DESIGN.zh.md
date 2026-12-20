@@ -78,7 +78,7 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
   - `--export-pack` 导出所有已实现函数体（`psbrole/v1`）；`--import-pack` 导入并送入 `RoleTempPreviewForm` 进行保护性合并。
 
 ### 3.5 AI 提示词助手（`AiPromptAssistantForm`, `tools/ai_prompt_assistant.py` — v1.16.0）
-- **免费版 Web AI + API 混合工作流**：无需付费 API 密钥即可通过一键复制/打开浏览器适配 Gemini / ChatGPT / Claude 免费版；若配置 `GEMINI_API_KEY` 也可直接调用并在限流/失败时自动降级回复制模式。
+- **免费版 Web AI + API 混合工作流**：无需付费 API 密钥即可离线生成紧凑提示词并一键复制到**任意 AI 对话工具**（包括 Qwen、DeepSeek 等国内可用的 AI 服务及各类免费网页版 AI）；在支持的环境中若配置 `GEMINI_API_KEY` 也可直接调用并在限流/失败时自动降级回复制模式。
 - **上下文精简与语言自适应**：提示语言自动跟随 `I18n.CurrentLanguage`（`en` / `zh`）；长文件自动保留头部、端口/全局变量与光标窗口，失败运行自动附加 `PythonExecutor` `stderr`；Goal 支持单行摘要与双击打开多行详情编辑窗（`Ctrl+Enter` 保存）。
 - **双栏净码提取（`2a` -> `2b`）**：左侧粘贴原始回复，右侧仅展示剔除 Markdown 噪音后的可执行 Python 代码并通过 `ast.parse` 语法检查，Step 3 明确标注目标行号/角色块（`插入到光标处（第 N 行）` / `应用角色函数块` / `临时审查窗口...`）。
 

@@ -153,7 +153,7 @@ def F_SetTopHeaterDuty(self):
 
 4. For reusable logic (thermistor scaling, duty clamping, overheat cutoffs, etc.), place the caret inside a function, click **Register Snippet**, and insert it into target layers/functions in other projects via **Role Snippets...**.
 5. **Free-Plan AI Prompt Assistance (`AI Prompt...`)**: See [Quick Tutorial: Editing Python with Free-Plan AI](TUTORIAL_AI_PROMPT_FREEPLAN.en.md).
-   - Click **`AI Prompt...`** on the top-right toolbar (Prompt Lang auto-matches active UI language `en` or `zh`). Double-click **Goal** (or click **`Edit...`**) for multi-line specs, copy to ChatGPT / Gemini / Claude Free Plans, then click **`Paste Clipboard & Extract`** so left pane **`2a`** keeps the raw reply while right pane **`2b`** previews only clean AST-verified Python lines to apply via **`Insert at Cursor (Line N)`** or **`Apply Role Block(s)`**.
+   - Click **`AI Prompt...`** on the top-right toolbar (Prompt Lang auto-matches active UI language `en` or `zh`). Double-click **Goal** (or click **`Edit...`**) for multi-line specs, copy the generated prompt into any AI chat tool (including locally/domestically available AI services such as Qwen or DeepSeek, or web-based free plans), then click **`Paste Clipboard & Extract`** so left pane **`2a`** keeps the raw reply while right pane **`2b`** previews only clean AST-verified Python lines to apply via **`Insert at Cursor (Line N)`** or **`Apply Role Block(s)`**.
 
 ![Role Snippets Dialog](screenshots/manual/13_role_snippets_dialog.png)
 

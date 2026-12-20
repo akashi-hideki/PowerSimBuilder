@@ -1,6 +1,6 @@
 # Quick Tutorial: Editing Python with Free-Plan AI (`AI Prompt...`)
 
-> **Duration**: ~5 minutes | **API Key Required?**: **No** (works 100% with ChatGPT / Gemini / Claude / Copilot web Free Plans, and optionally uses `GEMINI_API_KEY` Free Tier)
+> **Duration**: ~5 minutes | **API Key Required?**: **No** (generates compact prompts offline for **any AI chat tool**, including locally/domestically available AI services such as Qwen or DeepSeek as well as web-based free plans; optionally uses `GEMINI_API_KEY` Free Tier where available)
 
 ---
 
@@ -33,7 +33,7 @@ Step 1: Build & Copy Prompt  --->  Step 2: Paste Reply & Extract (2a | 2b)  --->
 - **Goal**:
   - Type a quick 1-line goal or pick a **Quick Preset Goal**, OR
   - **Double-click the Goal box** (or click **`Edit...`**) to open the spacious multi-line Goal editor (`Enter` for newline, `Ctrl+Enter` or **OK** to save; the box displays a 1-line summary such as `Safety interlock (+2 lines)`).
-- Click **`Copy Prompt`** (or **`Copy & Open Gemini Web`** / **`Copy & Open ChatGPT`**) and paste into your browser AI Free Plan chat.
+- Click **`Copy Prompt`** and paste into any AI chat tool (such as Qwen, DeepSeek, or any web-based free plan; quick-open buttons **`Copy & Open Gemini Web`** / **`Copy & Open ChatGPT`** are also available where those services are accessible).
   - *(Optional)* If `GEMINI_API_KEY` is configured, **`Run Gemini API (if key set)`** runs directly and falls back cleanly to copy mode if rate-limited.
 
 ### 3. Paste Reply -> Check Clean Extraction (`2a` | `2b`) (Step 2)

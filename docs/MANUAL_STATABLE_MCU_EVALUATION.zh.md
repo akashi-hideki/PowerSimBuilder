@@ -153,7 +153,7 @@ def F_SetTopHeaterDuty(self):
 
 4. 对于常用算法（热敏电阻换算、占空比限幅、过温保护等），将光标置于函数内部后点击工具栏 **Register Snippet** 注册，即可在其他工程中通过 **Role Snippets...** 指定目标层级与函数名复用插入。
 5. **免费版 AI 提示词助手 (`AI Prompt...`)**：详见 [快速教程：使用免费版 AI 辅助编辑 Python](TUTORIAL_AI_PROMPT_FREEPLAN.zh.md)。
-   - 点击右上角 **`AI Prompt...`**（提示语言自动跟随软件当前的 `en` / `zh` 模式）。可**双击目标框 (`编辑...`)** 输入多行需求并复制给 ChatGPT / Gemini / Claude 免费版，粘贴回复后左侧 **`2a`** 显示原文，右侧 **`2b`** 仅提取可执行的纯净 Python 代码并通过 `ast.parse` 校验，最后点击 **`插入到光标处（第 N 行）`** 或 **`应用角色函数块`**。
+   - 点击右上角 **`AI Prompt...`**（提示语言自动跟随软件当前的 `en` / `zh` 模式）。可**双击目标框 (`编辑...`)** 输入多行需求，复制生成的提示词到任意 AI 对话工具（包括 Qwen、DeepSeek 等国内可用的 AI 服务及各类免费网页版 AI），粘贴回复后左侧 **`2a`** 显示原文，右侧 **`2b`** 仅提取可执行的纯净 Python 代码并通过 `ast.parse` 校验，最后点击 **`插入到光标处（第 N 行）`** 或 **`应用角色函数块`**。
 
 ![Role Snippets 插入对话框](screenshots/manual/13_role_snippets_dialog.png)
 

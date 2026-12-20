@@ -79,7 +79,7 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
   - `--export-pack` saves all `implemented` Role Function bodies in `"psbrole/v1"` JSON; `--import-pack` stages them into `RoleTempPreviewForm` while protecting existing implementations.
 
 ### 3.5 AI Prompt Assistant (`AiPromptAssistantForm`, `tools/ai_prompt_assistant.py` — v1.16.0)
-- **Free-Plan Hybrid Workflow**: Supports zero-cost browser AI Free Plans (Gemini, ChatGPT, Claude) via clipboard copy/open helpers AND optional `GEMINI_API_KEY` direct execution with automatic rate-limit/missing-key fallback.
+- **Free-Plan Hybrid Workflow**: Generates compact prompts offline for clipboard copy into **any AI chat tool** (including locally/domestically available AI services such as Qwen or DeepSeek, as well as web-based free plans), AND optional `GEMINI_API_KEY` direct execution with automatic rate-limit/missing-key fallback where available.
 - **Context Slimming & Auto Language**: Automatically selects `en` / `zh` from `I18n.CurrentLanguage`, slims files >120 lines to headers + ports/globals + caret window, attaches the last `PythonExecutor` `stderr` traceback (`debug_error`), and includes a 1-line Goal summary / double-click multi-line Goal modal (`Ctrl+Enter` confirm).
 - **Side-by-Side Extraction (`2a` -> `2b`)**: Left pane stores the raw chat reply; right pane (`_txtExtracted`) displays clean Python lines extracted from `# STABLE_USER_CODE_START..END`, `# === PSB_APPLY_START..END ===`, or fenced blocks with `ast.parse` syntax checking and explicit Step 3 destination labels (`Insert at Cursor (Line N)` / `Apply Role Block(s)` / `Temp Review Window...`).
 
