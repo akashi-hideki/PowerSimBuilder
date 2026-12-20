@@ -105,7 +105,7 @@ With the v1.20.0 updates, PowerSimBuilder expands beyond offline waveform plotti
 ## What's New in v1.16.0
 
 - **Free-Plan AI Prompt Assistant in `PythonEditorForm`** ([Tutorial EN](docs/TUTORIAL_AI_PROMPT_FREEPLAN.en.md) · [教程 ZH](docs/TUTORIAL_AI_PROMPT_FREEPLAN.zh.md)):
-  - Click **`AI Prompt...`** in any Python editor to copy compact, PowerSimBuilder-contract-aware prompts directly into **Gemini / ChatGPT / Claude Web Free Plans** (or call `GEMINI_API_KEY` Free Tier with automatic fallback).
+  - Click **`AI Prompt...`** in any Python editor to generate compact, PowerSimBuilder-contract-aware prompts offline and paste them into **any AI chat tool** (including locally/domestically available AI services such as Qwen or DeepSeek, as well as web-based free plans; optional `GEMINI_API_KEY` direct call is also supported where available).
   - Auto-follows app language (`en` / `zh`), attaches the last `PythonExecutor` `stderr` traceback, provides a double-click multi-line **Goal** modal, and extracts pasted chat answers into a **2-pane (`2a Raw Reply | 2b Clean Python`)** `ast.parse` preview before **`Insert at Cursor (Line N)`** / **`Apply Role Block(s)`**.
 
 ## What's New in v1.15.0
