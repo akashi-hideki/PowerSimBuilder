@@ -27,6 +27,8 @@ namespace PowerSimBuilder.Tests
         {
             var repoRoot = FindRepoRoot();
             var demoPath = Path.Combine(repoRoot, "user_components", "OvenController", "demo_main.py");
+            if (!File.Exists(demoPath))
+                demoPath = Path.Combine(repoRoot, "PowerSimBuilder.Tests", "Fixtures", "user_components", "OvenController", "demo_main.py");
             Assert.True(File.Exists(demoPath), "Expected OvenController/demo_main.py sample");
 
             var descriptors = new List<ComponentDescriptor>
@@ -306,6 +308,8 @@ namespace PowerSimBuilder.Tests
             var repoRoot = FindRepoRoot();
             var prevCwd = Directory.GetCurrentDirectory();
             var srcOvenDir = Path.Combine(repoRoot, "user_components", "OvenController");
+            if (!File.Exists(Path.Combine(srcOvenDir, "demo_main.py")))
+                srcOvenDir = Path.Combine(repoRoot, "PowerSimBuilder.Tests", "Fixtures", "user_components", "OvenController");
             Assert.True(File.Exists(Path.Combine(srcOvenDir, "demo_main.py")));
 
             var tmpRoot = Path.Combine(Path.GetTempPath(), "psb_legacy_subtab_" + Guid.NewGuid().ToString("N").Substring(0, 8));

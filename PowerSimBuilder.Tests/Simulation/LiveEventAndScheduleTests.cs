@@ -207,13 +207,14 @@ finally:
             string repoRoot = FindRepoRoot();
             string script = @"
 import json, tempfile, os, sys
-sys.path.insert(0, 'user_components/OvenMcuUnit')
+_mcu_dir = 'user_components/OvenMcuUnit' if os.path.isdir('user_components/OvenMcuUnit') else 'PowerSimBuilder.Tests/Fixtures/user_components/OvenMcuUnit'
+sys.path.insert(0, _mcu_dir)
 from subsystem import OvenMcuUnit
 from python_runtime import SimulationData
 from python_runtime.live_events import LiveEventDispatcher
 
 mcu = OvenMcuUnit('OvenMcuUnit')
-mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['generated_path'] = os.path.join(_mcu_dir, 'CookingHeaterController_powersim.py')
 mcu.parameters['auto_events'] = 'demo_oven'
 mcu.parameters['gate_layer'] = 'DriverInput'
 mcu.parameters['gate_states'] = 'InIdle'
@@ -311,7 +312,8 @@ finally:
             string repoRoot = FindRepoRoot();
             string script = @"
 import json, tempfile, os, sys
-sys.path.insert(0, 'user_components/OvenMcuUnit')
+_mcu_dir = 'user_components/OvenMcuUnit' if os.path.isdir('user_components/OvenMcuUnit') else 'PowerSimBuilder.Tests/Fixtures/user_components/OvenMcuUnit'
+sys.path.insert(0, _mcu_dir)
 from subsystem import OvenMcuUnit
 from python_runtime import SimulationData
 from python_runtime.components import StepPulseSource, OvenChamber, PIDController
@@ -325,7 +327,7 @@ pid.parameters['kp'] = 0.02; pid.parameters['ki'] = 0.001; pid.parameters['out_m
 oven = OvenChamber('OvenChamber')
 oven.parameters['ambient_temp'] = 25.0; oven.parameters['initial_temp'] = 25.0
 mcu = OvenMcuUnit('OvenMcuUnit')
-mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['generated_path'] = os.path.join(_mcu_dir, 'CookingHeaterController_powersim.py')
 mcu.parameters['auto_events'] = 'demo_oven'
 mcu.parameters['gate_layer'] = 'DriverInput'
 mcu.parameters['gate_states'] = 'InIdle'
@@ -432,13 +434,14 @@ finally:
             string repoRoot = FindRepoRoot();
             string script = @"
 import json, tempfile, os, sys
-sys.path.insert(0, 'user_components/OvenMcuUnit')
+_mcu_dir = 'user_components/OvenMcuUnit' if os.path.isdir('user_components/OvenMcuUnit') else 'PowerSimBuilder.Tests/Fixtures/user_components/OvenMcuUnit'
+sys.path.insert(0, _mcu_dir)
 from subsystem import OvenMcuUnit
 from python_runtime import SimulationData
 from python_runtime.live_events import LiveEventDispatcher
 
 mcu = OvenMcuUnit('OvenMcuUnit')
-mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['generated_path'] = os.path.join(_mcu_dir, 'CookingHeaterController_powersim.py')
 mcu.parameters['auto_events'] = 'demo_oven'
 mcu.parameters['gate_layer'] = 'DriverInput'
 mcu.parameters['gate_states'] = 'InIdle'

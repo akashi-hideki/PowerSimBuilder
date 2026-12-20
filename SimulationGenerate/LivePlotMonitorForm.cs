@@ -206,7 +206,7 @@ namespace PowerSimBuilder
             {
                 Name = "lblLiveProgress",
                 AutoSize = true,
-                MinimumSize = new Size(210, 28),
+                MinimumSize = new Size(160, 28),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Anchor = AnchorStyles.Left,
                 Font = new Font("Yu Gothic UI", 9.5F, FontStyle.Bold),
@@ -218,7 +218,7 @@ namespace PowerSimBuilder
                 Name = "pbLiveProgress",
                 Dock = DockStyle.Fill,
                 Margin = new Padding(10, 6, 10, 6),
-                MinimumSize = new Size(80, 18),
+                MinimumSize = new Size(20, 18),
                 Minimum = 0,
                 Maximum = 1000,
                 Value = 0,

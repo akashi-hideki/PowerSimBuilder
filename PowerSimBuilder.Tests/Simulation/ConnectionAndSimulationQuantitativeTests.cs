@@ -74,7 +74,7 @@ namespace PowerSimBuilder.Tests.Simulation
                     CreateNoWindow = true,
                 };
                 psi.Environment["PYTHONIOENCODING"] = "utf-8";
-                psi.Environment["PYTHONPATH"] = workingDir;
+                psi.Environment["PYTHONPATH"] = workingDir + Path.PathSeparator + Path.Combine(workingDir, "src");
 
                 using var proc = Process.Start(psi);
                 Assert.NotNull(proc);
@@ -417,14 +417,15 @@ print(json.dumps({
         {
             string repoRoot = FindRepoRoot();
             string script = @"
-import json, sys
-sys.path.insert(0, 'user_components/OvenMcuUnit')
+import json, os, sys
+_mcu_dir = 'user_components/OvenMcuUnit' if os.path.isdir('user_components/OvenMcuUnit') else 'PowerSimBuilder.Tests/Fixtures/user_components/OvenMcuUnit'
+sys.path.insert(0, _mcu_dir)
 from subsystem import OvenMcuUnit
 from python_runtime import SimulationData
 from python_runtime.components import OvenChamber, StepPulseSource
 
 mcu = OvenMcuUnit('OvenMcuUnit')
-mcu.parameters['generated_path'] = 'user_components/OvenMcuUnit/CookingHeaterController_powersim.py'
+mcu.parameters['generated_path'] = os.path.join(_mcu_dir, 'CookingHeaterController_powersim.py')
 mcu.parameters['auto_events'] = 'demo_oven'
 mcu.parameters['irq_bindings'] = 'irq_DOOR_OPEN->DriverInput:DOOR_OPEN:direct'
 mcu._comp.parameters['gate_layer'] = 'DriverInput'

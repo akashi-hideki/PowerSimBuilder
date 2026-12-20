@@ -1,0 +1,49 @@
+name: OvenController
+description: "Exported subsystem"
+t_end: 300.0
+
+inputs:
+  PID Controller.setpoint: PID Controller.setpoint
+  OvenChamber.heater_bottom_duty: OvenChamber.heater_bottom_duty
+  OvenChamber.fan_duty: OvenChamber.fan_duty
+
+outputs:
+  PID Controller.error: PID Controller.error
+  PID Controller.p_term: PID Controller.p_term
+  PID Controller.i_term: PID Controller.i_term
+  PID Controller.d_term: PID Controller.d_term
+  PID Controller.saturated: PID Controller.saturated
+  OvenChamber.thermistor_top: OvenChamber.thermistor_top
+  OvenChamber.thermistor_middle: OvenChamber.thermistor_middle
+  OvenChamber.thermistor_bottom: OvenChamber.thermistor_bottom
+  OvenChamber.heater_power: OvenChamber.heater_power
+
+parameters:
+  kp:
+    default: 0.01
+  ki:
+    default: 0.0001
+  kd:
+    default: 0
+  out_min:
+    default: 0
+  out_max:
+    default: 1
+  setpoint:
+    default: 200
+  anti_windup:
+    default: False
+  thermal_resistance:
+    default: 0.5
+  thermal_capacity:
+    default: 200
+  ambient_temperature:
+    default: 25
+  initial_temperature:
+    default: 25
+  heater_power_max:
+    default: 1000
+  sensor_offset_top:
+    default: 5
+  sensor_offset_bottom:
+    default: -5
