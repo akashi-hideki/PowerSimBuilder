@@ -2,7 +2,7 @@
 
 > **用途**: 新スレッド開始時にこのファイル 1 つ読めば即座に作業再開できる「現在の状態」を記録する。
 > **累積履歴**: `HANDOFF_MVP1_2.md`（バージョン別・罠 #1〜#113）を参照。
-> **最終更新**: 2026-11-21（v1.10.1 public 公開 + New Project コミット + ポート選択 SPEC コミット）
+> **最終更新**: 2026-12-20（v1.20.0 + StaTable v3.8.0 リリース・インストーラZIP化・Python不要アンインストール手順整備）
 
 ---
 
@@ -400,4 +400,26 @@ Generated simulation graphs: one y-scale per variable (stacked subplots) + 1.5x 
 - 並列合流（複数 FMU → 同一 bus）の合成規則
 - C# 内部コメント英語化（189+59、優先度低）
 -
-*最終更新: 2026-12-06 / v1.14.0 release
+---
+
+## 🎉 v1.20.0 + StaTable v3.8.0 リリース完了（2026-12-20）
+
+### リリース・公開状況
+- **PowerSimBuilder `v1.20.0`**: GitHub `main` + Release `v1.20.0` 公開済み（Virtual-HIL Event Schedule / Live Event Trigger、`PlotSignalsForm` 2タブ化、`McuVendorPackStudio`、3カラムポート選択、Pre-Simulation / Traceback 診断、C# 883 Unit Tests PASS）
+- **StaTable `v3.8.0`**: GitHub `main` + Release `v3.8.0` + PyPI `statable 3.8.0` 公開済み（PowerSimBuilder Event Schedule XML 統合、後方互換維持）
+
+### インストーラ ZIP 配布 & アンインストール信頼性対応
+1. **Setup EXE の ZIP 梱包（ブラウザ／SmartScreen ダウンロードブロック緩和）**:
+   - PowerSimBuilder: `PowerSimBuilder_v1.20.0_Setup_win-x64.zip` + `.sha256` を Release `v1.20.0` に公開
+   - StaTable: `StaTable-Setup-v3.8.0-x64.zip` + `.sha256` を Release `v3.8.0` に公開
+2. **`tools/build_installer.py` の `uninstall.ps1` 不具合修正 & 診断ログ追加（`f9df8a7`）**:
+   - `Start-Process` の `-ArgumentList` ダブルクォートエスケープ漏れ修正
+   - リダイレクト標準入力下で失敗していた `timeout /t 2` を `ping 127.0.0.1 -n 4 >nul` に置換し、`rmdir /s /q` による自己ディレクトリ完全削除を修正
+   - 診断ログ `%TEMP%\PowerSimBuilder_uninstall.log` を出力
+3. **実機インストール／アンインストール E2E 検証済み**:
+   - PowerSimBuilder (`PowerSimBuilder_v1.20.0_Setup_win-x64.exe`): インストール後 `ExeExists=True RegExists=True` → `uninstall.ps1 -Silent` 実行後 `AfterUninst_DirExists=False RegExists=False`
+   - StaTable (`StaTable-Setup-v3.8.0-x64.exe`): `InstallExit=0`, `UninstExit=0`, `DirExists=False`（Inno Setup ログ `Uninstallation process succeeded. / Removed all? Yes`）
+4. **Python 不要のアンインストール手順をドキュメント化**:
+   - `PowerSimBuilder/README.md` (`### Install` 配下) および `StaTable/README.md` (`### Uninstall (Windows Installer — No Python Required)`) に、Windows 設定・スタートメニュー・直接アンインストーラ・手動PowerShellクリーンアップ手順を追記（GitHub Release ノートにも併記）
+
+*最終更新: 2026-12-20 / v1.20.0 & StaTable v3.8.0 release*

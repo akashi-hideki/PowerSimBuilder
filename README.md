@@ -610,6 +610,32 @@ PowerSimBuilder closes that gap:
 
 ### Install
 
+#### Option A: Windows Installer (No Python Required to Install or Uninstall)
+
+Download `PowerSimBuilder_v1.20.0_Setup_win-x64.zip` (recommended if your browser flags bare `.exe` downloads) or `PowerSimBuilder_v1.20.0_Setup_win-x64.exe` from [GitHub Releases](https://github.com/akashi-hideki/PowerSimBuilder/releases/latest), extract the ZIP if needed, and run the Setup `.exe`. No administrator privileges or Python installation are required to install or uninstall.
+
+##### Uninstall (No Python Required)
+
+Use any of the following methods—**Python is not required**:
+
+1. **Windows Settings**: Open **Settings -> Apps -> Installed apps**, select **PowerSimBuilder**, and click **Uninstall**.
+2. **Start Menu**: Open **Start Menu -> PowerSimBuilder -> Uninstall PowerSimBuilder**.
+3. **PowerShell (Direct Uninstaller)**:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\PowerSimBuilder\uninstall.ps1"
+   ```
+   Diagnostic log is written to `%TEMP%\PowerSimBuilder_uninstall.log`.
+4. **Manual Cleanup (Fallback if uninstaller fails)**:
+   ```powershell
+   Get-Process PowerSimBuilder -ErrorAction SilentlyContinue | Stop-Process -Force
+   Remove-Item "$env:LOCALAPPDATA\Programs\PowerSimBuilder" -Recurse -Force -ErrorAction SilentlyContinue
+   Remove-Item "$([Environment]::GetFolderPath('Desktop'))\PowerSimBuilder.lnk" -Force -ErrorAction SilentlyContinue
+   Remove-Item "$([Environment]::GetFolderPath('Programs'))\PowerSimBuilder" -Recurse -Force -ErrorAction SilentlyContinue
+   Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PowerSimBuilder" -Force -ErrorAction SilentlyContinue
+   ```
+
+#### Option B: Build from Source (for Developers)
+
 ```powershell
 git clone https://github.com/akashi-hideki/PowerSimBuilder.git
 cd PowerSimBuilder
