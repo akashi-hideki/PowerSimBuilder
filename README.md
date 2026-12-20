@@ -3,7 +3,7 @@
 [![CI](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml/badge.svg)](https://github.com/akashi-hideki/PowerSimBuilder/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10%20LTS-512BD4)](https://dotnet.microsoft.com/)
-[![Tests](https://img.shields.io/badge/Tests-C%23%20867%20Unit%20%2B%2086%2B537%20Py%20%2B%2053%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-C%23%20876%20Unit%20%2B%2086%2B537%20Py%20%2B%2053%20UITests%20%2B%2029%20RoleSnippet-green.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20only-lightgrey.svg)]()
 
 **Visual simulation companion to [StaTable](https://github.com/akashi-hideki/StaTable) — load StaTable XML, build Python state-machine controllers, run end-to-end simulations with signal plots.**
@@ -25,8 +25,15 @@
 </p>
 <!-- SCREENSHOT GALLERY END -->
 
-## What's New in v1.20.0 (2026-12-19)
+## What's New in v1.20.0 (2026-12-20)
 
+- **Event Schedule & Live Interactive Event Trigger (`EventScheduleForm`, `LiveEventDispatcher`, `LivePlotMonitorForm`)**:
+  - Graphical `[0..t_end]` **Event Schedule** timeline (`Simulation -> Event Schedule...` or `Event Schedule...` on `PythonEditorForm` bottom bar) with unified 5-column table (`On | Live Btn | Time (s) | Event Source / Target | Value`) and prefix-match ComboBoxes for hardware ports (including signal sources such as `Door Open Switch.value`), `[VAR]` SW globals, and `[SW]` StaTable events.
+  - Dynamic `Live Event:` buttons, prefix-match `Trigger` ComboBox, and startup-visible `IRQ Log` in `LivePlotMonitorForm`, backed by BOM-free UTF-8 + binary newline-framed queue polling (`LiveEventDispatcher.step` / `apply_outputs`) for zero dropped clicks.
+- **`PlotSignalsForm` 2-Tab Layout (`Outputs` / `Inputs`)**:
+  - Separated signal selection into `Outputs (on/total)` and `Inputs (on/total)` tabs so both output and input ports (e.g. `OvenMcuUnit.door_pin`) can be inspected and plotted cleanly.
+- **McuVendorPackStudio Upgrade (Windows EXE + Linux Python Package)**:
+  - 5 model-specific Python/YAML generators (`McuAdc`, `MtuCompareMatch`, `MtuInputCapture`, `McuExtIrq`, `McuSysTick`), multi-device bundling, and Python-editor-first layout with clickable `-`/`+` gutter folding, indent guides, `Test Run`, and `AI Prompt`.
 - **MCU Subsystem Tab, 3-Column Port Selector & IRQ Wiring**:
   - 2-tab Left Palette (`Standard / Plant` vs `MCU Peripherals` with China / Europe / USA MCU profiles + external Vendor Pack JSON, no built-in Renesas), auto-centered `ControllerBox`, and auto-generated `irq_*` ISR ports from StaTable `direct` events.
   - Upgraded `PortSelectorDialog` to a 3-column layout (`Data Inputs | IRQ Inputs | Outputs`) with keyword search and right-click `Select Ports...` reconfiguration (automatic stale-wire cleanup and `26px` overlap-free port spacing).
@@ -36,7 +43,7 @@
 - **Menu-Bar Project Name & Copy Full Path**:
   - Always-visible `Project: <name>` + one-click `Copy Full Path` on the right side of the top menu bar (localized in English & Simplified Chinese).
 - **Quantitative Verification**:
-  - Added end-to-end quantitative wiring and simulation tests (`867` C# unit tests passing, `0` failed), including `OvenMcuUnit` + `OvenChamber` + `StepPulseSource` door-open IRQ verification.
+  - Added end-to-end quantitative wiring, simulation, and 300 s live-event stress tests (**876** C# unit tests, 0 failed), including `OvenMcuUnit` door-open/close IRQ verification.
 
 ## What's New in v1.19.0
 

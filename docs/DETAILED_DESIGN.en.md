@@ -168,3 +168,16 @@ Because StaTable XML files (`<SharedLibraries><RoleFunctionLibrary>`) declare Ro
    - Non-zero exits parse tracebacks via `PythonTracebackParser`, highlight the failing line in Scintilla, display `SimulationErrorDialog` (with `KeyError` port-mismatch hints), and show the error summary in `LivePlotMonitorForm`.
 4. **Menu-Bar Project Path & Copy Full Path (`CanvasForm/MainForm.cs`, `Resources/i18n/{en,zh}.json`)**:
    - Right-aligned `Project: <name>` and `Copy Full Path` items on `MainMenuStrip` (localized in English & Simplified Chinese).
+
+
+---
+
+## v1.20.0 Addendum: Event Schedule, LiveEventDispatcher & PlotSignalsForm 2-Tab Layout
+
+- **`LiveEventDispatcher` (`src/python_runtime/live_events.py`)**:
+  - `step(t, components)`: fires due scheduled entries, polls `PSB_EVENT_QUEUE_FILE` in binary mode (`"rb"`) with complete-newline framing + `utf-8-sig` decoding (matching C# BOM-free `new UTF8Encoding(false)` writes), and applies latched overrides.
+  - `apply_outputs(components)`: invoked immediately after `comp.update()` and before `ConnectionUpdateCodeTable` so signal-source output overrides (e.g. `Door Open Switch.value`) update both plotted curves and downstream connected inputs.
+- **`EventScheduleForm` (`CanvasForm/EventScheduleForm.cs`)**:
+  - Graphical `[0..t_end]` timeline paired with a unified 5-column grid (`On | Live Btn | Time (s) | Event Source / Target | Value`) with prefix-match ComboBoxes for HW ports, `[VAR]` globals, and `[SW]` StaTable events.
+- **`PlotSignalsForm` (`CanvasForm/PlotSignalsForm.cs`)**:
+  - Uses a 2-tab `TabControl` (`Outputs` / `Inputs`) with live `(checked/total)` counters so output and input ports can be selected cleanly without mixing.

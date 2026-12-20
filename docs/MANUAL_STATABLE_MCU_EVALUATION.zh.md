@@ -339,3 +339,27 @@ python -m pytest tests\test_mcu_peripherals.py -v
    - 当 Python 进程以非零退出码结束时，自动以 UTF-8 解析 traceback，展示文件名、行号、函数名、异常摘要与调用栈，并在编辑器中高亮出错行。
 4. **菜单栏项目名与一键复制完整路径**
    - 顶部菜单栏右侧常驻显示当前项目名称及 **`复制完整路径`** 按钮，点击即可将 `.psbproj` 完整路径复制到剪贴板。
+
+
+---
+
+## 事件计划、实时交互事件触发与 Plot Signals 双标签页（v1.20.0 新增）
+
+### 1. 事件计划（`Simulation -> Event Schedule...` 或 `PythonEditorForm` 底部栏）
+- 可在 `[0 .. t_end]` 图形时间轴上横向拖动标记调整触发时间，双击时间轴添加新事件。
+- 统一的 5 列表格（`On | Live Btn | Time (s) | Event Source / Target | Value`）支持前缀匹配下拉框：
+  - **硬件信号源 / 端口**（如 `Door Open Switch.value`、`OvenMcuUnit.door_pin`）
+  - **软件全局变量**（如 `[VAR] stage_mode`、`[VAR] oven_target_temp`）
+  - **StaTable 软件事件**（如 `[SW] DriverInput:DOOR_OPEN`）
+- 勾选 `Live Btn` 的行会在实时监视器底部的 `Live Event:` 栏自动生成可点击按钮。
+
+### 2. 实时监视器（Live Simulation Monitor）交互触发
+- 仿真运行过程中，点击 `Live Event:` 按钮或使用前缀匹配下拉框 + `Trigger` 即可实时注入信号或事件。
+- 操作信号源（如 `Door Open Switch.value`）时，绘图波形与下游连接端口（`OvenMcuUnit.door_pin` → `DOOR_OPEN` / `DOOR_CLOSE` → 加热器占空比）同步联动。
+- `IRQ Log` 面板默认在启动时展开，实时记录 `[LIVE]` / `[SCHED]` 操作、IRQ 与 StaTable 状态迁移。
+
+### 3. Plot Signals 的 `Outputs` / `Inputs` 双标签页
+- **Plot Signals...** 将信号选择拆分为 `Outputs (已选/总数)` 与 `Inputs (已选/总数)` 两个标签页，方便分别勾选输出端口与输入端口。
+
+### 4. McuVendorPackStudio（Windows EXE 与 Linux Python 包）
+- 提供 5 种外设模型的 Python/YAML 生成器、多器件打包以及带 `-`/`+` 代码折叠、缩进参考线、`Test Run` 与 `AI Prompt` 的 Python 编辑器。

@@ -117,3 +117,10 @@ All commits are timestamped via Git. Public release history:
 ---
 
 *This document is confidential and provided for evaluation purposes only.*
+
+
+---
+
+## Interactive Event Scheduling & Live Fault/Signal Injection (v1.20.0)
+
+PowerSimBuilder v1.20.0 extends closed-loop MCU + plant simulation with **deterministic time-scheduled events** (`EventScheduleForm`) and **real-time interactive signal/fault injection** (`LivePlotMonitorForm` -> `LiveEventDispatcher`) during live execution. Engineers can inject hardware signal-source changes (e.g. door switch open/close), software global mode changes (`[VAR]`), and StaTable events (`[SW]`) without recompiling or restarting the simulation, while observing live IRQ logs, state transitions, and both output/input port waveforms (`PlotSignalsForm` `Outputs` / `Inputs` tabs).

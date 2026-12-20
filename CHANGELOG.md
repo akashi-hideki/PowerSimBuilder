@@ -1,15 +1,22 @@
 # Changelog
 
-## [1.20.0] - 2026-12-19
+## [1.20.0] - 2026-12-20
 
 ### Added
+- **Event Schedule & Live Interactive Event Trigger (`CanvasForm/EventScheduleForm.cs`, `src/python_runtime/live_events.py`, `SimulationGenerate/LivePlotMonitorForm.cs`)**:
+  - Graphical `[0..t_end]` timeline editor (`Simulation -> Event Schedule...` and `Event Schedule...` on `PythonEditorForm` bottom bar) with unified 5-column table (`On | Live Btn | Time (s) | Event Source / Target | Value`) and prefix-match ComboBoxes for hardware ports (including signal sources such as `Door Open Switch.value`), `[VAR]` SW globals, and `[SW]` StaTable events.
+  - Dynamic `Live Event:` buttons, prefix-match `Trigger` ComboBox, and startup-visible `IRQ Log` in `LivePlotMonitorForm`, with `LiveEventDispatcher.apply_outputs(components)` supporting signal-source output overrides that update both plotted waveforms and downstream connections.
+- **`PlotSignalsForm` 2-Tab Layout (`CanvasForm/PlotSignalsForm.cs`)**: Added `Outputs (on/total)` and `Inputs (on/total)` tabs to cleanly separate output and input port selection.
+- **McuVendorPackStudio Upgrade (`tools/mcu_vendor_pack_tool.py`)**: Added 5 model-specific Python/YAML generators, multi-device bundling, Python-editor-first layout with clickable `-`/`+` gutter folding, indent guides, `Test Run`, and `AI Prompt`, plus both Windows EXE and Linux Python ZIP packages.
 - **Pre-Simulation Warning Check (`CanvasForm/PreSimulationValidator.cs`)**: Detects unconnected plot signals, missing plot ports/components, unconnected `irq_*` inputs, isolated blocks, and missing StaTable paths before simulation, showing a localized `PreSimulationWarningDialog` (`en` / `zh`).
 - **Simulation Error Diagnostics (`SimulationGenerate/PythonTracebackParser.cs`)**: Parses Python tracebacks on non-zero exit into file, line, function, exception summary, and call stack; displays `SimulationErrorDialog` with `KeyError` port-mismatch hints, highlights the failing line in Scintilla, and displays the error summary in `LivePlotMonitorForm`.
 - **Menu-Bar Project Path & Copy Full Path (`CanvasForm/MainForm.cs`)**: Right-aligned `Project: <name>` and one-click `Copy Full Path` button on `MainMenuStrip` (localized in English and Simplified Chinese).
 - **3-Column `PortSelectorControl` (`Data Inputs | IRQ Inputs | Outputs`)**: Added keyword search, `Selected only` toggle, strict input-only enforcement for `irq_*`, and working context-menu `Select Ports...` reconfiguration with stale-wire cleanup.
-- **Quantitative Wiring & Simulation Tests**: Added `ConnectionAndSimulationQuantitativeTests`, `PreSimulationValidatorTests`, and `PythonTracebackParserTests` (**867 passed / 0 failed**).
+- **Quantitative Wiring, Simulation & Live-Event Tests**: Added `ConnectionAndSimulationQuantitativeTests`, `PreSimulationValidatorTests`, `PythonTracebackParserTests`, and `LiveEventAndScheduleTests` (**876** C# unit tests).
 
 ### Fixed
+- **Live Event Queue Drop Fix (`src/python_runtime/live_events.py`, `SimulationGenerate/PythonExecutor.cs`)**: Switched queue writing to BOM-free UTF-8 (`new UTF8Encoding(false)`) and `_poll_queue_file()` to binary mode (`"rb"`) with complete-newline framing + `utf-8-sig` decoding to prevent dropped clicks on Windows.
+- **`OvenMcuUnit` Falling-Edge `DOOR_CLOSE` (`user_components/OvenMcuUnit/subsystem.py`)**: Added falling-edge detection on `door_pin` (`1 -> 0`) firing `irq_DOOR_CLOSE -> DriverInput:DOOR_CLOSE:direct` so heater output resumes when the door closes.
 - **UTF-8 Subprocess Output (`SimulationGenerate/PythonExecutor.cs`)**: Set `StandardOutputEncoding` / `StandardErrorEncoding = Encoding.UTF8` and `PYTHONUTF8=1` to eliminate Japanese/Chinese path mojibake in tracebacks.
 - **`McuAdc.outputs["sample_count"]` (`src/python_runtime/components/mcu_peripherals.py`)**: Initialized and incremented `sample_count` on every conversion to fix runtime `KeyError: 'sample_count'` in exported MCU subsystems.
 - **Port Hit-Test Overlap & StaTable Re-Import Wiring**: Increased `ComponentControl.PortSpacing` to `26px`, prevented `QuickIrqConnectRequested` from hijacking direct clicks on `irq_*` ports, and cleared stale wires on StaTable re-import.

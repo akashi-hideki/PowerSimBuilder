@@ -159,3 +159,16 @@ StaTable XML（`<SharedLibraries><RoleFunctionLibrary>`）仅保存角色函数�
    - 非零退出时解析 traceback，在 Scintilla 编辑器中高亮出错行、弹出 `SimulationErrorDialog`（含 `KeyError` 端口不匹配提示），并在 `LivePlotMonitorForm` 底部红色显示摘要。
 4. **菜单栏项目路径与一键复制 (`CanvasForm/MainForm.cs`, `Resources/i18n/{en,zh}.json`)**：
    - 在 `MainMenuStrip` 右侧常驻显示 `项目: <name>` 与 `复制完整路径`，不占用画布垂直空间。
+
+
+---
+
+## v1.20.0 补充：事件计划、LiveEventDispatcher 与 PlotSignalsForm 双标签页
+
+- **`LiveEventDispatcher` (`src/python_runtime/live_events.py`)**：
+  - `step(t, components)`：触发到期计划事件，以二进制模式（`"rb"`）按完整换行符轮询 `PSB_EVENT_QUEUE_FILE` 并使用 `utf-8-sig` 解码（配合 C# 无 BOM UTF-8 写入），消除 Windows 下的点击丢失。
+  - `apply_outputs(components)`：在 `comp.update()` 之后、`ConnectionUpdateCodeTable` 之前执行，使信号源输出覆盖（如 `Door Open Switch.value`）同时体现在实时绘图与下游连接端口上。
+- **`EventScheduleForm` (`CanvasForm/EventScheduleForm.cs`)**：
+  - 提供 `[0..t_end]` 图形时间轴与统一 5 列表格（`On | Live Btn | Time (s) | Event Source / Target | Value`），支持硬件端口、`[VAR]` 全局变量及 `[SW]` 事件的前缀匹配选择。
+- **`PlotSignalsForm` (`CanvasForm/PlotSignalsForm.cs`)**：
+  - 通过 `Outputs` / `Inputs` 双标签页分离输出与输入端口，并在标签标题实时显示 `(已选/总数)`。

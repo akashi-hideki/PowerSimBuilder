@@ -340,3 +340,27 @@ python -m pytest tests\test_mcu_peripherals.py -v
    - On non-zero Python exit (e.g. `exit 1`), UTF-8 stderr tracebacks are parsed into file, line, function, exception summary, and call stack, with automatic editor line highlighting and port-mismatch hints.
 4. **Menu-Bar Project Name & Copy Full Path**
    - The right side of the top menu bar displays the active project name and a one-click **`Copy Full Path`** button (localized in English and Simplified Chinese).
+
+
+---
+
+## Event Schedule, Live Interactive Events & Plot Signals 2-Tab Layout (v1.20.0)
+
+### 1. Event Schedule (`Simulation -> Event Schedule...` or `PythonEditorForm` bottom bar)
+- Drag pins horizontally on the `[0 .. t_end]` graphical timeline to adjust trigger times, or double-click to add a new event.
+- Unified 5-column table (`On | Live Btn | Time (s) | Event Source / Target | Value`) with prefix-match ComboBoxes for:
+  - **Hardware signal sources / ports** (e.g. `Door Open Switch.value`, `OvenMcuUnit.door_pin`)
+  - **Software globals** (e.g. `[VAR] stage_mode`, `[VAR] oven_target_temp`)
+  - **StaTable events** (e.g. `[SW] DriverInput:DOOR_OPEN`)
+- Rows with `Live Btn` checked automatically appear as clickable buttons in the Live Simulation Monitor's `Live Event:` bar.
+
+### 2. Live Simulation Monitor Interactive Triggers
+- Click any generated `Live Event:` button or use the prefix-match `Trigger` ComboBox during a live run to inject signal/event overrides without restarting.
+- Overriding a signal source (e.g. `Door Open Switch.value`) updates both the plotted waveform and downstream connected ports (`OvenMcuUnit.door_pin` -> `DOOR_OPEN` / `DOOR_CLOSE` -> heater duty).
+- The `IRQ Log` pane is visible on startup and records `[LIVE]` / `[SCHED]` commands, IRQs, and StaTable state transitions in real time.
+
+### 3. Plot Signals `Outputs` / `Inputs` Tabs
+- **Plot Signals...** separates selectable signals into `Outputs (on/total)` and `Inputs (on/total)` tabs for clear inspection and selection of both output and input ports.
+
+### 4. McuVendorPackStudio (Windows EXE & Linux Python Package)
+- Includes 5 model-specific Python/YAML generators (`McuAdc`, `MtuCompareMatch`, `MtuInputCapture`, `McuExtIrq`, `McuSysTick`), multi-device bundling, and a Python-editor-first UI with `-`/`+` gutter folding, indent guides, `Test Run`, and `AI Prompt`.
