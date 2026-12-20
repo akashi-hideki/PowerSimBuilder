@@ -33,6 +33,7 @@
 
 - **Event Schedule & Live Interactive Event Trigger (`EventScheduleForm`, `LiveEventDispatcher`, `LivePlotMonitorForm`)**:
   - Graphical `[0..t_end]` **Event Schedule** timeline (`Simulation -> Event Schedule...` or `Event Schedule...` on `PythonEditorForm` bottom bar) with unified 5-column table (`On | Live Btn | Time (s) | Event Source / Target | Value`) and prefix-match ComboBoxes for hardware ports (including signal sources such as `Door Open Switch.value`), `[VAR]` SW globals, and `[SW]` StaTable events.
+  - **StaTable v3.8.0 XML `<PowerSimEventSchedule>` Auto-Import**: Importing a StaTable `.xml` project containing `<PowerSimEventSchedule>` automatically populates PowerSimBuilder's Event Schedule (no separate JSON exchange file needed), while legacy StaTable XML files without `<PowerSimEventSchedule>` continue to load identically.
   - Dynamic `Live Event:` buttons, prefix-match `Trigger` ComboBox, and startup-visible `IRQ Log` in `LivePlotMonitorForm`, backed by BOM-free UTF-8 + binary newline-framed queue polling (`LiveEventDispatcher.step` / `apply_outputs`) for zero dropped clicks.
 - **`PlotSignalsForm` 2-Tab Layout (`Outputs` / `Inputs`)**:
   - Separated signal selection into `Outputs (on/total)` and `Inputs (on/total)` tabs so both output and input ports (e.g. `OvenMcuUnit.door_pin`) can be inspected and plotted cleanly.
