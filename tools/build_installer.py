@@ -85,20 +85,32 @@ function Install-PowerSimBuilderCore {
         $uninstallScript = Join-Path $TargetDir "uninstall.ps1"
         $uninstallBody = @"
 param([switch]`$Silent)
-`$ErrorActionPreference = "SilentlyContinue"
-Get-Process PowerSimBuilder -ErrorAction SilentlyContinue | Stop-Process -Force
+`$ErrorActionPreference = "Continue"
+`$logPath = Join-Path `$env:TEMP "PowerSimBuilder_uninstall.log"
+function Write-UninstLog([string]`$msg) {
+    `$line = "[`$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')] `$msg"
+    Add-Content -Path `$logPath -Value `$line -Encoding UTF8 -ErrorAction SilentlyContinue
+}
+Write-UninstLog "=== Uninstall started (Silent=`$Silent) ==="
+Get-Process PowerSimBuilder -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-UninstLog "Stopping PowerSimBuilder PID=`$(`$_.Id)"
+    Stop-Process -Id `$_.Id -Force -ErrorAction SilentlyContinue
+}
 Start-Sleep -Milliseconds 300
 `$desktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "$AppName.lnk"
-if (Test-Path `$desktopLnk) { Remove-Item `$desktopLnk -Force }
+if (Test-Path `$desktopLnk) { Remove-Item `$desktopLnk -Force -ErrorAction SilentlyContinue; Write-UninstLog "Removed desktop shortcut: `$desktopLnk" }
 `$startMenuDir = Join-Path ([Environment]::GetFolderPath("Programs")) "$AppName"
-if (Test-Path `$startMenuDir) { Remove-Item `$startMenuDir -Recurse -Force }
-Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" -Force -ErrorAction SilentlyContinue
+if (Test-Path `$startMenuDir) { Remove-Item `$startMenuDir -Recurse -Force -ErrorAction SilentlyContinue; Write-UninstLog "Removed start menu dir: `$startMenuDir" }
+`$regKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName"
+if (Test-Path `$regKey) { Remove-Item -Path `$regKey -Force -ErrorAction SilentlyContinue; Write-UninstLog "Removed registry key: `$regKey" }
 if (-not `$Silent) {
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show("$AppName has been uninstalled.", "$AppName Uninstall", "OK", "Information") | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("$AppName has been uninstalled.`nLog: `$logPath", "$AppName Uninstall", "OK", "Information") | Out-Null
 }
 `$selfDir = Split-Path -Parent `$MyInvocation.MyCommand.Path
-Start-Process -FilePath "cmd.exe" -ArgumentList "/c timeout /t 2 /nobreak >nul & rmdir /s /q `"`$selfDir`"" -WindowStyle Hidden
+Write-UninstLog "Scheduling self-directory removal: `$selfDir"
+`$cmdArgs = '/c ping 127.0.0.1 -n 4 >nul & rmdir /s /q "' + `$selfDir + '" >> "' + `$logPath + '" 2>&1'
+Start-Process -FilePath "cmd.exe" -ArgumentList `$cmdArgs -WindowStyle Hidden
 "@
         Set-Content -Path $uninstallScript -Value $uninstallBody -Encoding UTF8
 
