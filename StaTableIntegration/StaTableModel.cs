@@ -17,6 +17,9 @@ namespace PowerSimBuilder
         public StaTableSharedLibraries SharedLibraries { get; set; } = new StaTableSharedLibraries();
         public List<StaTableStateMachine> Tabs { get; set; } = new List<StaTableStateMachine>();
 
+        /// <summary>Optional PowerSimBuilder Event Schedule embedded in StaTable XML (&lt;PowerSimEventSchedule&gt;)</summary>
+        public List<EventScheduleEntry> PowerSimEventSchedule { get; set; } = new List<EventScheduleEntry>();
+
         /// <summary>元 XML の SHA256 (生成コードに埋め込む)</summary>
         public string SourceXmlHash { get; set; }
 

@@ -630,5 +630,69 @@ finally:
                 if (File.Exists(tmpPy)) File.Delete(tmpPy);
             }
         }
+
+        [Fact]
+        public void StaTableProjectReader_ReadsOptionalPowerSimEventSchedule_AndLegacyXmlWithoutSchedule()
+        {
+            var reader = new StaTableProjectReader();
+
+            // 1. Legacy XML without <PowerSimEventSchedule>
+            string legacyXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Project name=""LegacyProj"">
+  <Tab name=""DriverInput"">
+    <StateMachine layer_name=""DriverInput"">
+      <States><State name=""InIdle"" initial=""true"" /></States>
+      <Events><Event name=""DOOR_OPEN"" id=""1"" delivery_type=""direct"" /></Events>
+      <Transitions />
+    </StateMachine>
+  </Tab>
+</Project>";
+            var resLegacy = reader.Parse(legacyXml);
+            Assert.Empty(resLegacy.Errors);
+            Assert.NotNull(resLegacy.Project);
+            Assert.Empty(resLegacy.Project.PowerSimEventSchedule);
+
+            // 2. StaTable XML with <PowerSimEventSchedule>
+            string schedXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Project name=""OvenProj"">
+  <Tab name=""DriverInput"">
+    <StateMachine layer_name=""DriverInput"">
+      <States><State name=""InIdle"" initial=""true"" /><State name=""InDoorOpen"" /></States>
+      <Events><Event name=""DOOR_OPEN"" id=""1"" delivery_type=""direct"" /></Events>
+      <Transitions />
+    </StateMachine>
+  </Tab>
+  <PowerSimEventSchedule>
+    <Entry time=""25.5"" kind=""event"" target="""" layer=""DriverInput"" event=""DOOR_OPEN"" port="""" value=""1.0"" enabled=""true"" live_button=""true"" />
+    <Entry time=""0.0"" kind=""global"" target="""" layer="""" event="""" port=""stage_mode"" value=""2.0"" enabled=""false"" live_button=""true"" />
+    <Entry time=""60.0"" kind=""input"" target=""Door Open Switch"" layer="""" event="""" port=""value"" value=""0.0"" enabled=""true"" live_button=""false"" />
+  </PowerSimEventSchedule>
+</Project>";
+            var resSched = reader.Parse(schedXml);
+            Assert.Empty(resSched.Errors);
+            Assert.NotNull(resSched.Project);
+            Assert.Equal(3, resSched.Project.PowerSimEventSchedule.Count);
+
+            var e0 = resSched.Project.PowerSimEventSchedule[0];
+            Assert.Equal(25.5, e0.TimeSeconds, 3);
+            Assert.Equal("event", e0.Kind);
+            Assert.Equal("DriverInput", e0.Layer);
+            Assert.Equal("DOOR_OPEN", e0.EventName);
+            Assert.True(e0.Enabled);
+            Assert.True(e0.LiveButton);
+
+            var e1 = resSched.Project.PowerSimEventSchedule[1];
+            Assert.Equal("global", e1.Kind);
+            Assert.Equal("stage_mode", e1.PortName);
+            Assert.Equal(2.0, e1.Value, 3);
+            Assert.False(e1.Enabled);
+
+            var e2 = resSched.Project.PowerSimEventSchedule[2];
+            Assert.Equal("input", e2.Kind);
+            Assert.Equal("Door Open Switch", e2.TargetComponent);
+            Assert.Equal("value", e2.PortName);
+            Assert.Equal(0.0, e2.Value, 3);
+            Assert.False(e2.LiveButton);
+        }
     }
 }

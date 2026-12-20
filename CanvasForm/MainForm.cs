@@ -3421,6 +3421,10 @@ namespace PowerSimBuilder
                         targetMgr.AddComponent(descriptor, new Point(Math.Max(220, cx), Math.Max(80, cy)));
                     }
                 }
+                if (project?.PowerSimEventSchedule != null && project.PowerSimEventSchedule.Count > 0)
+                {
+                    _eventSchedule = project.PowerSimEventSchedule.ToList();
+                }
             }
             catch (Exception ex)
             {

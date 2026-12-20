@@ -135,6 +135,38 @@ namespace PowerSimBuilder
             }
 
             result.Project = project;
+
+            var psbSched = root.Element("PowerSimEventSchedule");
+            if (psbSched != null)
+            {
+                foreach (var entryElem in psbSched.Elements("Entry"))
+                {
+                    double.TryParse((string)entryElem.Attribute("time") ?? "0",
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double tVal);
+                    if (!double.TryParse((string)entryElem.Attribute("value") ?? "1",
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vVal))
+                    {
+                        vVal = 1.0;
+                    }
+                    project.PowerSimEventSchedule.Add(new EventScheduleEntry
+                    {
+                        TimeSeconds = tVal,
+                        Kind = ((string)entryElem.Attribute("kind") ?? "event").Trim().ToLowerInvariant(),
+                        TargetComponent = ((string)entryElem.Attribute("target") ?? "").Trim(),
+                        Layer = ((string)entryElem.Attribute("layer") ?? "").Trim(),
+                        EventName = ((string)entryElem.Attribute("event") ?? "").Trim(),
+                        PortName = ((string)entryElem.Attribute("port") ?? "").Trim(),
+                        Value = vVal,
+                        Enabled = !string.Equals((string)entryElem.Attribute("enabled") ?? "true", "false", StringComparison.OrdinalIgnoreCase),
+                        LiveButton = !string.Equals((string)entryElem.Attribute("live_button") ?? "true", "false", StringComparison.OrdinalIgnoreCase),
+                    });
+                }
+            }
+
             return result;
         }
 
