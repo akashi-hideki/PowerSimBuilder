@@ -45,6 +45,14 @@
 - **Quantitative Verification**:
   - Added end-to-end quantitative wiring, simulation, and 300 s live-event stress tests (**876** C# unit tests, 0 failed), including `OvenMcuUnit` door-open/close IRQ verification.
 
+### Expanded Business & Engineering Scope (v1.20.0)
+
+With the v1.20.0 updates, PowerSimBuilder expands beyond offline waveform plotting into an end-to-end **Virtual-HIL & Multi-Vendor Embedded Control Verification** platform:
+
+- **Virtual-HIL & Safety Fault-Injection Testing (MiL / SiL)**: Teams in home appliances, HVAC, power electronics, industrial automation, and robotics can now execute both deterministic time-scheduled test scenarios (`Event Schedule`) and live interactive fault/mode injection (`Live Event Trigger` for hardware signal sources, `[VAR]` firmware globals, and `[SW]` StaTable events) on a standard PC—validating safety interlocks (e.g., door-open shutoff and recovery) before physical prototypes or expensive HIL benches are available.
+- **Multi-Vendor MCU Ecosystem & Private OEM/Tier-1 Distribution**: With `McuVendorPackStudio` (available as both a standalone Windows EXE and a cross-platform Linux Python package) and pluggable external Vendor Packs, silicon vendors, Tier-1 suppliers, and OEM firmware teams can author, test-run, and distribute custom MCU peripheral packs across Windows desktops and Linux CI/CD pipelines without vendor lock-in.
+- **Faster Cross-Team Root-Cause Analysis**: Dual-tab `Plot Signals` (`Outputs` / `Inputs`), `Pre-Simulation Warning Check`, and `PythonTracebackParser` error diagnostics shorten debug cycles between control engineers, firmware developers, and QA verification teams.
+
 ## What's New in v1.19.0
 
 - **Interactive Plot Signal Selector, Graph Layout Presets & Y-Range Controls (`PlotSignalsForm`, `PlotPresetStore`)**:
